@@ -54,20 +54,16 @@ export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickn
 
 interface CardProps {
   duel: DuelHud;
-  /** The interview has been heard. */
-  done: boolean;
-  onInterview(): void;
   onNext(): void;
   onRematch(): void;
   onTitle(): void;
 }
 
 /** After the match: who won, and the words that did it. */
-export function DuelCard({ duel, done, onInterview, onNext, onRematch, onTitle }: CardProps) {
+export function DuelCard({ duel, onNext, onRematch, onTitle }: CardProps) {
   const { rival, spent, won, walkover, lastWord } = duel;
   const best = [...spent].filter((w) => w.hurt > 0 && !w.final).sort((a, b) => b.hurt - a.hurt).slice(0, 5);
   const top = Math.max(1, best[0]?.hurt ?? 1);
-  const talk = !walkover && !done && spent.length > 0;
   return (
     <section className="card recap" aria-label="Result">
       <h2>{walkover && won ? `${rival.name} ran away` : won ? "You win" : `${rival.name} wins`}</h2>
@@ -83,11 +79,12 @@ export function DuelCard({ duel, done, onInterview, onNext, onRematch, onTitle }
           ))}
         </ol>
       )}
+      {duel.rematch && !walkover && <p className="card-sub" role="status"><b>{rival.name}</b> wants a rematch.</p>}
       <div className="row">
-        {!walkover && <button className="btn btn-main" onClick={onRematch} autoFocus>Rematch</button>}
+        {!walkover && <button className="btn btn-main" onClick={onRematch}>Rematch</button>}
         <button className={`btn ${walkover ? "btn-main" : ""}`} onClick={onNext}>Next player</button>
       </div>
-      <p className="card-links">{talk && <button onClick={onInterview}>{won ? `Hear ${rival.name} complain` : "Give an interview"}</button>}<a href="/wall">Interview wall</a><button onClick={onTitle}>Back to the title</button></p>
+      <p className="card-links"><button onClick={onTitle}>Back to the title</button></p>
     </section>
   );
 }

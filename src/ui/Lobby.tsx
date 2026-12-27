@@ -1,19 +1,26 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { me } from "../net/backend";
+import { DECLINED } from "../net/duelLine";
 import { LEVELS, savedLevel, saveLevel } from "../engine/duel/level";
 import { PATIENCE, type Lobby as State } from "./useDuel";
 
 interface Props {
   lobby: State;
   onBot(): void;
+  onNext(): void;
   onCancel(): void;
 }
 
 /** Between "Fight a player" and the first bell. Nobody waits long: after a few seconds the practice bot takes the empty seat. */
-export function Lobby({ lobby, onBot, onCancel }: Props) {
+export function Lobby({ lobby, onBot, onNext, onCancel }: Props) {
   const [waited, setWaited] = useState(0);
   const [copied, setCopied] = useState(false);
   const [level, setLevel] = useState(savedLevel);
-  const { kind, code, error } = lobby;
+  const { kind, code, error, previous } = lobby;
+  const replies = useQuery(api.signals.inbox, previous ? { duelId: previous, me } : "skip");
+  const declined = replies?.some((letter) => letter.data === DECLINED);
   const link = `${location.origin}/duel/${code}`;
   const open = code !== "" && !error;
 
@@ -47,6 +54,11 @@ export function Lobby({ lobby, onBot, onCancel }: Props) {
           <h2>No fight here</h2>
           <p className="card-sub">{error}</p>
         </>
+      ) : declined ? (
+        <>
+          <h2>Rematch</h2>
+          <p className="card-sub">Your rival moved on.</p>
+        </>
       ) : kind === "host" ? (
         <>
           <h2>Bring a friend</h2>
@@ -69,6 +81,7 @@ export function Lobby({ lobby, onBot, onCancel }: Props) {
         </div>
       )}
       <div className="row">
+        {declined && <button className="btn btn-main" onClick={onNext}>Next player</button>}
         {kind === "host" && open && <button className="btn btn-main" onClick={() => void share()}>{copied ? "Link copied" : "Copy the link"}</button>}
         {kind !== "join" && open && <button className="btn" onClick={onBot}>Fight the bot</button>}
         <button className="btn" onClick={onCancel}>{error ? "Back" : "Cancel"}</button>

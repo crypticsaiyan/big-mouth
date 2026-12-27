@@ -4,17 +4,11 @@ import type { Line, Reply, Score, Word } from "../engine/duel/types";
 import { shownOutfit } from "./closet";
 import { convex, me, patient } from "./backend";
 import { Peer } from "./peer";
+import { pulse } from "./pulse";
 import { timeShout } from "./watchdog";
 
 const BEAT_MS = 2500;
-
-/** Somebody came while the page was in the background. */
-function call(): void {
-  if (!document.hidden) return;
-  const old = document.title;
-  document.title = "Your rival is here!";
-  document.addEventListener("visibilitychange", () => (document.title = old), { once: true });
-}
+export const DECLINED = JSON.stringify({ kind: "decline" });
 
 /** One match as this browser sees it: live score and words from Convex, movement from the other browser. */
 export class DuelLine implements Line {
@@ -33,6 +27,7 @@ export class DuelLine implements Line {
     const score = convex.watchQuery(api.duels.watch, { duelId, me });
     const words = convex.watchQuery(api.duelWords.recent, { duelId });
     let waitingForClock = false;
+    let refresh: ReturnType<typeof setTimeout> | undefined;
     const readScore = () => {
       const s = score.localQueryResult();
       if (!s) return;
@@ -41,28 +36,41 @@ export class DuelLine implements Line {
       if (waitingForClock) return;
       const began = s.state === "live" && this.score?.state !== "live";
       this.score = s;
-      // A page in the background sleeps. This wakes the server's memory of it, and the name of the tab calls its owner.
-      if (began) {
-        void this.beat();
-        call();
-      }
-      if (s.state !== "waiting" && !s.bot) this.peer ??= new Peer(duelId, s.seat, (sample) => this.onSample(sample));
+      if (began) void this.beat();
+      if (s.state === "over") {
+        stopBeat();
+        // A crashed requester stops writing. Ask the server again while the notice is up.
+        clearTimeout(refresh);
+        if (s.rematch) refresh = setTimeout(() => {
+          unwatch();
+          unwatch = score.onUpdate(readScore);
+        }, BEAT_MS);
+        this.peer?.close();
+        this.peer = null;
+      } else if (s.state !== "waiting" && !s.bot) this.peer ??= new Peer(duelId, s.seat, (sample) => this.onSample(sample));
       this.onScore(s);
     };
     const readWords = () => {
       const w = words.localQueryResult();
       if (w) this.onWords((this.words = w as Word[]));
     };
-    this.off.push(score.onUpdate(readScore), words.onUpdate(readWords));
     const tick = async () => {
+      if (this.score?.state === "over") return;
       await this.beat();
       if (waitingForClock && this.bestTrip !== Infinity) readScore();
     };
-    const timer = setInterval(() => void tick(), BEAT_MS);
+    const stopBeat = pulse(BEAT_MS, () => void tick());
+    let unwatch = score.onUpdate(readScore);
     this.off.push(() => {
       waitingForClock = false;
-      clearInterval(timer);
+      clearTimeout(refresh);
+      unwatch();
+      stopBeat();
     });
+    this.off.push(words.onUpdate(readWords));
+    // Resuming can have a cached score and no further changes, especially on the result card.
+    readScore();
+    readWords();
     void tick();
   }
 
@@ -70,6 +78,11 @@ export class DuelLine implements Line {
     const who = { me, nickname, outfit: shownOutfit() };
     const made = await (kind === "again" && last ? convex.mutation(api.duels.again, { ...who, duelId: last }) : kind === "join" ? convex.mutation(api.duels.join, { ...who, code }) : convex.mutation(kind === "find" ? api.duels.find : api.duels.host, who));
     return made && new DuelLine(made.duelId, made.code);
+  }
+
+  static async resume(duelId: Id<"duels">): Promise<DuelLine | null> {
+    const score = await convex.query(api.duels.watch, { duelId, me });
+    return score && new DuelLine(duelId, score.code);
   }
 
   private async beat(): Promise<void> {
@@ -119,13 +132,13 @@ export class DuelLine implements Line {
   }
 
   async punch(step: number, bot: boolean): Promise<void> {
-    await patient(convex.mutation(api.duelItems.punch, { duelId: this.duelId, me, step, bot }), 8000, null).catch(() => null);
+    await patient(convex.mutation(api.duelItems.punch, { duelId: this.duelId, me, step, bot, round: this.score?.round }), 8000, null).catch(() => null);
   }
   putOut(bot: boolean): void {
-    void convex.mutation(api.duelAils.putOut, { duelId: this.duelId, me, bot }).catch(() => {});
+    void convex.mutation(api.duelAils.putOut, { duelId: this.duelId, me, bot, round: this.score?.round }).catch(() => {});
   }
   push(force: number, bot: boolean): void {
-    void convex.mutation(api.duelClash.push, { duelId: this.duelId, me, force, bot }).catch(() => {});
+    void convex.mutation(api.duelClash.push, { duelId: this.duelId, me, force, bot, at: this.score?.struggle?.at }).catch(() => {});
   }
 
   async hit(word: string, hits: number, upto: number, spot: number[]): Promise<void> {
@@ -145,17 +158,16 @@ export class DuelLine implements Line {
     return this.peer?.direct ?? false;
   }
 
-  /** Puts the photo of the losing character on the interview. The first one to arrive stays. */
-  async hang(photo: Blob): Promise<void> {
-    const url = await convex.mutation(api.headshots.booth, { duelId: this.duelId, me });
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: photo });
-    const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
-    await convex.mutation(api.headshots.hang, { duelId: this.duelId, me, fileId: storageId });
+  /** A rematch request may come after this player has already moved on. */
+  decline(previous?: Id<"duels">): void {
+    const duelId = this.score?.state === "over" ? this.duelId : previous;
+    if (!duelId || this.score?.walkover || this.score?.bot) return;
+    void convex.mutation(api.signals.send, { duelId, me, data: DECLINED }).catch(() => {});
   }
 
-  close(): void {
+  close(forfeit = true): void {
     for (const off of this.off) off();
     this.peer?.close();
-    if (this.score?.state !== "over") void convex.mutation(api.duels.leave, { duelId: this.duelId, me }).catch(() => {});
+    if (forfeit && this.score?.state !== "over") void convex.mutation(api.duels.leave, { duelId: this.duelId, me }).catch(() => {});
   }
 }

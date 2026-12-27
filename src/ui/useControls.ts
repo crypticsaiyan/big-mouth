@@ -25,6 +25,7 @@ export function useControls(game: Game | null, active: boolean, playing: boolean
   useEffect(() => {
     if (!game || !active) return;
     const keys = held.current;
+    const pressed = new Set<string>();
     const typing = () => document.activeElement === input.current;
     const steer = () => {
       let x = 0, y = 0;
@@ -42,6 +43,9 @@ export function useControls(game: Game | null, active: boolean, playing: boolean
         if (!e.repeat) game.duel.mash();
         return;
       }
+      // A key held before Enter must not type itself into the new word.
+      if (!typing()) pressed.add(e.code);
+      else if (e.repeat && pressed.has(e.code)) return e.preventDefault();
       const arrow = e.code.startsWith("Arrow");
       if (WAYS[e.code] && (arrow || !typing())) {
         keys.add(e.code);
@@ -71,12 +75,14 @@ export function useControls(game: Game | null, active: boolean, playing: boolean
       e.preventDefault();
     };
     const up = (e: KeyboardEvent) => {
+      pressed.delete(e.code);
       if (e.code === "Space") game.climb(false);
       if (e.code === "KeyR") game.attack(false);
       if (keys.delete(e.code)) steer();
     };
     const drop = () => {
       keys.clear();
+      pressed.clear();
       game.climb(false);
       game.attack(false);
       steer();

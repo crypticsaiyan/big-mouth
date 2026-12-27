@@ -6,55 +6,114 @@ import { noteFailure } from "../net/watchdog";
 
 /** How long a stranger may take to appear before the practice bot steps in. */
 export const PATIENCE = 9;
-export type Lobby = { kind: "find" | "host" | "join" | "again"; code: string; error: string };
+export type Lobby = { kind: "find" | "host" | "join" | "again"; code: string; error: string; previous?: Id<"duels"> };
+
+/** A second tab must not take over the controls or cancel the first tab's match. */
+function claim(): Promise<(() => void) | null> {
+  if (!navigator.locks) return Promise.resolve(() => {});
+  return new Promise((resolve, reject) => {
+    void navigator.locks.request("big-mouth-duel", { ifAvailable: true }, (lock) => {
+      if (!lock) return resolve(null);
+      return new Promise<void>((release) => resolve(release));
+    }).catch(reject);
+  });
+}
 
 /** Finds an opponent, hands the match to the engine, and keeps the two connected until somebody leaves. */
 export function useDuel(game: Game | null, nickname: string) {
   const [lobby, setLobby] = useState<Lobby | null>(null);
-  const [interviewId, setInterviewId] = useState<Id<"interviews"> | null>(null);
   const [duelId, setDuelId] = useState<Id<"duels"> | null>(null);
   const line = useRef<DuelLine | null>(null);
+  const release = useRef<(() => void) | null>(null);
   /** Goes up whenever somebody changes their mind, so a slow answer to an old question is thrown away. */
   const turn = useRef(0);
 
-  const leave = useCallback(() => {
+  const disconnect = useCallback((forfeit: boolean) => {
     turn.current++;
-    line.current?.close();
+    line.current?.close(forfeit);
     line.current = null;
-    setLobby(null);
-    setInterviewId(null);
+    release.current?.();
+    release.current = null;
     setDuelId(null);
   }, []);
+  const leave = useCallback(() => {
+    line.current?.decline(history.state?.duel?.previous);
+    disconnect(true);
+    if (history.state?.duel || location.pathname.startsWith("/duel/")) history.replaceState(null, "", "/");
+    setLobby(null);
+  }, [disconnect]);
   useEffect(() => leave, [leave]);
 
+  // A page in the back/forward cache can keep its lock. Take the seat afresh on Back.
+  useEffect(() => {
+    const hide = (event: PageTransitionEvent) => {
+      if (!event.persisted || !release.current) return;
+      disconnect(false);
+      window.addEventListener("pageshow", () => location.reload(), { once: true });
+    };
+    window.addEventListener("pagehide", hide);
+    return () => window.removeEventListener("pagehide", hide);
+  }, [disconnect]);
+
   const begin = useCallback(
-    async (kind: Lobby["kind"], code = "") => {
+    async (kind: Lobby["kind"], code = "", resume?: Id<"duels">) => {
       if (!game) return;
       const last = line.current, bot = last?.score?.bot ?? false;
-      leave();
+      const previous = kind === "again" && !bot ? last?.duelId ?? history.state?.duel?.previous : undefined;
+      if (kind === "find") last?.decline();
+      // Moving straight from one lobby to another keeps the same lock.
+      const held = release.current;
+      release.current = null;
+      if (!resume) disconnect(true);
       if (game.duel) game.title();
       game.sound.unlock();
       setLobby({ kind, code, error: "" });
       const asked = turn.current;
-      const made = await DuelLine.open(kind, nickname, code, last?.duelId ?? null).catch((error: unknown) => (noteFailure("duel", error), undefined));
-      if (asked !== turn.current) return made?.close();
-      if (!made) return setLobby({ kind, code, error: made === null ? "That match is over or already full." : "The arena does not answer. Check your connection." });
+      const free = held ?? (await claim().catch(() => null));
+      if (asked !== turn.current) return free?.();
+      if (!free) return setLobby({ kind, code, error: "You already have a match in another tab." });
+      release.current = free;
+      const made = await (resume ? DuelLine.resume(resume) : DuelLine.open(kind, nickname, code, last?.duelId ?? null)).catch((error: unknown) => (noteFailure("duel", error), undefined));
+      if (asked !== turn.current) {
+        // A late reply must not forfeit a seat another tab has already reclaimed.
+        if (!made || resume) return made?.close(false);
+        if (kind === "host" || kind === "find") return made.close();
+        const cleanup = await claim().catch(() => null);
+        made.close(!!cleanup);
+        return cleanup?.();
+      }
+      if (!made) {
+        leave();
+        return setLobby({ kind, code, error: made === null ? "That match is over or already full." : "The arena does not answer. Check your connection." });
+      }
+      history.replaceState({ duel: { kind, id: made.duelId, previous } }, "", "/");
       line.current = made;
-      setLobby({ kind, code: made.code, error: "" });
+      setLobby({ kind, code: made.code, error: "", previous });
       if (kind === "again" && bot) made.invite();
       let going = false;
       made.onScore = (score) => {
-        setInterviewId(score.interviewId as Id<"interviews"> | null);
-        if (score.state === "waiting") return;
+        if (score.state === "waiting") {
+          if (kind === "join") setLobby({ kind: "host", code: made.code, error: "" });
+          return;
+        }
+        if (score.state === "over") {
+          free();
+          release.current = null;
+        }
         if (game.duel && going) return game.duel.sync(score);
         if (going) return;
         // Closed before it began: the same person is looking for a fight in another tab, or the other one is gone again.
-        if (score.state === "over") {
-          line.current = null;
-          made.close();
+        if (score.state === "over" && (!resume || score.winner === null)) {
+          leave();
           return setLobby({ kind, code: "", error: score.players.length < 2 ? "You are looking for a fight in another tab." : "Your rival left before the bell." });
         }
         going = true;
+        if (document.hidden && score.state === "live" && !score.bot) {
+          const old = document.title;
+          document.title = "Your rival is here!";
+          document.addEventListener("visibilitychange", () => (document.title = old), { once: true });
+          game.sound.bell();
+        }
         setDuelId(made.duelId);
         void game.face(made, score).then((duel) => {
           // Left while the rival was getting dressed.
@@ -62,8 +121,10 @@ export function useDuel(game: Game | null, nickname: string) {
           setLobby(null);
           // News that arrived while the rival got dressed.
           if (made.score) duel.sync(made.score);
-          duel.words(made.words);
-          made.onWords = (words) => duel.words(words);
+          // The score names the final word. Replaying it would knock the result card away.
+          made.onWords = (words) => duel.words(score.state === "over" ? words.filter((w) => !w.final) : words);
+          made.onWords(made.words);
+          if (score.state === "over") duel.podium();
           made.onSample = (sample) => {
             duel.track.delay = made.direct ? 110 : 420;
             duel.track.push(sample, made.now());
@@ -72,19 +133,21 @@ export function useDuel(game: Game | null, nickname: string) {
       };
       if (made.score) made.onScore(made.score);
     },
-    [game, nickname, leave],
+    [game, nickname, disconnect, leave],
   );
+
+  // History belongs to this page, so reload and Back return to the same seat.
+  useEffect(() => {
+    const saved = history.state?.duel;
+    if (game && saved && !turn.current && !line.current) void begin(saved.kind, "", saved.id);
+  }, [begin, game]);
 
   return useMemo(
     () => ({
-      lobby, interviewId, duelId, begin, leave,
+      lobby, duelId, begin, leave,
       credit: (text: string, id: Id<"shouts">) => line.current?.credit(text, id),
       invite: () => line.current?.invite(),
-      photo: async () => {
-        const shot = await game?.headshot();
-        if (shot) await line.current?.hang(shot).catch(() => {});
-      },
     }),
-    [lobby, interviewId, duelId, begin, leave, game],
+    [lobby, duelId, begin, leave],
   );
 }
