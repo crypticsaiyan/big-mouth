@@ -1,0 +1,32 @@
+// Developer helper: a fighter opens a crowd and a phone yells into it. node scripts/crowd.mjs <url> <folder>
+import { chromium } from "playwright-core";
+const [url = "http://localhost:5199", folder = ".shots"] = process.argv.slice(2);
+const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--enable-gpu"] });
+const open = async (options) => {
+  const p = await (await b.newContext(options)).newPage();
+  await p.addInitScript(() => sessionStorage.setItem("voice", "type"));
+  p.setDefaultTimeout(12000);
+  p.on("pageerror", (e) => console.log("PAGE ERROR", String(e.stack ?? e).slice(0, 300)));
+  return p;
+};
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const fighter = await open({ viewport: { width: 1440, height: 810 } });
+await fighter.goto(url);
+await fighter.click("[data-go=trial]:not([disabled])");
+await fighter.click(".chip-crowd", { force: true });
+const seen = await fighter.waitForFunction(() => document.querySelector(".chip-crowd")?.textContent?.match(/Crowd ([A-Z]{4})/)?.[1]);
+const code = await seen.jsonValue();
+const friend = await open(phone);
+await friend.goto(`${url}/crowd/${code}`);
+await friend.fill(".yell .bubble input", "frozen trout");
+const sent = Date.now();
+await friend.click(".say");
+await fighter.getByText(/frozen trout/i).first().waitFor();
+console.log(`crowd ${code}: yell arrived after ${Date.now() - sent} ms`);
+await fighter.screenshot({ path: `${folder}/crowd-fighter.png` });
+await friend.waitForTimeout(800);
+await friend.screenshot({ path: `${folder}/crowd-phone.png` });
+await friend.goto(`${url}/crowd`);
+await friend.waitForTimeout(700);
+await friend.screenshot({ path: `${folder}/crowd-door.png` });
+await b.close();

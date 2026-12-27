@@ -1,0 +1,23 @@
+// Phone check with real touch points: stick, look, roll, jump, typing. node scripts/phone.mjs <outPrefix>
+import { chromium } from "playwright-core";
+const out = process.argv[2];
+const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=vulkan","--enable-features=Vulkan","--ignore-gpu-blocklist","--enable-gpu"] });
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
+await p.addInitScript(() => sessionStorage.setItem("voice", "type"));
+p.on("pageerror", e => console.log("PAGE ERROR", String(e).slice(0, 300)));
+await p.goto(`${process.env.GAME ?? "http://localhost:5199"}/` + (process.argv[3] ? `?look=${process.argv[3]}` : "")); await p.waitForFunction(() => window.game); await p.waitForTimeout(900);
+await p.screenshot({ path: `${out}0.png` });
+await p.tap("[data-go=trial]"); await p.waitForFunction(() => window.game.hud.get().phase === "fight", null, { timeout: 20000 });
+const c = await p.context().newCDPSession(p);
+const touch = (type, ...pts) => c.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+const at = () => p.evaluate(() => window.game.runner.at.toArray().map(x => +x.toFixed(1)));
+console.log("start", await at());
+await touch("touchStart", [100, 560]); await touch("touchMove", [100, 505]); await p.waitForTimeout(800); await p.screenshot({ path: `${out}1.png` });
+console.log("stick up", await at()); await touch("touchMove", [155, 560]); await p.waitForTimeout(700); console.log("stick right", await at()); await touch("touchEnd");
+const y0 = await p.evaluate(() => window.game.cam.yaw);
+await touch("touchStart", [300, 400]); await touch("touchMove", [240, 400]); await p.waitForTimeout(60); console.log("look", (await p.evaluate(() => window.game.cam.yaw)) - y0); await touch("touchEnd");
+await p.tap(".moves button:first-child"); await p.waitForTimeout(150); await p.screenshot({ path: `${out}2.png` });
+await p.tap(".moves button:last-child", { timeout: 4000 }); await p.waitForTimeout(250); console.log("jump", await at());
+await p.fill(".bubble input", "grand piano"); await p.tap(".say"); await p.waitForTimeout(2100); await p.screenshot({ path: `${out}3.png` });
+await p.waitForTimeout(1500); await p.screenshot({ path: `${out}4.png` });
+await b.close();

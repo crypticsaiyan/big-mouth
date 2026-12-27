@@ -1,0 +1,73 @@
+// Things to hold against a boss: sword, machine gun, a dive out of the air. node scripts/solo-items.mjs <folder for pictures> [look]
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+const [folder, look = "blocks"] = process.argv.slice(2);
+mkdirSync(folder, { recursive: true });
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--enable-gpu"] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.addInitScript(() => sessionStorage.setItem("voice", "type"));
+page.on("pageerror", (e) => console.log("PAGE ERROR", String(e.stack ?? e).slice(0, 500)));
+await page.goto(`${process.env.GAME ?? "http://localhost:5199"}/?look=${look}`);
+await page.waitForSelector("[data-go=trial]:not([disabled])");
+await page.click("[data-go=trial]");
+await page.waitForFunction(() => window.game.hud.get().phase === "fight", null, { timeout: 25000 });
+await page.evaluate(() => setInterval(() => window.game.moves.brain.delay(3), 100));
+await page.mouse.click(640, 300);
+let n = 0;
+const shot = (name) => page.screenshot({ path: `${folder}/${++n}-${name}.jpg`, type: "jpeg", quality: 85 });
+const state = () => page.evaluate(() => { const g = window.game, h = g.hud.get(); return JSON.stringify({ boss: h.bossHp, hp: h.hp, held: h.held && `${h.held.name} ${h.held.left}/${h.held.uses}`, hits: h.hit, gap: +g.gap.toFixed(1), y: +g.runner.at.y.toFixed(1), ms: +g.frameMs.toFixed(1), phase: h.phase }); });
+/** Next to the boss, or away from it. The lens looks at its chest. */
+const stand = (gap) => page.evaluate((gap) => new Promise((done) => {
+  const g = window.game, b = g.boss.root.position;
+  g.runner.at.set(b.x, g.runner.at.y, b.z + gap);
+  let i = 0;
+  const t = setInterval(() => {
+    const r = g.cam.ray(), to = g.bossAim(r.origin.clone()).sub(r.origin).normalize(), yaw = Math.atan2(to.x, to.z) - Math.atan2(r.direction.x, r.direction.z);
+    g.look(-Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 0.5, (Math.asin(r.direction.y) - Math.asin(to.y)) * 0.5);
+    if (++i > 45) done(clearInterval(t));
+  }, 16);
+}), gap);
+const say = async (w) => {
+  await page.evaluate((w) => window.game.shout(w), w);
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { const g = window.game, t = [...g.hands.things.all.values()].find((x) => !x.holder); if (t) g.runner.at.copy(t.at); });
+  await page.waitForTimeout(250);
+};
+const hold = async (ms) => {
+  await page.mouse.down();
+  await page.waitForTimeout(ms);
+  await page.mouse.up();
+};
+await stand(8);
+console.log("start", await state());
+await say("sword");
+await stand(3);
+await hold(150);
+await shot("sword");
+await hold(1000);
+console.log("sword", await state());
+await stand(3);
+await hold(1800);
+await stand(9);
+await say("machine gun");
+console.log("gun taken", await state());
+await stand(9);
+await hold(500);
+await shot("gun");
+await hold(500);
+console.log("gun", await state());
+await page.evaluate(() => window.game.look(0.6, 0));
+await page.waitForTimeout(200);
+await hold(300);
+console.log("gun beside the boss", await state());
+await page.evaluate(() => window.game.hands.clear());
+await say("jetpack");
+await page.keyboard.down("Space");
+await stand(8);
+await page.waitForTimeout(600);
+await hold(40);
+await page.waitForTimeout(250);
+await shot("dive");
+await page.waitForTimeout(800);
+console.log("dive", await state());
+await browser.close();
