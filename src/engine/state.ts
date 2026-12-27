@@ -83,6 +83,8 @@ export interface Hud {
   escape: Escape;
   /** 0 to 4: how much stronger the boss has become. */
   anger: number;
+  /** Favorite attacks of the player that this boss has trained for. */
+  guards: string[];
   /** Is the camera locked onto the boss? */
   locked: boolean;
   /** A cut out picture of the shouting hero in the clothes of this fight. */
@@ -120,7 +122,7 @@ const NONE: readonly Reason[] = [];
 export const COLD: Fever = { fill: 0, ready: false, spent: false, used: 0 };
 export const freshHud = (): Hud => ({
   phase: "title", mode: "trial", bossId: "rustalot", bossIndex: 0, hp: 100, bossHp: 1, bossHpMax: 1, breath: 1, mana: 0, rivalMana: 0, hype: COLD, rivalHype: COLD, shut: 0, stopped: null, price: 1, dry: 0, charge: null, struggle: null, realm: null, ails: NONE, rivalAils: NONE, slow: false, shield: 0, boosts: [], rivalBoosts: [], edge: false,
-  busy: null, held: null, near: null, hit: 0, used: [], timeLeft: null, banner: null, cut: null, bossLine: null, escape: null, anger: 0, locked: true, face: null, caught: null, fps: 60, duel: null,
+  busy: null, held: null, near: null, hit: 0, used: [], timeLeft: null, banner: null, cut: null, bossLine: null, escape: null, anger: 0, guards: [], locked: true, face: null, caught: null, fps: 60, duel: null,
 });
 
 /** Minimal store: the engine writes, React reads. */

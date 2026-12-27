@@ -249,7 +249,8 @@ export class Duel {
       this.s.banner("Never spoken before, by anyone", recipe.name, P.lip, recipe.line, true);
       this.s.sound.worldFirst();
       this.s.particles.confetti(by.hold(new Vector3()), 40);
-    } else if (worth.side === "gift") this.s.banner(mine ? "That is no weapon" : `${who} got soft`, recipe.name, P.teal, mine ? `${this.rival.name} loves it.` : "A present, for you.", !mine);
+    } else if (worth.hot) this.s.banner(mine ? "Hot word, hits harder" : `${who} took a hot word`, recipe.name, mine ? P.bulb : P.lip, recipe.line, true);
+    else if (worth.side === "gift") this.s.banner(mine ? "That is no weapon" : `${who} got soft`, recipe.name, P.teal, mine ? `${this.rival.name} loves it.` : "A present, for you.", !mine);
     else if (worth.side === "self") this.s.banner(mine ? "That only hurts you" : `${who} said the wrong thing`, recipe.name, P.lip, mine ? "Choose words that hit." : "Enjoy the show.", !mine);
     else if (worth.side === "boost") this.s.banner(mine ? "You power up" : `${who} powers up`, recipe.name, mine ? P.teal : P.rust, mine ? BOOST[recipe.boost!].tells : BOOST[recipe.boost!].title, true);
     else if (itemOf(recipe, worth.amount) && !w.final) this.s.banner(mine ? "Pick it up" : `${who} drops`, recipe.name, mine ? P.bulb : P.rust, "Whoever grabs it first can use it.", true);

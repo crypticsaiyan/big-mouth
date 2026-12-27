@@ -1,10 +1,15 @@
 import { useQuery } from "convex/react";
+import { useState } from "react";
 import { api } from "../../convex/_generated/api";
+import type { HotWord } from "../../shared/hotWords";
 import type { Mode } from "../engine/state";
+import { convex, me } from "../net/backend";
+import { remembered } from "../net/useRun";
 import { LOOK_ORDER } from "../engine/looks/look";
 import { Looks } from "./Looks";
 
 interface Props {
+  hot: readonly HotWord[];
   nickname: string;
   ready: boolean;
   failed: boolean;
@@ -15,7 +20,21 @@ interface Props {
   onCloset(): void;
 }
 
-export function Title({ nickname, ready, failed, onNickname, onStart, onDuel, onCloset }: Props) {
+/** Bosses remember earlier fights. Whoever does not like that is a stranger again after one click. */
+function Forget() {
+  const [state, setState] = useState<"known" | "busy" | "gone">("known");
+  const forget = () => {
+    setState("busy");
+    void convex.action(api.tapes.forget, { me }).then((ok) => setState(ok ? "gone" : "known"), () => setState("known"));
+  };
+  return (
+    <p className="remembered" role="status">
+      {state === "gone" ? "The bosses have forgotten you." : <>Bosses remember your attacks, not your name. <button onClick={forget} disabled={state === "busy"}>Forget me</button></>}
+    </p>
+  );
+}
+
+export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset }: Props) {
   const armory = useQuery(api.armory.showcase);
   const latest = armory?.newest[0];
   return (
@@ -56,6 +75,13 @@ export function Title({ nickname, ready, failed, onNickname, onStart, onDuel, on
         </nav>
       </div>
       {!failed && <button className="btn open-closet" onClick={onCloset} disabled={!ready}>Change clothes</button>}
+      {!failed && (
+        <p className="hot hot-title">
+          {hot.length > 0 && <span>Hot words from today's news hit harder</span>}
+          {hot.map((h) => <a key={h.word} href={h.url} target="_blank" rel="noreferrer" title={h.headline}>{h.word}</a>)}
+        </p>
+      )}
+      {remembered() && <Forget />}
       {latest && (
         <p className="ticker" key={latest.name}>
           <b>{armory.count.toLocaleString("en")}</b> {armory.count === 1 ? "weapon" : "weapons"} invented by players. Latest: <b>{latest.name}</b> by {latest.inventor}

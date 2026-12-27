@@ -310,6 +310,15 @@ fieldset { border: 0; min-width: 0; }
 .hints span { background: var(--ink); color: var(--lilac); padding: 6px 12px 7px; }
 .hints button { background: var(--ink); border: 0; clip-path: var(--slab); border-radius: var(--round); color: var(--cream); padding: 8px 22px 9px; font-size: 1.04rem; }
 .hints button:hover { background: var(--orange); color: var(--ink); }
+.hot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; margin: 0; font-size: 0.95rem; }
+.hot span { background: var(--ink); color: var(--orange); padding: 4px 10px 5px; }
+.hot button, .hot a { background: color-mix(in srgb, var(--ink) 80%, transparent); border: 0; color: var(--cream); padding: 4px 10px 5px; font: inherit; text-decoration: none; }
+.hot button:hover, .hot a:hover, .hot a:focus-visible { background: var(--orange); color: var(--ink); }
+.hot-title { justify-content: flex-start; min-height: 30px; }
+.remembered { position: absolute; left: 6vw; bottom: calc(50px + var(--safe-b)); margin: 0; color: var(--lilac); font-size: 0.98rem; }
+.remembered button { background: none; border: 0; padding: 0; color: var(--cream); font: inherit; text-decoration: underline; text-decoration-color: var(--teal); text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.guards { position: absolute; right: 8px; top: 0; margin: 0; max-width: 62%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--ink) 80%, transparent); padding: 4px 12px 5px; font-size: 0.95rem; }
+.guards b { color: var(--orange); }
 .crowd-shouts button { background: var(--teal); color: var(--ink); }
 .show:has(.banner) .hints:not(.crowd-shouts) { visibility: hidden; }
 .crowd-shouts { position: absolute; left: calc(100% + 26px); bottom: 74px; flex-flow: column; align-items: flex-start; width: max-content; max-width: 260px; }
@@ -465,7 +474,7 @@ button.chip:hover, .chip[aria-pressed="true"] { background: var(--teal); color: 
   .phase-fight .corner, .phase-final .corner, .chip-crowd, .phase-recap .corner, .phase-interview .corner { display: none; }
 }
 @media (max-height: 560px) and (min-width: 761px) {
-  .title { gap: 8px; padding-bottom: 5vh; } .title h1 { font-size: 9vw; } .ticker { display: none; }
+  .title { gap: 8px; padding-bottom: 5vh; } .title h1 { font-size: 9vw; } .ticker, .remembered { display: none; }
   .mouthpiece { bottom: 74px; } .plate-boss { bottom: 12px; }
   .title .open-closet { top: 76px; bottom: auto; } .boss-line { font-size: 1rem; }
   .spent li:nth-child(n + 4), .spent p { display: none; }
@@ -476,4 +485,4 @@ button.chip:hover, .chip[aria-pressed="true"] { background: var(--teal); color: 
 }
 @media (pointer: coarse) { .jump-hint kbd { display: none; } }
 /* In a very low window the news line would lie over the buttons. */
-@media (max-height: 420px) { .ticker { display: none; } }
+@media (max-height: 420px) { .ticker, .remembered { display: none; } }

@@ -120,6 +120,7 @@ export function Hud({ hud, nickname, voice = false }: { hud: HudState; nickname:
           <div className="plate plate-boss">
             <span className="plate-name">{boss.name}{hud.anger > 0 && <b className="anger" aria-label={`Strengthened ${hud.anger} times`}>{"\u25c6".repeat(hud.anger)}</b>}</span>
             <Bar value={hud.bossHp} max={hud.bossHpMax} side="boss" />
+            {hud.guards.length > 0 && <p className="guards">Remembers you. Ready for: <b>{hud.guards.join(", ")}</b></p>}
           </div>
         </>
       )}

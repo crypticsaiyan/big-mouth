@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { cleanShout } from "../../shared/idea";
+import { hotLeft, type HotWord } from "../../shared/hotWords";
 import { costOf, MANA } from "../../shared/mana";
 import { senseOf } from "../../shared/sense";
 import type { Hud } from "../engine/state";
@@ -10,6 +11,7 @@ interface Props {
   hud: Hud;
   input: RefObject<HTMLInputElement | null>;
   hints: string[];
+  hot: readonly HotWord[];
   mic: { state: MicState; why: string; partial: string; toggle(): void };
   /** Live from the crowd's phones. */
   shouts: { id: Id<"shouts">; text: string; by: string }[];
@@ -34,7 +36,7 @@ function Cost({ word, mana, price, ready }: { word: string; mana: number; price:
 const foreign = (text: string) => /[^ -~\s]/.test(text) && cleanShout(text).length < 2;
 
 /** The speech bubble at the bottom of the screen. Type or talk, it all ends up here. */
-export function Mouthpiece({ hud, input, hints, mic, touch, shouts, onCatch, onThinking, onShout }: Props) {
+export function Mouthpiece({ hud, input, hints, hot, mic, touch, shouts, onCatch, onThinking, onShout }: Props) {
   const [text, setText] = useState("");
   /** Said in letters the game cannot read. Without this the word would just vanish. */
   const [unread, setUnread] = useState("");
@@ -56,6 +58,7 @@ export function Mouthpiece({ hud, input, hints, mic, touch, shouts, onCatch, onT
   };
   const final = hud.phase === "final";
   const shown = mic.partial || text;
+  const left = hotLeft(hot, (hud.duel ? hud.duel.spent : hud.used).map((u) => u.key));
   return (
     <footer className={`mouthpiece ${final ? "mouthpiece-final" : ""}`}>
       {mic.why && <p className="mic-why" role="status">{mic.why}</p>}
@@ -78,6 +81,14 @@ export function Mouthpiece({ hud, input, hints, mic, touch, shouts, onCatch, onT
             </button>
           ))}
         </div>
+      )}
+      {left.length > 0 && !final && (
+        <p className="hot" aria-label="Hot words from the news">
+          <span>Hot today</span>
+          {left.map((h) => (
+            <button key={h.word} type="button" title={`Say "${h.attack}", or any attack with "${h.word}" in it`} onPointerDown={(e) => e.preventDefault()} onClick={() => submit(h.attack)}>{h.word}</button>
+          ))}
+        </p>
       )}
       <form
         className={`bubble ${hud.busy ? "bubble-busy" : ""}`}

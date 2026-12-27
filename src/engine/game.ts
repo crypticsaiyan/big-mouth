@@ -6,6 +6,8 @@ import { COUNTDOWN_MS, costOf, MANA, manaCost } from "../../shared/mana";
 import { CALM, cheer, filled, HYPE, spendHype, unlocked, type Hype } from "../../shared/hype";
 import { STOP_MS } from "../../shared/halt";
 import { soundsLikePower } from "../../shared/scene";
+import { hotIn } from "../../shared/hotWords";
+import { tapesLine, type Tapes } from "../../shared/tapes";
 import { isBig, resolveHit, statsFor, type Outcome } from "../../shared/power";
 import { senseOf } from "../../shared/sense";
 import type { Outfit } from "../../shared/outfit";
@@ -87,6 +89,11 @@ export class Game {
   private dressing = 0;
   /** Said by the boss at the start instead of its own line, when the hero wears something silly. */
   remark: string | null = null;
+  /** Words from the news that hit harder today, see shared/hotWords.ts. */
+  hot: readonly string[] = [];
+  /** What the boss knows from earlier visits, see shared/tapes.ts. */
+  private tapes: Tapes | null = null;
+  private told = false;
   private closet = false;
   private spin = 0;
   private runner: Runner;
@@ -469,6 +476,7 @@ export class Game {
     this.cam.locked = !this.cam.held;
     this.cam.face(Math.PI);
     this.phaseTime = 0;
+    this.told = false;
     this.clock = TRIAL_SECONDS;
     this.arena.gape = 0.12;
     this.arena.screen.show({ kind: "boss", name: this.spec.name, title: this.spec.title });
@@ -486,6 +494,12 @@ export class Game {
 
   private banner(top: string, text: string, tone: string = P.bulb, sub?: string, quiet = false): void {
     this.hud.set({ banner: { id: ++this.ids, top, text, tone, sub, quiet } });
+  }
+
+  /** The boss has watched the tapes of this player. That may take until after the bell. */
+  study(tapes: Tapes | null): void {
+    this.tapes = tapes?.favorites.length ? tapes : null;
+    this.hud.set({ guards: this.tapes?.favorites.map(titleOf) ?? [] });
   }
 
   say(text: string, seconds?: number): void {
@@ -1110,7 +1124,7 @@ export class Game {
       this.sound.cheer(0.9);
     } else if (outcome.verdict === "resist") {
       this.popups.add("Shrugged off", above, P.dull, 0.55, 1.3, 1);
-      this.say((outcome.because && this.spec.resistLines[outcome.because]) || "Is that all?");
+      this.say((outcome.because && this.spec.resistLines[outcome.because]) || (this.tapes?.favorites.includes(entry.key) ? "I trained for THAT one!" : "Is that all?"));
     } else if (outcome.verdict === "stale") {
       this.popups.add("Seen it before", above, P.dull, 0.6, 1.3, 1);
       this.say("You already said that. Basically.");
@@ -1562,7 +1576,8 @@ export class Game {
     const { recipe, inventor, worldFirst, source } = f.answer;
     const final = this.hud.get().phase === "final";
     const history = this.hud.get().used;
-    const outcome = resolveHit(recipe, this.spec, history);
+    const guarded = this.tapes?.favorites.includes(f.entry.key) ?? false, hot = hotIn(f.entry.key, this.hot, this.usedKeys) !== null;
+    const outcome = resolveHit(recipe, this.spec, history, { hot, guarded });
     const attack = outcome.side === "foe";
     if (final && attack) outcome.amount = Math.max(outcome.amount * 3, 999);
     outcome.amount = Math.round(outcome.amount * (this.boosts?.deals ?? 1) * this.realm.deals * (this.hud.get().edge ? EDGE : 1));
@@ -1614,7 +1629,8 @@ export class Game {
       this.sound.worldFirst();
       this.sound.cheer(1);
       this.particles.confetti(this.anchor(new Vector3()), 40);
-    } else this.banner(source === "word" ? "Straight from the mouth" : inventor ? `Invented by ${inventor}` : recipe.move ? "You say" : "Off the shelf", recipe.name, P.bulb, recipe.line, true);
+    } else if (hot) this.banner("Hot word, hits harder", recipe.name, P.bulb, recipe.line, true);
+    else this.banner(source === "word" ? "Straight from the mouth" : inventor ? `Invented by ${inventor}` : recipe.move ? "You say" : "Off the shelf", recipe.name, P.bulb, recipe.line, true);
     if (final && attack) {
       const f3 = this.facing(new Vector3());
       this.slowDown(0.5, 0.8);
@@ -1827,6 +1843,11 @@ export class Game {
         else this.banner("Old ideas stay used", "New ideas only", P.bulb);
       }
     }
+    // After the banner of the bell, so both can be read.
+    if (phase === "fight" && this.tapes && !this.told && this.phaseTime > 2.1) {
+      this.told = true;
+      this.say(tapesLine(this.tapes), 2.8);
+    }
     if (phase === "ko" && this.phaseTime > 2.2) this.recap();
     if (phase === "interview" && Math.random() < real * 0.35) this.flashbulbs();
     if (phase === "recap" && Math.random() < real * 0.5) this.particles.confetti(new Vector3((Math.random() - 0.5) * 12, 10, 3), 14);
@@ -1835,7 +1856,8 @@ export class Game {
   /** Ask the crowd for help: fresh ideas nobody has used this run. */
   hints(count = 3): string[] {
     if (this.duel) return this.duel.hints(Math.min(2, count));
-    const used = this.usedKeys, big = this.hud.get().phase === "final" || unlocked(this.hype);
+    // Nor anything this boss has trained for.
+    const used = [...this.usedKeys, ...(this.tapes?.favorites ?? [])], big = this.hud.get().phase === "final" || unlocked(this.hype);
     const fresh = (list: readonly string[], n: number) => list.filter((h) => !findRepeat(ideaKey(h), used) && (big || costOf(h) !== MANA.big)).slice(0, n);
     return this.hud.get().phase === "final" ? fresh(this.spec.hints, count) : [...fresh(this.spec.hints, count - 1), ...fresh(BOOST_WORDS, 1)];
   }

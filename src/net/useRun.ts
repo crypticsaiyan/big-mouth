@@ -10,10 +10,13 @@ import type { ForgeAnswer, NoAnswer } from "../engine/game";
 import type { Mode } from "../engine/state";
 import { shownOutfit } from "./closet";
 import { convex, me, patient } from "./backend";
-import { noteFailure } from "./watchdog";
+import { noteFailure, timeShout } from "./watchdog";
 
 /** After this long the word itself becomes the weapon, if it sounds like one. A late recipe still reaches the armory for next time. */
 const FORGE_PATIENCE = 5000;
+
+/** Only somebody who has fought here can be remembered. */
+export const remembered = (): boolean => localStorage.getItem("fought") === "1";
 
 /** One show as the server sees it. Every call is fire-and-continue: the fight never waits except for a new weapon. */
 export function useRun() {
@@ -32,7 +35,14 @@ export function useRun() {
     };
 
     const begin = (mode: Mode, nickname: string) => {
+      localStorage.setItem("fought", "1");
       run.current = convex.mutation(api.runs.start, { me, nickname, mode, outfit: shownOutfit() }).catch(() => null);
+    };
+
+    /** Favorites from earlier visits, if this player has been here before. */
+    const study = async () => {
+      const runId = await run.current;
+      return runId ? convex.action(api.tapes.study, { runId, me }).catch(() => null) : null;
     };
 
     const forge = async (shout: string, key: string, final: boolean, raw: string): Promise<ForgeAnswer | NoAnswer> => {
@@ -47,7 +57,8 @@ export function useRun() {
       // Starter weapons are built into the game, so they never wait for the network.
       const starter = STARTER_BY_KEY.get(key);
       if (starter) return { recipe: asAttack(starter), inventor: "", worldFirst: false, source: "starter" };
-      const reply = await patient(answer, FORGE_PATIENCE, null);
+      const began = performance.now(), reply = await patient(answer, FORGE_PATIENCE, null);
+      timeShout("boss", began, !reply ? "too late" : reply.status === "ready" ? reply.source : reply.status);
       if (!reply) noteFailure("forge", "No weapon in time", { patienceMs: FORGE_PATIENCE });
       if (!reply && senseOf(raw) !== "valid" && !hinted(raw)) return "nonsense";
       if (!reply) return { recipe: asAttack(wordWeapon(shout)), inventor: "", worldFirst: false, source: "word" };
@@ -69,6 +80,6 @@ export function useRun() {
       void convex.mutation(api.crowd.grab, { me, shoutId: id }).catch(() => null);
     };
 
-    return { begin, forge, advance, interview, credit };
+    return { begin, study, forge, advance, interview, credit };
   }, []);
 }

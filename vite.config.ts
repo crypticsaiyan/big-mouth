@@ -6,7 +6,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 const SHELL = `<style>#shell{z-index:-1}#shell~#root .loading{display:none}</style><div id="shell" class="show phase-title" aria-hidden="true" inert><main class="title">
 <h1><span>Big</span><span>Mouth</span></h1><p class="tag">Say any attack and it happens. <b>But only once.</b></p>
 <div class="cta"><button class="btn btn-main" disabled>Warming up<small>Online, no login</small></button><button class="btn" disabled>Fight a friend<small>Send them a link</small></button><button class="btn" disabled>Fight a boss<small>Alone, one minute</small></button></div>
-<div class="title-foot"><label class="nick">Fighting as <input disabled></label><nav><button disabled>Three boss show</button><a>Interview wall</a><a>Join a crowd</a></nav></div>
+<div class="title-foot"><label class="nick">Fighting as <input disabled></label><nav><button disabled>Three boss show</button><a>Interview wall</a><a>Join a crowd</a></nav></div><p class="hot hot-title"></p>
 <button class="btn open-closet" disabled>Change clothes</button></main></div>`;
 
 /**

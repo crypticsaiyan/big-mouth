@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { BOSS_ORDER, BOSSES } from "../../shared/bosses";
+import type { HotWord } from "../../shared/hotWords";
 import { jab } from "../../shared/outfit";
 import { soreLoser } from "../../shared/speaker";
 import type { GameHooks } from "../engine/game";
@@ -27,6 +30,8 @@ import { useCrowd } from "./useCrowd";
 import { useDuel } from "./useDuel";
 import { useGame } from "./useGame";
 import { DuelCard } from "./Versus";
+
+const NO_WORDS: HotWord[] = [];
 
 /** The whole show: title, fight, recap, interview, next opponent. The engine owns the fight, this owns the order of events. */
 export default function Show({ invited }: { /** The code in a link from a friend. */ invited?: string }) {
@@ -62,6 +67,11 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const crowd = useCrowd(hud, nickname, match.duelId);
   useControls(game, fighting, ["intro", "fight", "final", "ko"].includes(hud.phase), input);
   const key = useKeyNames();
+
+  const hot = useQuery(api.hotWords.today) ?? NO_WORDS;
+  useEffect(() => {
+    if (game) game.hot = hot.map((h) => h.word);
+  }, [game, hot]);
 
   useEffect(() => localStorage.setItem("nick", nickname), [nickname]);
   useEffect(() => markScene(hud.phase, hud.bossId), [hud.phase, hud.bossId]);
@@ -113,7 +123,9 @@ export default function Show({ invited }: { /** The code in a link from a friend
       game.sound.unlock();
       run.begin(mode, nickname);
       game.remark = jab(shownOutfit());
+      game.study(null);
       game.begin(mode);
+      void run.study().then((tapes) => game.hud.get().mode === mode && game.study(tapes));
     },
     [game, run, nickname],
   );
@@ -162,7 +174,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
         />
       )}
       {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onCancel={match.leave} />}
-      {hud.phase === "title" && !dressing && !gate && !match.lobby && <Title nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} />}
+      {hud.phase === "title" && !dressing && !gate && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} />}
       <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} />
       <Cut cut={hud.cut} face={hud.face} />
       {fighting && !touch && (
@@ -181,7 +193,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {fighting && touch && game && <ThumbPad game={game} />}
       {fighting && game && (
         <Mouthpiece
-          hud={hud} input={input} hints={hints} touch={touch} mic={mic} shouts={crowd.shouts}
+          hud={hud} input={input} hints={hints} hot={hot} touch={touch} mic={mic} shouts={crowd.shouts}
           onCatch={(s) => {
             (duel ? match : run).credit(s.text, s.id);
             game.shout(s.text);
