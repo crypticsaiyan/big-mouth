@@ -26,6 +26,8 @@ A 3D fighting game in the browser where your mouth is your weapon. Say any attac
 - **Only attacks count.** "Rabbit", "lock" or "I am sorry" is no attack: nothing happens, and it costs you 15 mana. "Make me big" is fine, and does exactly that.
 - **Real footwork.** An attack goes where you were heading, so turn, roll or jump. Hide behind stacks of bricks and parked taxis, or jump on the low ones.
 - **Three bosses.** For playing alone: Sir Rustalot, The Soup Giant and The Champion. They stalk, leap and charge, and a charging boss can be tricked into running into things.
+- **Bosses remember you.** Come back another day and the boss has watched your earlier fights. It names your favorite attack and takes 40% less from your top three. "Forget me" on the title screen makes you a stranger again.
+- **Hot words.** Every day five words from the news hit harder, like "robot" or "storm". Each pays once per fight, for whoever says it first.
 - **Shout a power, see the power.** "Dimension slash", "domain expansion", "stop time" and "spirit bomb" are not objects, so they play as scenes with their own light and sound.
 - **Toy fighters in a world of bricks.** The arena and the crowd are bricks. The fighters are sculpted like designer toys: they blink, grin and shout with your voice.
 - **Your own fighter.** The dressing room has six heads, tops and legs to mix, eight hats, six things for the back, dyes and skin colors. The boss has opinions about your clothes.
@@ -65,16 +67,23 @@ The game runs without any partner key. What each key adds:
 | Name | Where | Without it |
 |---|---|---|
 | `ASSEMBLYAI_API_KEY` | `npx convex env set` | Typing only. New words fly as 3D letters. The interview uses a template script and no voice. |
-| `VITE_SENTRY_DSN` | `.env.local`, build time | Errors are not reported. |
+| `FIRECRAWL_API_KEY` | `npx convex env set` | No hot words. They also need the AssemblyAI key. |
+| `SUPERMEMORY_API_KEY` | `npx convex env set` | Bosses remember nobody. |
+| `SENTRY_DSN` | `npx convex env set` | Failures of the backend are only in its own log. |
+| `VITE_SENTRY_DSN` | `.env.local`, build time | Failures in the browser are not reported. |
+
+`npx convex run hotWords:pick` fetches the hot words at once instead of waiting for the night.
 
 To watch scripts play against `npm run dev`: `node scripts/duel.mjs <folder>` fights the practice bot, `node scripts/pair.mjs <folder>` makes two browsers find and fight each other, `node scripts/skill.mjs <folder>` parries, dodges and flies on cue, `node scripts/items.mjs <folder>` picks up, aims, disarms and dives, `node scripts/solo-items.mjs <folder>` does it against a boss, `node scripts/clash.mjs <folder>` opens domains, stops time and lets attacks collide, `node scripts/clash-pair.mjs <folder> <rays|domains|stop|fist>` does it between two browsers, `node scripts/solo-realm.mjs <folder>` against a boss, `node scripts/tricks.mjs <folder>` checks clones and teleports, `node scripts/mana.mjs <folder>` the countdown, `node scripts/mega.mjs <folder> "giant fist,tsunami" me run` lets big attacks fall on somebody who runs, `node scripts/mic.mjs <folder>` checks the microphone step, `node scripts/full.mjs` plays the three-boss show, and `node scripts/moves.mjs <folder> <look> "fireball"` films one move frame by frame. Checks: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`.
 
 ## Put it online
 
 ```sh
-npx convex env set --prod ASSEMBLYAI_API_KEY   # asks for the value
+npx convex env set --prod ASSEMBLYAI_API_KEY   # asks for the value, same for the other keys
 npm run deploy                                 # backend and game, served from <deployment>.convex.site
 ```
+
+`npm run deploy` sends the source maps to Sentry and needs its CLI (`sentry auth login`). Without Sentry use `npx @convex-dev/static-hosting deploy`. Set `SENTRY_ENVIRONMENT` to `production` there to turn on the alarm for the daily job.
 
 ## Speed
 
@@ -103,6 +112,12 @@ A direct connection means that the two browsers learn each other's network addre
 7. `shared/power.ts` sets the damage from a fixed power budget, and `shared/duel.ts` scales it to a person. The model never decides damage, and the server recomputes it.
 
 If the model is slow or fails, the word itself becomes the weapon in 3D letters. That result is not saved to the armory.
+
+## What the game remembers
+
+After a fight, `convex/lib/reel.ts` writes a short note: who it was against, who won, and the attacks that hit. `convex/tapes.ts` stores it at Supermemory in a space of its own for each player. The name of that space is a hash of the random key in the player's browser. No nickname and no voice goes there. Before the next boss fight the notes are searched, and `shared/tapes.ts` counts the favorites.
+
+Sentry gets errors and timings, never words or nicknames, and there is no session recording.
 
 ## How the interview is made
 

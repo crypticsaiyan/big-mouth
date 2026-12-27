@@ -8,26 +8,28 @@
 - **Frontend:** Convex static hosting, https://frugal-axolotl-455.convex.site
 - **Convex deployment:** frugal-axolotl-455 (production)
 - **Components:** @convex-dev/rate-limiter, @convex-dev/workflow, @convex-dev/presence, @convex-dev/static-hosting
-- **Partner stack:** convex, assemblyai, sentry
+- **Partner stack:** convex, assemblyai, firecrawl, supermemory, sentry
 - **Convex features:** schema, indexes, realtime queries, mutations, actions, scheduled functions, crons, file storage, durable workflow
 - **Auth:** none
-- **AI models:** qwen3.5-4b-32k-fast through the AssemblyAI LLM gateway (weapon recipes and interview scripts), assemblyai-stt-3-7-realtime-agent (speech)
+- **AI models:** qwen3.5-4b-32k-fast through the AssemblyAI LLM gateway (weapon recipes and interview scripts), gemma-4-31b through the same gateway (daily hot words), assemblyai-stt-3-7-realtime-agent (speech)
 - **Started:** 2026-12-25T08:13:00Z
-- **Last updated:** 2026-12-27T18:40:00Z
+- **Last updated:** 2026-12-27T18:56:00Z
 
 ## Partner evidence
 
 - **Convex:** matchmaking, the shared words, health and rounds of a match, the WebRTC handshake and its backup path, the armory, crowd rooms, the interview workflow and the wall (`convex/duels.ts`, `convex/duelWords.ts`, `convex/duelBlows.ts`, `convex/duelClash.ts`, `convex/duelAils.ts`, `convex/duelItems.ts`, `convex/signals.ts`, `convex/moves.ts`, `convex/forge.ts`, `convex/interviews.ts`, `convex/crowd.ts`)
 - **AssemblyAI:** live speech with a one-minute token made on the server, weapon recipes and scripts through the LLM gateway, and the voices of bosses and players (`convex/lib/assemblyai.ts`, `convex/voice.ts`, `src/voice/mic.ts`)
-- **Sentry:** browser error reporting without player words or nicknames. Off until a DSN is set at build time (`src/net/watchdog.ts`, `src/main.tsx`)
+- **Firecrawl:** a daily Convex cron searches the news of the last day. Five words from the headlines hit harder for everybody until the next day, once per fight, so matches become a race for them (`convex/hotWords.ts`, `convex/lib/firecrawl.ts`, `shared/hotWords.ts`)
+- **Supermemory:** every finished fight is filed under a hash of an anonymous key. Before the next one the boss looks it up, names your favorite attack and takes 40% less from your top three. "Forget me" deletes it (`convex/tapes.ts`, `convex/lib/supermemory.ts`, `convex/lib/reel.ts`)
+- **Sentry:** errors from browser and Convex, the time from every shout to its weapon as a trace, an alarm when the daily cron fails, and source maps per release. Never player words or nicknames (`src/net/watchdog.ts`, `convex/reports.ts`, `convex/lib/sentry.ts`, `scripts/deploy.sh`)
 
 ## Measured results
 
-Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 2026-12-27. Spoken shouts are synthetic speech played into Chrome as its microphone.
+Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 2026-12-28. Spoken shouts are synthetic speech played into Chrome as its microphone.
 
 | What | Result |
 |---|---|
-| Automated tests | 333 pass, one plays 2,048 short random matches |
+| Automated tests | 346 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
 | Full match between two scripted browsers on the live site | 60 s, 27 words, no browser errors, rematch works |
@@ -36,6 +38,8 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 | Speech recognition alone | about 0.7 s, all 5 names right in each of 2 runs |
 | AI recipe time from a script | median 0.9 s, slowest 2.0 s, 18 words |
 | All three bosses, each beaten by a script that dodges 70% of attacks | 63, 94 and 211 s, 92 words, 5 falls, no browser errors |
+| Supermemory lookup before a fight | about 1 s, 3 earlier attacks named on the live site |
+| Hot words, from news search to finished weapons | about 11 s, once a day |
 | Crowd word, from phone to the fighter's screen | 0.8 s |
 | GPU and CPU time per frame at 1920x1080, boss fight | 2.4 ms and 1.3 ms, before the tuning 4.1 ms and 1.2 ms |
 | Longest freeze when an attack is used first, 66 attacks | 39 ms, before 93 ms |
@@ -59,15 +63,13 @@ Built the crowd. Friends open a link and yell weapons (`convex/crowd.ts`, `src/p
 ### 2026-12-26 - working tree
 Turned on AssemblyAI and measured it. The small model on our plan was bad at 3D coordinates: a black hole came back as one dome and fourteen copies of the same rod. We stopped asking for numbers. The model now says "bell top-left round 2 yellow" and code works out where that goes, so parts always touch. (`shared/blueprint.ts`, `shared/readRecipe.ts`, `shared/shapeWords.ts`).
 
-Added powers. "Dimension slash" used to come out as a plain beam, because the game only knew objects. The AI can now answer with a short scene made of 21 effects, from a cut to stopped time, and the engine plays it in order. All 11 test ideas gave usable answers (`shared/scene.ts`, `src/engine/weapons/scene.ts`, `src/engine/fx/sheets.ts`).
-
-Changed the look to an old stone arena at dusk. GPT Astra 6.3 painted body parts, and our own scripts turned the pictures into jointed 3D models (`art/paint.py`, `art/bake.ts`).
+Added powers. The AI can now answer with a short scene made of 21 effects, from a cut to stopped time, and the engine plays it in order. (`shared/scene.ts`, `src/engine/weapons/scene.ts`).
 
 Then we played it and it was too easy. We rebuilt the fight: both roam the arena, the camera follows from behind and locks on, the hero rolls and jumps, and the boss stalks, charges, leaps and chains attacks (`src/engine/bossBrain.ts`, `src/engine/bossMoves.ts`).
 
-Rebuilt how everybody moves, after a player said it did not feel like a real game. Now a foot stands still in the world until its next step, the legs bend to reach it, joints fold softly, and coats and capes are simulated cloth (`src/engine/actors/legs.ts`, `src/engine/actors/cloth.ts`, `src/engine/gfx/skin.ts`).
+Rebuilt how everybody moves, after a player said it did not feel like a real game: planted feet, soft joints, simulated cloth (`src/engine/actors/legs.ts`, `src/engine/actors/cloth.ts`).
 
-Then a player asked for more styles and a character of their own. A look is now a plug-in, loaded only when chosen (`src/engine/looks/look.ts`). A dressing room followed (`src/ui/Closet.tsx`, `shared/outfit.ts`). Convex stores the outfit as words from a fixed list.
+Then a player asked for a character of their own, so there is a dressing room (`src/ui/Closet.tsx`). Convex stores the outfit as words from a fixed list.
 
 Made player against player the main game. The server owns words, health and rounds. Each browser moves its own fighter and judges the hits on it. Movement goes from browser to browser, with Convex as the backup path (`convex/duels.ts`, `convex/duelWords.ts`, `src/net/peer.ts`, `src/engine/duel/duel.ts`). The interview now belongs to the losing player, with a voice and a press photo of their own character (`convex/headshots.ts`). When nobody is online a practice bot fights, and its words never count as inventions.
 
@@ -112,3 +114,12 @@ A second bug hunt played random matches against the real server functions:
 - A wrong clock on one computer moved the bell (`src/net/duelLine.ts`).
 
 The interview after every match kept people from the rematch, so it is now only a link.
+
+### 2026-12-28 - commits 6532992 to 192cf36
+Went online, then gave the game a reason to come back. Bosses remember earlier fights with Supermemory, and Firecrawl brings new hot words from the news every day (`convex/tapes.ts`, `convex/hotWords.ts`). The server counts both into the damage itself.
+
+What went wrong:
+
+- The first news search failed on a wrong setting. Sentry reported it before we looked.
+- The small model picked dull words like "station". A bigger one runs once a day now, and code drops sad headlines and everything that is not in them.
+- The crowd suggested the very attacks the boss had trained for. It no longer does.
