@@ -3,17 +3,17 @@
 - **Project:** Big Mouth
 - **Event:** Build Break
 - **What it does:** A 3D fighting game for two players where any attack you say or type happens, each idea works only once for both, and the loser gives a furious interview about what hit them. Three bosses for playing alone.
-- **Live app:** not deployed
-- **Repo:** none
-- **Frontend:** not deployed
-- **Convex deployment:** not deployed
+- **Live app:** https://frugal-axolotl-455.convex.site
+- **Repo:** https://github.com/crypticsaiyan/big-mouth
+- **Frontend:** Convex static hosting, https://frugal-axolotl-455.convex.site
+- **Convex deployment:** frugal-axolotl-455 (production)
 - **Components:** @convex-dev/rate-limiter, @convex-dev/workflow, @convex-dev/presence, @convex-dev/static-hosting
 - **Partner stack:** convex, assemblyai, sentry
 - **Convex features:** schema, indexes, realtime queries, mutations, actions, scheduled functions, crons, file storage, durable workflow
 - **Auth:** none
 - **AI models:** qwen3.5-4b-32k-fast through the AssemblyAI LLM gateway (weapon recipes and interview scripts), assemblyai-stt-3-7-realtime-agent (speech)
 - **Started:** 2026-12-25T08:13:00Z
-- **Last updated:** 2026-12-27T18:10:00Z
+- **Last updated:** 2026-12-27T18:40:00Z
 
 ## Partner evidence
 
@@ -30,7 +30,7 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 | Automated tests | 333 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
-| Full match between two scripted browsers | 70 s, 21 words, no browser errors, rematch works |
+| Full match between two scripted browsers on the live site | 60 s, 27 words, no browser errors, rematch works |
 | New spoken weapon, from last sound to weapon ready | 1.7 to 2.2 s, median 1.8 s, 5 shouts |
 | Known spoken weapon, same measure | 0.7 to 1.2 s, 5 shouts |
 | Speech recognition alone | about 0.7 s, all 5 names right in each of 2 runs |
@@ -111,4 +111,4 @@ A second bug hunt played random matches against the real server functions:
 - A parried uppercut could still hurt, and two simultaneous knockouts gave one player the win (`convex/duelBlows.ts`, `tests/simulation.test.ts`).
 - A wrong clock on one computer moved the bell (`src/net/duelLine.ts`).
 
-The interview after every match kept people from the rematch, so it is now only a link. We had planned to film the interviews with a paid service and dropped that, because we did not want a cost per match.
+The interview after every match kept people from the rematch, so it is now only a link.
