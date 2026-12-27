@@ -11,7 +11,7 @@ function Knockouts({ won }: { won: number }) {
   );
 }
 
-/** Two people, two health bars, and one list of words that are gone for both. */
+/** Two people with the same bars, mirrored, and one list of words that are gone for both. */
 export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickname: string }) {
   const { rival, spent } = duel;
   const waiting = hud.phase === "final" && duel.won === false && !spent.some((w) => w.final);
@@ -29,7 +29,8 @@ export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickn
       <div className="plate plate-rival">
         {rival.face && <img className="plate-face" src={rival.face} alt="" />}
         <span className="plate-name"><Knockouts won={rival.kos} />{rival.name}</span>
-        <Bar value={hud.bossHp} max={hud.bossHpMax} side="boss" label={`Health of ${rival.name}`} />
+        <Bar value={hud.bossHp} max={hud.bossHpMax} side="you" label={`Health of ${rival.name}`} />
+        <i className="breath" style={{ transform: `scaleX(${hud.rivalBreath})` }} aria-hidden="true" />
         <Mana value={hud.rivalMana} label={`Mana of ${rival.name}`} />
         <Hype fever={hud.rivalHype} label={`Hype of ${rival.name}`} />
         <Boosts chips={hud.rivalBoosts} ails={hud.rivalAils} />

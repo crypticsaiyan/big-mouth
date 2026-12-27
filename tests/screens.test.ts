@@ -89,10 +89,11 @@ it("carries an answer to a blow from one screen to the other", async () => {
   const { Track, sampleOf, AUTO } = await import("../src/engine/duel/track");
   const { Vector3 } = await import("three");
   const runner = { at: new Vector3(1, 0, 2), vel: new Vector3(), heading: 0, rolling: 0 } as never;
-  const s = sampleOf(1000, runner, 0, false, { at: new Vector3(), on: AUTO }, { seq: 5, kind: "dodge", word: 3, use: 1, at: new Vector3(), hit: false });
+  const s = sampleOf(1000, runner, 0, false, { at: new Vector3(), on: AUTO }, { seq: 5, kind: "dodge", word: 3, use: 1, at: new Vector3(), hit: false }, 0.4);
   const track = new Track(), got = vi.fn();
   track.onDeed = got;
   track.push(s, 1000);
+  expect(track.breath).toBe(0.4);
   track.play({ ghost: vi.fn() } as never, 1500, 0.016);
   expect(got).toHaveBeenCalledWith(expect.objectContaining({ kind: "dodge", word: 3, use: 1 }));
 });

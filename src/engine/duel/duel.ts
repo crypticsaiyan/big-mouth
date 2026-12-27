@@ -154,16 +154,18 @@ export class Duel {
   /* ---------------- news from the server ---------------- */
 
   private synced = false;
+  /** What the bars show while somebody lies on the floor. The server has filled them for the next round already. */
+  private lying: { mine: number; theirs: number } | null = null;
 
   sync(score: Score): void {
     const old = this.score;
     this.score = score;
-    const mine = score.players[score.seat]!.hp;
+    if (score.round !== old.round && score.state === "live") this.roundOver(old, score);
+    const mine = this.lying?.mine ?? score.players[score.seat]!.hp;
     if (!this.owing || score.round !== old.round) this.s.hud.set({ hp: mine });
     const theirs = score.players[1 - score.seat]!.hp, lost = old.players[1 - score.seat]!.hp - theirs;
-    this.s.hud.set({ bossHp: theirs });
+    this.s.hud.set({ bossHp: this.lying?.theirs ?? theirs });
     if (lost > 0 && score.round === old.round) this.number(this.rival, -this.brawl.counted(lost));
-    if (score.round !== old.round && score.state === "live") this.roundOver(old, score);
     if (score.state === "final" && (!this.synced || old.state === "live")) this.lastCall(old, score);
     this.synced = true;
     if (score.state === "over" && old.state !== "over") {
@@ -371,7 +373,7 @@ export class Duel {
     }
     const old = hud.get().charge;
     if (shown?.id !== old?.id || shown?.left !== old?.left || shown?.strain !== old?.strain || shown?.clash !== old?.clash) hud.set({ charge: shown });
-    hud.set({ mana: Math.floor(this.mana(this.me)), rivalMana: Math.floor(this.mana(this.rival)) });
+    hud.set({ mana: Math.floor(this.mana(this.me)), rivalMana: Math.floor(this.mana(this.rival)), rivalBreath: Math.round(this.track.breath * 40) / 40 });
     for (const f of [this.me, this.rival]) {
       const key = f === this.me ? "hype" : "rivalHype", was = hud.get()[key], fever = this.fever(f);
       if (was.fill === fever.fill && was.ready === fever.ready && was.used === fever.used) continue;
@@ -669,8 +671,11 @@ export class Duel {
   private roundOver(old: Score, score: Score): void {
     const won = score.players.findIndex((p, i) => p.kos > old.players[i]!.kos);
     this.stop();
-    if (won < 0) this.s.banner("Time", "A draw", P.bulb, "Nobody gets this one.");
-    else this.fall(this.of(1 - won), won === this.me.seat ? "Knockout!" : "You are down");
+    const left = (seat: number) => (seat === won ? old.players[seat]!.hp : 0);
+    this.lying = { mine: left(this.me.seat), theirs: left(this.rival.seat) };
+    this.s.hud.set({ phase: "ko" });
+    if (won < 0) this.s.banner("Both are down", "A draw", P.bulb, "Nobody gets this one.");
+    else this.fall(this.of(1 - won), "Knockout!");
     this.s.arena.screen.show({ kind: "word", word: won < 0 ? "Draw" : `${this.of(won).name}!`, note: `Round ${old.round}`, tone: P.bulb });
   }
 
@@ -713,11 +718,38 @@ export class Duel {
   }
 
   private fall(who: Fighter, text: string, sub?: string): void {
+    const up = this.other(who), { cam, particles, sound } = this.s, at = who.runner.at.clone();
     who.down = true;
-    who.hero.rig.play(heroClips.fallen);
-    const up = this.other(who);
+    who.hero.rig.play(heroClips.knockout);
     up.hero.rig.play(heroClips.cheer);
-    this.s.banner(who === this.me ? `${this.rival.name} scores` : `${who.name} is speechless`, text, who === this.me ? P.lip : P.bulb, sub);
+    this.s.impact(0.16, true);
+    particles.explode(who.base(new Vector3()).add(new Vector3(0, 1.2, 0)), 1.5, P.bulb, 0.8);
+    sound.boom();
+    cam.shake(0.6);
+    if (this.owns(who)) {
+      who.runner.knock(up.runner.at, 15);
+      who.runner.launch(6.4);
+    }
+    // Low and from the side, on the side with more room, along with the body.
+    const away = at.clone().sub(up.runner.at).setY(0).normalize(), side = new Vector3(away.z, 0, -away.x);
+    if (at.clone().addScaledVector(side, 5).length() > at.clone().addScaledVector(side, -5).length()) side.negate();
+    const eye = at.clone().setY(at.y + 1.3);
+    cam.play(inside({ from: at.clone().addScaledVector(away, 0.6).addScaledVector(side, 6).setY(0.95), to: at.clone().addScaledVector(away, 2.4).addScaledVector(side, 4.4).setY(1.25), look: eye, fov: 52, fovTo: 46, time: 1.7, hold: this.score.state === "live" }));
+    let flown = 0, lies = false;
+    this.returns.push((dt) => {
+      const { x, y, z } = who.runner.at;
+      flown += dt;
+      // The body lies with the feet where it stood, so its middle is a little further on.
+      eye.lerp(new Vector3(x + away.x * 0.5, y + (flown < 0.4 ? 1.1 : 0.55), z + away.z * 0.5), 1 - Math.exp(-dt * 14));
+      if (lies || flown < 0.46 || y > who.runner.floor + 0.05) return flown > 4;
+      lies = true;
+      sound.land();
+      sound.smack(1);
+      cam.shake(0.45);
+      who.puff(14);
+      return false;
+    });
+    this.s.banner(who === this.me ? `${this.rival.name} scores` : `${who.name} is down`, text, who === this.me ? P.lip : P.bulb, sub);
     this.s.slowDown(0.3, 1);
     this.s.sound.cheer(1.4);
     this.s.arena.crowd.cheer(1);
@@ -796,11 +828,12 @@ export class Duel {
     this.ring.place(x, y, z, fromLens(this.s, x, z), phase === "fight" && !locked && rival.offset.lengthSq() < 1, rival.boosts.decoys);
     if (!this.bot && now - this.sent > 48) {
       this.sent = now;
-      this.line.move(sampleOf(now, me.runner, me.hero.mouth, me.parrying > 0, this.mine, this.brawl.deed));
+      this.line.move(sampleOf(now, me.runner, me.hero.mouth, me.parrying > 0, this.mine, this.brawl.deed, hud.get().breath));
     }
   }
 
   private newRound(): void {
+    this.lying = null;
     this.me.drop();
     this.rival.drop();
     this.me.corner();
@@ -808,7 +841,7 @@ export class Duel {
     this.s.cam.face(this.me.runner.at.z > 0 ? Math.PI : 0);
     this.s.cam.release();
     this.s.stage.cinema.reset();
-    this.s.hud.set({ phase: "intro", cut: null, hp: FULL });
+    this.s.hud.set({ phase: "intro", cut: null, hp: FULL, bossHp: FULL });
     const { round } = this.score;
     this.s.banner(round > 1 ? "Old words stay used" : "First to two knockouts", `Round ${round}`, P.bulb);
   }

@@ -59,8 +59,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const match = useDuel(game, nickname);
   // In a match only the winner has something left to say at the end.
   const fighting = hud.phase === "fight" || (hud.phase === "final" && duel?.won !== false);
-  // It opens a moment before the bell, so the first word counts.
-  const mic = useMic(game, fighting || hud.phase === "intro", (text) => game?.shout(text));
+  // It opens a moment before the bell, so the first word counts, and stays open while somebody lies on the floor.
+  const mic = useMic(game, fighting || hud.phase === "intro" || (hud.phase === "ko" && duel?.won === null), (text) => game?.shout(text));
   const crowd = useCrowd(hud, nickname, match.duelId);
   useControls(game, fighting, ["intro", "fight", "final", "ko"].includes(hud.phase), input);
   const key = useKeyNames();

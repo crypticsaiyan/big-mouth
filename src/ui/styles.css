@@ -118,14 +118,14 @@ fieldset { border: 0; min-width: 0; }
 .bar-fill { transition: transform 0.08s; background: linear-gradient(var(--cream) 62%, #d8c8e6 62%); }
 .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 3px), var(--ink) calc(10% - 3px) 10%); }
 .bar-boss::after { background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 3px), var(--ink) calc(5% - 3px) 5%); }
-.plate-you .breath { position: relative; display: block; height: 8px; width: 78%; margin: 8px 0 0 16px; background: var(--teal); transform-origin: left; box-shadow: 0 0 0 3px var(--ink); }
+.breath { position: relative; display: block; height: 8px; width: 100%; margin: 8px 0 0; background: var(--teal); transform-origin: left; box-shadow: 0 0 0 3px var(--ink); }
 /* Mana pays for words. */
-.mana { position: relative; width: 78%; height: 17px; margin: 7px 0 0 16px; background: var(--deep); box-shadow: 0 0 0 3px var(--ink); overflow: hidden; }
+.mana { position: relative; width: 100%; height: 17px; margin: 7px 0 0; background: var(--deep); box-shadow: 0 0 0 3px var(--ink); overflow: hidden; }
 .mana i { position: absolute; inset: 0; background: #8a63ff; transform-origin: left; transition: transform 0.18s; }
 .mana b { position: absolute; left: 7px; top: 0; font: 600 13px/17px var(--text); color: #fff; }
 .mana s { position: absolute; inset: 0; background: var(--lip); animation: spent-out 0.6s both; }
 /* Hype unlocks a big attack */
-.hype { position: relative; width: 78%; height: 20px; margin: 7px 0 0 16px; background: #2b2f3a; box-shadow: 0 0 0 3px var(--ink); overflow: hidden; }
+.hype { position: relative; width: 100%; height: 20px; margin: 7px 0 0; background: #2b2f3a; box-shadow: 0 0 0 3px var(--ink); overflow: hidden; }
 .hype i { position: absolute; inset: 0; background: linear-gradient(90deg, #ff5a1f, #ffb21f); transform-origin: left; transition: transform 0.25s; }
 .hype b { position: absolute; left: 7px; top: 0; font: 600 13px/20px var(--text); color: #fff; }
 .hype s { position: absolute; inset: 0; background: var(--lip); animation: spent-out 0.6s both; }
@@ -133,7 +133,7 @@ fieldset { border: 0; min-width: 0; }
 .hype-ready i { background: repeating-linear-gradient(115deg, #ffd23c 0 14px, #ff8a1f 14px 28px); animation: burning 0.5s linear infinite; }
 .hype-ready b { color: var(--ink); }
 .hype-spent i { visibility: hidden; }
-.plate-rival .hype { width: 100%; margin: 7px 0 0; }
+.plate-rival .breath { transform-origin: right; }
 .plate-rival .hype b { left: auto; right: 7px; }
 .plate-rival .hype i { transform-origin: right; }
 @keyframes burning { to { background-position-x: 31px; } }
@@ -143,7 +143,7 @@ fieldset { border: 0; min-width: 0; }
 .stopped strong { font: 400 1.35rem/1.15 var(--display); }
 .stopped span { font: 600 1rem/1.3 var(--text); }
 .stopped-out { background: #10131c; color: #f4f7ff; box-shadow: 0 0 0 4px #f4f7ff; }
-.plate-rival .mana { width: 100%; margin: 7px 0 0; scale: -1 1; }
+.plate-rival .mana { scale: -1 1; }
 .plate-rival .mana b { scale: -1 1; }
 @keyframes ready { to { filter: brightness(1.35); } }
 @keyframes spent-out { 0%, 40% { opacity: 1; } 20%, 100% { opacity: 0; } }
@@ -203,15 +203,15 @@ fieldset { border: 0; min-width: 0; }
 /* Two players: one plate on each side, and a light per knockout */
 .plate-rival { right: 30px; top: 26px; width: min(350px, 34vw); padding-right: 84px; display: flex; flex-direction: column; align-items: flex-end; }
 .plate-rival .plate-name { margin: 0 8px -2px 0; }
-.plate-rival .bar { width: 100%; height: 26px; transform: skewX(10deg) scaleX(-1); }
+.plate-rival .bar { width: 100%; transform: skewX(10deg) scaleX(-1); }
 .plate-rival .plate-face { left: auto; right: 0; background: var(--lip); transform: scaleX(-1); }
 .kos { display: inline-flex; gap: 6px; }
 .kos i { width: 14px; height: 14px; border-radius: 50%; background: var(--deep); box-shadow: inset 0 0 0 2px var(--lilac); }
 .kos i.on { background: var(--orange); box-shadow: 0 0 0 2px var(--cream); }
 .show:has(.lobby) .corner { display: none; }
 /* The rival's plate has the corner in a match. */
-.show:has(.plate-rival) .corner { top: 152px; }
-.show:has(.plate-rival .boosts) .corner { top: 196px; }
+.show:has(.plate-rival) .corner { top: 163px; }
+.show:has(.plate-rival .boosts) .corner { top: 207px; }
 .show:has(.plate-you .boosts) .spent { top: 192px; }
 .count { position: absolute; left: 0; right: 0; top: 12%; text-align: center; font: 400 min(9rem, 26vw)/1 var(--display); color: var(--cream); -webkit-text-stroke: 0.14em var(--ink); paint-order: stroke fill; pointer-events: none; animation: slam 0.25s both var(--out); }
 .show:has(.count) .banner { top: 32%; }
@@ -273,6 +273,7 @@ fieldset { border: 0; min-width: 0; }
 @media (min-width: 761px) { .show:has(.banner:not(.banner-quiet)) .boss-line { visibility: hidden; } }
 @keyframes pop { from { transform: scale(0.7); opacity: 0; } }
 .jump-hint { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: var(--cream); font-size: clamp(2rem, 4.6vw, 3.6rem); transform: skewX(-9deg); -webkit-text-stroke: 0.2em var(--lip); paint-order: stroke fill; animation: throb 0.16s infinite alternate; pointer-events: none; }
+.phase-ko:has(.plate-rival) .banner { top: 27%; }
 .jump-hint kbd { font-size: 0.62em; vertical-align: 0.14em; -webkit-text-stroke: 0; }
 
 /* Lettering of the big attacks */

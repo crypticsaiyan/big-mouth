@@ -104,7 +104,7 @@ export function Hud({ hud, nickname, voice = false }: { hud: HudState; nickname:
   const live = hud.phase === "fight" || hud.phase === "final";
   return (
     <>
-      {hud.duel && (live || hud.phase === "intro") && <Versus hud={hud} duel={hud.duel} nickname={nickname} />}
+      {hud.duel && (live || hud.phase === "intro" || (hud.phase === "ko" && hud.duel.won === null)) && <Versus hud={hud} duel={hud.duel} nickname={nickname} />}
       {live && !hud.duel && (
         <>
           <div className="plate plate-you">

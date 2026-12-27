@@ -40,7 +40,6 @@
   & .bar-boss .bar-fill { background: var(--lip); }
   & .bar-ghost, & .bar-boss .bar-ghost { background: var(--orange); }
   & .plate-name { margin-left: 0; border-radius: 4px 4px 0 0; }
-  & .plate-you .breath { margin-left: 0; width: 100%; }
   & .banner strong, & .jump-hint, & .cut-words { transform: none; }
   & .cut-strip { transform: none; }
   & .bubble { border-radius: 6px; }

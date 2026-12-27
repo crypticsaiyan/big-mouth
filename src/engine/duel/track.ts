@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from "three";
 import type { Runner } from "../actors/runner";
 
-/** [time, x, y, z, vx, vz, heading, rolling, mouth, parrying, aim x, y, z, what it is on, then the newest deed of the hands] */
+/** [time, x, y, z, vx, vz, heading, rolling, mouth, parrying, aim x, y, z, what it is on, then the newest deed of the hands if there is one, and last the breath] */
 export type Sample = number[];
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -26,9 +26,9 @@ export interface Aim {
 }
 export const AUTO = 9;
 
-export const sampleOf = (now: number, r: Runner, mouth: number, parrying: boolean, aim: Aim, deed: Deed | null): Sample =>
+export const sampleOf = (now: number, r: Runner, mouth: number, parrying: boolean, aim: Aim, deed: Deed | null, breath = 1): Sample =>
   [Math.round(now), round(r.at.x), round(r.at.y), round(r.at.z), round(r.vel.x), round(r.vel.z), round(r.heading), round(r.rolling), round(mouth), parrying ? 1 : 0, ...aim.at.toArray().map(round), aim.on,
-    ...(deed ? [deed.seq, DEEDS.indexOf(deed.kind), deed.word, deed.use, ...deed.at.toArray().map(round), deed.hit ? 1 : 0] : [])];
+    ...(deed ? [deed.seq, DEEDS.indexOf(deed.kind), deed.word, deed.use, ...deed.at.toArray().map(round), deed.hit ? 1 : 0] : []), round(breath)];
 
 /** Shows the other player a moment late, so there is always a next position to move toward and nothing jumps. */
 export class Track {
@@ -37,6 +37,8 @@ export class Track {
   private lag = Infinity;
   /** Are their arms up right now? */
   parrying = false;
+  /** How much breath they have left, 0 to 1. */
+  breath = 1;
   readonly aim: Aim = { at: new Vector3(), on: AUTO };
   /** Their hands did something. Told at the moment the picture gets there. */
   onDeed: (deed: Deed) => void = () => {};
@@ -52,6 +54,7 @@ export class Track {
     this.lag = Math.min(this.lag + 0.5, now - s[0]!);
     this.samples.push(s);
     if (this.samples.length > 40) this.samples.shift();
+    if (s.length === 15 || s.length === 23) this.breath = MathUtils.clamp(s.at(-1)!, 0, 1);
     const [seq, kind, word, use, x, y, z, hit] = s.slice(14);
     if (hit === undefined || !Number.isSafeInteger(seq) || seq! <= this.newest || !DEEDS[kind!] || !Number.isSafeInteger(use) || use! < 0) return;
     this.newest = seq!;

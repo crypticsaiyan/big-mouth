@@ -39,6 +39,7 @@ export interface Hud {
   /** What words are paid with, 0 to 100. */
   mana: number;
   rivalMana: number;
+  rivalBreath: number;
   /** How much the crowd wants a big attack, 0 to 1, and how many are gone. See shared/hype.ts. */
   hype: Fever;
   rivalHype: Fever;
@@ -122,7 +123,7 @@ export interface DuelHud {
 const NONE: readonly Reason[] = [];
 export const COLD: Fever = { fill: 0, ready: false, spent: false, used: 0 };
 export const freshHud = (): Hud => ({
-  phase: "title", mode: "trial", bossId: "rustalot", bossIndex: 0, hp: 100, bossHp: 1, bossHpMax: 1, breath: 1, mana: 0, rivalMana: 0, hype: COLD, rivalHype: COLD, shut: 0, stopped: null, price: 1, dry: 0, charge: null, struggle: null, realm: null, ails: NONE, rivalAils: NONE, slow: false, shield: 0, boosts: [], rivalBoosts: [], edge: false,
+  phase: "title", mode: "trial", bossId: "rustalot", bossIndex: 0, hp: 100, bossHp: 1, bossHpMax: 1, breath: 1, mana: 0, rivalMana: 0, rivalBreath: 1, hype: COLD, rivalHype: COLD, shut: 0, stopped: null, price: 1, dry: 0, charge: null, struggle: null, realm: null, ails: NONE, rivalAils: NONE, slow: false, shield: 0, boosts: [], rivalBoosts: [], edge: false,
   busy: null, held: null, near: null, hit: 0, used: [], timeLeft: null, banner: null, cut: null, bossLine: null, escape: null, anger: 0, guards: [], locked: true, face: null, caught: null, fps: 60, duel: null,
 });
 
