@@ -7,6 +7,7 @@ import { CALM, cheer, HYPE } from "../../shared/hype";
 import { BREAK, MANA, pour } from "../../shared/mana";
 import { AFTER, bite, has } from "../../shared/reasons";
 import { REALM, stands } from "../../shared/realm";
+import { STRUGGLE } from "../../shared/struggle";
 import type { Recipe } from "../../shared/recipe";
 
 /** The practice bot has no connection of its own. */
@@ -57,8 +58,14 @@ export async function editPlayer(ctx: MutationCtx, duel: Doc<"duels">, seat: num
 /** Mana for skill, or for a broken attack, and how much the crowd liked it. */
 export const gain = (duel: Doc<"duels">, seat: number, mana: number, points = 0) => ({ mana: pour(duel.players[seat]!.mana, duel.since, Date.now(), mana), hype: cheer(duel.players[seat]!.hype ?? CALM, points) });
 
-/** Frozen in stopped time, and not only just: news of a dodge a moment before may still be on its way. */
-export const frozen = (duel: Doc<"duels">, seat: number): boolean => halted(duel.halt, seat, Date.now()) && halted(duel.halt, seat, Date.now() - 700);
+/** Are two big attacks pushing against each other right now, or about to? */
+export const struggling = ({ struggle }: Doc<"duels">, now: number): boolean => struggle !== undefined && struggle.won === undefined && now < struggle.at + STRUGGLE.ms + 3000;
+
+/** Both hands are busy in a struggle. Allow reports already in flight when movement stopped. */
+export function frozen(duel: Doc<"duels">, seat: number): boolean {
+  const now = Date.now(), before = now - 700;
+  return (halted(duel.halt, seat, now) && halted(duel.halt, seat, before)) || (struggling(duel, now) && duel.struggle!.at <= before);
+}
 
 /** Takes back a stop that has not begun. */
 export const unstop = (duel: Doc<"duels">, cast: Id<"casts">) => (duel.halt?.cast === cast ? { halt: undefined, idle: (duel.idle ?? 0) - STOP_MS } : {});
@@ -89,7 +96,7 @@ const LYING_MS = 2600;
 export async function endRound(ctx: MutationCtx, duel: Doc<"duels">, winner: number | null): Promise<void> {
   const players = duel.players.map((p, i) => ({ ...p, kos: p.kos + (i === winner ? 1 : 0), boosts: [], edge: false, mana: undefined, charge: undefined, ails: [], realm: undefined }));
   // The end of a struggle may be the end of the round, and both browsers still have to see it.
-  await ctx.db.patch("duels", duel._id, { struggle: duel.struggle?.won === undefined ? undefined : duel.struggle, halt: undefined, idle: 0 });
+  await ctx.db.patch("duels", duel._id, { struggle: duel.struggle?.won === undefined ? undefined : duel.struggle, halt: undefined, idle: 0, ticking: false });
   if (winner !== null && players[winner]!.kos >= GOAL) {
     await ctx.db.patch("duels", duel._id, { players, state: "final", winner, since: Date.now() });
     return;

@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { BOOSTS } from "../shared/boosts";
-import { FULL } from "../shared/duel";
+import { FULL, GOAL } from "../shared/duel";
 import { goalOf, HYPE } from "../shared/hype";
 import { itemOf } from "../shared/items";
 import { MANA, manaNow } from "../shared/mana";
@@ -31,13 +31,15 @@ it("keeps both fighters in bounds through 2048 short matches", async () => {
   const seen = new Set<string>(), moves = new Set<string>(), played = new Set<string>();
   try {
     for (let game = 0; game < 2048; game++) {
-      const t = convexTest(schema, modules);
+      const t = convexTest({ schema, modules, transactionLimits: true });
       limiterTest.register(t);
       const players = ["left-player-0123456789", "right-player-0123456789"].map((key) => ({
         key, nickname: "Player", outfit: FIRST_OUTFIT, hp: random(FULL) + 1, kos: random(2), seenAt: Date.now(),
         mana: { at: Date.now(), left: MANA.full }, hype: { used: 0, points: HYPE.full },
       }));
       const duelId = await t.run((ctx) => ctx.db.insert("duels", { code: "TESTS", open: false, state: "live", bot: false, round: 1, since: Date.now(), players, usedKeys: [] }));
+      const spent: string[] = [];
+      const watch = () => t.query(api.duels.watch, { duelId, me: players[0]!.key });
       for (let turn = 0; turn < 3; turn++) {
         const pair = pairs[game], planned = pair?.shouts[turn];
         const seat = planned ? (turn === 0 ? 0 : pair.attacker) : random(2);
@@ -45,9 +47,11 @@ it("keeps both fighters in bounds through 2048 short matches", async () => {
         const shout = planned ?? words[turn ? random(words.length) : game % words.length]!;
         const reply = await t.action(api.duelWords.say, { duelId, me, shout, bot: false });
         if (planned && reply.status !== "said") throw Error(`${pair.shouts.join(" + ")}: ${reply.status}`);
+        let repeat: (() => Promise<unknown>) | undefined;
         if (reply.status === "said") {
           const cast = (await t.query(api.duelWords.recent, { duelId })).at(-1)!;
           const recipe = cast.recipe as Recipe, worth = cast.worth!, item = itemOf(recipe, worth.amount);
+          spent.push(cast.key);
           played.add(shout);
           if (recipe.move) moves.add(recipe.move);
           if (recipe.boost) seen.add(recipe.boost);
@@ -57,14 +61,28 @@ it("keeps both fighters in bounds through 2048 short matches", async () => {
           if (item && item.grip !== "wings") {
             await t.mutation(api.duelItems.take, { duelId, me, castId: cast.id, bot: false });
             const hits = 1 + random(item.uses);
-            await t.mutation(api.duelItems.hit, { ...args, hits, upto: hits });
+            repeat = () => t.mutation(api.duelItems.hit, { ...args, hits, upto: hits });
           } else if (by === foe && !planned && random(5) === 0) {
-            await t.mutation(api.duelBlows.outplay, { ...args, how: random(2) ? "dodge" : "parry" });
+            const how = random(2) ? "dodge" : "parry";
+            repeat = () => t.mutation(api.duelBlows.outplay, { ...args, how });
           } else {
-            await t.mutation(api.duelBlows.land, { ...args, share: (1 + random(6)) / 4 });
+            const share = (1 + random(6)) / 4;
+            repeat = () => t.mutation(api.duelBlows.land, { ...args, share });
           }
+          await repeat();
         }
-        const score = (await t.query(api.duels.watch, { duelId, me }))!;
+        const score = (await watch())!;
+        if (repeat && game % 8 === 0) {
+          await repeat();
+          expect(await watch()).toEqual(score);
+        }
+        const winners = score.players.filter((p) => p.kos >= GOAL);
+        if (new Set(score.usedKeys).size !== spent.length || spent.some((k) => !score.usedKeys.includes(k))
+          || (score.state === "live" && (score.players.some((p) => p.hp === 0) || winners.length || score.winner !== null))
+          || (score.state === "final" && (winners.length !== 1 || score.players[score.winner!] !== winners[0]))
+          || (score.round > 1 && (score.halt || score.idle || score.players.some((p) => p.hp !== FULL || p.ails.length || p.boosts.length || p.realm || p.strain)))) {
+          throw Error(JSON.stringify({ game, turn, shout, seed, score, spent }));
+        }
         for (const { hp, mana, hype } of score.players) {
           const current = manaNow(mana, score.since, Date.now());
           if (!(hp >= 0 && hp <= FULL && mana.left >= 0 && mana.left <= MANA.full && current >= 0 && current <= MANA.full

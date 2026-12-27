@@ -1,4 +1,4 @@
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { product } from "../../shared/boosts";
 import { duelHit, EDGE } from "../../shared/duel";
@@ -17,10 +17,16 @@ import { over } from "./verdict";
 /** The crowd does not want a big attack from this player yet. `filled` is how far they are, 0 to 1, and `spent` says that there will be no more. */
 export type Locked = { status: "locked"; name: string; filled: number; spent: boolean };
 
-/** What the speaker has said so far, for the variety bonus. */
-async function earlier(ctx: MutationCtx, duelId: Id<"duels">, seat: number) {
-  const casts = await ctx.db.query("casts").withIndex("by_duel", (q) => q.eq("duelId", duelId)).take(200);
-  return casts.flatMap((c) => (c.seat === seat && c.recipe ? [{ key: c.key, name: c.recipe.name, recipe: c.recipe as Recipe }] : []));
+/** Variety uses the last four words. Only one older match is needed for the stale penalty. */
+async function earlier(ctx: MutationCtx, duel: Doc<"duels">, seat: number, recipe: Recipe) {
+  const mine = () => ctx.db.query("casts").withIndex("by_duel", (q) => q.eq("duelId", duel._id))
+    .filter((q) => q.and(q.eq(q.field("seat"), seat), q.eq(q.field("state"), "ready")));
+  const recent = recipe.boost ? [] : await mine().order("desc").take(4);
+  if (recipe.boost || (recent.length === 4 && !recent.some((c) => c.recipe?.base === recipe.base))) {
+    const same = await mine().filter((q) => recipe.boost ? q.eq(q.field("recipe.boost"), recipe.boost) : q.eq(q.field("recipe.base"), recipe.base)).first();
+    if (same) recent.push(same);
+  }
+  return recent.reverse().flatMap((c) => c.recipe ? [{ key: c.key, name: c.recipe.name, recipe: c.recipe as Recipe }] : []);
 }
 
 /** Records belong to people. What the practice bot thinks up counts for the house. */
@@ -40,7 +46,7 @@ export async function arm(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"casts
   const speaker = duel.players[cast.seat]!;
   const now = Date.now(), { realm } = speaker, place = stands(realm, now) ? (LAWS[realm.world]!.deals ?? REALM.deals) : 1;
   const hot = hotIn(cast.key, (await latest(ctx)).map((h) => h.word), duel.usedKeys) !== null;
-  const worth = duelHit(made.recipe, await earlier(ctx, duel._id, cast.seat), product(boostsOf(duel, cast.seat).map((b) => b.kind), "deals") * (speaker.edge ? EDGE : 1) * place * (hot ? HOT.duel : 1) * despair(made.recipe, speaker.hp));
+  const worth = duelHit(made.recipe, await earlier(ctx, duel, cast.seat, made.recipe), product(boostsOf(duel, cast.seat).map((b) => b.kind), "deals") * (speaker.edge ? EDGE : 1) * place * (hot ? HOT.duel : 1) * despair(made.recipe, speaker.hp));
   if (hot && worth.amount > 0) worth.hot = true;
   worth.cost = priceIn(worth.cost, realm, duel.players[1 - cast.seat]!.realm, now);
   if (speaker.edge && worth.amount > 0) duel = await editPlayer(ctx, duel, cast.seat, { edge: false });

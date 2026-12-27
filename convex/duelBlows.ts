@@ -14,7 +14,7 @@ import { boostsOf, changeHealth, editPlayer, fighting, frozen, gain, parry, seat
 async function blow(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; castId: Id<"casts"> }): Promise<{ duel: Doc<"duels">; cast: Doc<"casts">; worth: NonNullable<Doc<"casts">["worth"]>; target: number } | null> {
   const { duel, seat } = await seated(ctx, args.duelId, args.me);
   const cast = await ctx.db.get("casts", args.castId);
-  if (!cast?.worth || cast.duelId !== duel._id || !fighting(duel, Date.now()) || cast.round !== duel.round || cast.outcome === "broken" || cast.clash || Date.now() < (cast.goesAt ?? 0)) return null;
+  if (!cast?.worth || cast.duelId !== duel._id || !fighting(duel, Date.now()) || cast.round !== duel.round || frozen(duel, cast.seat) || cast.outcome === "broken" || cast.clash || Date.now() < (cast.goesAt ?? 0)) return null;
   // A thing to hold counts swing by swing, see duelItems.ts.
   if (!cast.recipe?.boost && itemOf(cast.recipe as Recipe, cast.worth.amount)) return null;
   const { side, heals } = cast.worth;

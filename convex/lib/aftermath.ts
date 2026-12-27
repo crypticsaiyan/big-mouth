@@ -5,6 +5,12 @@ import { AFTER, dripping, reasonOf, type After } from "../../shared/reasons";
 import type { Recipe } from "../../shared/recipe";
 import { ailsOf, boostsOf, floorSpot, gain } from "./match";
 
+/** A held weapon can outlast many newer words. */
+export async function held(ctx: MutationCtx, duel: Doc<"duels">, seat: number) {
+  return ctx.db.query("casts").withIndex("by_duel", (q) => q.eq("duelId", duel._id).gte("_creationTime", duel.since))
+    .filter((q) => q.and(q.eq(q.field("holder"), seat), q.eq(q.field("recipe.boost"), undefined))).order("desc").first();
+}
+
 /**
  * What an attack does besides damage, in the same transaction as the damage. Fire sticks, a black hole empties the
  * mana bar, a hex moves a boost from one player to the other. The rules are in shared/reasons.ts.
@@ -24,8 +30,8 @@ export async function aftermath(ctx: MutationCtx, duel: Doc<"duels">, target: nu
     return after.ends === "steal" && hit.first && newest ? { ...p, boosts: [...boostsOf(duel, i).filter((b) => b.kind !== newest.kind), newest] } : p;
   });
   if (after.drops && hit.first) {
-    const said = await ctx.db.query("casts").withIndex("by_duel", (q) => q.eq("duelId", duel._id)).order("desc").take(40);
-    for (const c of said) if (c.holder === target && !c.recipe?.boost && c.round === duel.round) await ctx.db.patch("casts", c._id, { holder: undefined, spot: floorSpot(hit.spot) ?? c.spot });
+    const c = await held(ctx, duel, target);
+    if (c) await ctx.db.patch("casts", c._id, { holder: undefined, spot: floorSpot(hit.spot) ?? c.spot });
   }
   const left = { ...duel, players };
   await ctx.db.patch("duels", duel._id, { players });
@@ -36,6 +42,6 @@ export async function aftermath(ctx: MutationCtx, duel: Doc<"duels">, target: nu
 export async function startTicking(ctx: MutationCtx, duel: Doc<"duels">): Promise<Doc<"duels">> {
   if (duel.ticking) return duel;
   await ctx.db.patch("duels", duel._id, { ticking: true });
-  await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId: duel._id });
+  await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId: duel._id, round: duel.round });
   return { ...duel, ticking: true };
 }

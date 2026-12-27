@@ -34,9 +34,10 @@ async function settle(ctx: MutationCtx, duel: Doc<"duels">): Promise<void> {
 
 /** How hard somebody has pushed so far. Counted here with a limit, so the fastest finger is still a finger. */
 export const push = mutation({
-  args: { duelId: v.id("duels"), me: v.string(), bot: v.boolean(), force: v.number() },
+  args: { duelId: v.id("duels"), me: v.string(), bot: v.boolean(), force: v.number(), at: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { duel, seat: mine } = await seated(ctx, args.duelId, args.me), { struggle } = duel, seat = args.bot && duel.bot ? 1 : mine, now = Date.now();
+    if (args.at !== undefined && args.at !== struggle?.at) return;
     if (!struggle || struggle.won !== undefined || duel.state !== "live" || now < struggle.at - 200 || now > struggle.at + STRUGGLE.ms + STRUGGLE.late || !Number.isFinite(args.force)) return;
     const most = ((Math.min(now, struggle.at + STRUGGLE.ms) - struggle.at) / 1000) * STRUGGLE.most + 3;
     const force = struggle.force.map((f, i) => (i === seat ? Math.max(f, Math.min(most, args.force)) : f)), pushed = { ...duel, struggle: { ...struggle, force } };

@@ -2,17 +2,14 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isQuiet } from "../../shared/duel";
-import { standsStill, STOP_INTRO_MS, STOP_MS } from "../../shared/halt";
+import { STOP_INTRO_MS, STOP_MS } from "../../shared/halt";
 import { COUNTDOWN_MS, lullOf, MEET_MS, OPENING_MS } from "../../shared/mana";
 import { isDomain, REALM, stands, worldOf } from "../../shared/realm";
 import type { Recipe } from "../../shared/recipe";
 import { headStart, matchup, STRUGGLE } from "../../shared/struggle";
 import { startTicking } from "./aftermath";
 import { reasonOf } from "../../shared/reasons";
-import { editPlayer, unstop } from "./match";
-
-/** Are two big attacks pushing against each other right now, or about to? */
-export const struggling = ({ struggle }: Doc<"duels">, now: number): boolean => struggle !== undefined && struggle.won === undefined && now < struggle.at + STRUGGLE.ms + 3000;
+import { editPlayer, fighting, struggling, unstop } from "./match";
 
 const sideOf = (cast: Doc<"casts">) => {
   const recipe = cast.recipe as Recipe;
@@ -37,12 +34,16 @@ export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<
   const now = Date.now(), other = 1 - cast.seat, theirs = duel.players[other]!.charge, domain = isDomain(cast.recipe as Recipe);
   const answered = theirs && theirs.at > now ? await ctx.db.get("casts", theirs.cast) : null;
   if (theirs && answered?.worth) {
-    const goesAt = Math.max(theirs.at, now + MEET_MS);
+    const goesAt = Math.max(theirs.at, now + MEET_MS), waits = unstop(duel, answered._id);
+    // An answer too late to meet cannot push the first attack past the bell.
+    if (!fighting({ ...duel, ...waits }, goesAt)) {
+      await ctx.db.patch("casts", cast._id, { goesAt });
+      return duel;
+    }
     await ctx.db.patch("casts", cast._id, { goesAt, clash: answered._id });
     await ctx.db.patch("casts", answered._id, { goesAt, clash: cast._id });
     // A domain that has to fight does not stand yet.
     const { realm } = duel.players[other]!;
-    const waits = unstop(duel, answered._id);
     await ctx.db.patch("duels", duel._id, waits);
     duel = await editPlayer(ctx, { ...duel, ...waits }, other, { charge: undefined, ...(realm?.cast === answered._id && { realm: undefined }) });
     return meet(ctx, duel, cast, answered, goesAt);
@@ -50,7 +51,11 @@ export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<
   // Nobody has to look at two things at once, so the clock waits until the last big one is over.
   const free = theirs ? theirs.at + (theirs.lull ?? 0) : struggling(duel, now) ? duel.struggle!.at + STRUGGLE.ms + 1200 : 0;
   // Nothing big happens while time stands still: whoever is frozen could not get away from it.
-  const goesAt = Math.max(now, free, standsStill(duel.halt, now) ? duel.halt.until : 0) + COUNTDOWN_MS;
+  const goesAt = Math.max(now, free, duel.halt?.until ?? 0) + COUNTDOWN_MS;
+  if (!fighting(duel, goesAt)) {
+    await ctx.db.patch("casts", cast._id, { goesAt });
+    return duel;
+  }
   const standing = duel.players[other]!.realm, owner = domain && stands(standing, goesAt) ? await ctx.db.get("casts", standing.cast) : null;
   await ctx.db.patch("casts", cast._id, { goesAt, ...(owner && { clash: owner._id }) });
   duel = await editPlayer(ctx, duel, cast.seat, {
@@ -58,7 +63,12 @@ export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<
     ...(domain && !owner && { realm: openRealm(cast, goesAt, OPENING_MS) }),
   });
   if (owner) return meet(ctx, duel, cast, owner, goesAt);
-  if (reasonOf(cast.recipe as Recipe) === "halt") return stopTime(ctx, duel, cast, goesAt);
+  if (reasonOf(cast.recipe as Recipe) === "halt") {
+    if (!duel.halt || duel.halt.until <= now) return stopTime(ctx, duel, cast, goesAt);
+    // Keep the first stop on the clock until both players can move again.
+    await ctx.scheduler.runAt(duel.halt.until, internal.duelAils.nextStop, { duelId: duel._id, castId: cast._id });
+    return duel;
+  }
   return domain ? startTicking(ctx, duel) : duel;
 }
 

@@ -4,15 +4,16 @@ import { dripping, has } from "../shared/reasons";
 import { standsStill, STOP_MS } from "../shared/halt";
 import { LAWS, stands } from "../shared/realm";
 import { manaNow } from "../shared/mana";
+import { stopTime } from "./lib/bigOnes";
 import { ailsOf, changeHealth, editPlayer, endRound, fighting, frozen, seated } from "./lib/match";
 import { internal } from "./_generated/api";
 
 /** Once a second while it matters: fire and poison take health, a domain may heal its owner. Ends itself when nothing is left to do. */
 export const tick = internalMutation({
-  args: { duelId: v.id("duels") },
-  handler: async (ctx, { duelId }) => {
+  args: { duelId: v.id("duels"), round: v.optional(v.number()) },
+  handler: async (ctx, { duelId, round }) => {
     let duel = await ctx.db.get("duels", duelId);
-    if (!duel) return;
+    if (!duel || (round !== undefined && round !== duel.round)) return;
     const now = Date.now();
     const changes = duel.players.map(({ realm, hp }, seat) => {
       const kinds = ailsOf(duel!, seat).map((a) => a.kind), drip = dripping(kinds);
@@ -31,8 +32,20 @@ export const tick = internalMutation({
         duel = (await ctx.db.get("duels", duelId))!;
       }
     }
-    if (changes.some((c) => c.busy) && fighting(duel, now)) await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId });
+    if (changes.some((c) => c.busy) && fighting(duel, now)) await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId, round: duel.round });
     else await ctx.db.patch("duels", duelId, { ticking: false });
+  },
+});
+
+/** A second stop can be broken or answered while it waits for the first. */
+export const nextStop = internalMutation({
+  args: { duelId: v.id("duels"), castId: v.id("casts") },
+  handler: async (ctx, { duelId, castId }) => {
+    const duel = await ctx.db.get("duels", duelId);
+    if (!duel || !fighting(duel, Date.now())) return;
+    const cast = await ctx.db.get("casts", castId);
+    if (!cast?.goesAt || duel.players[cast.seat]!.charge?.cast !== castId) return;
+    await stopTime(ctx, duel, cast, cast.goesAt);
   },
 });
 
@@ -56,10 +69,10 @@ export const pause = internalMutation({
 
 /** Stop, drop and roll: a roll puts out the fire. Told by the browser of whoever rolled. */
 export const putOut = mutation({
-  args: { duelId: v.id("duels"), me: v.string(), bot: v.boolean() },
-  handler: async (ctx, { duelId, me, bot }) => {
+  args: { duelId: v.id("duels"), me: v.string(), bot: v.boolean(), round: v.optional(v.number()) },
+  handler: async (ctx, { duelId, me, bot, round }) => {
     const { duel, seat: mine } = await seated(ctx, duelId, me), seat = bot && duel.bot ? 1 : mine;
-    if (!fighting(duel, Date.now()) || frozen(duel, seat)) return;
+    if ((round !== undefined && round !== duel.round) || !fighting(duel, Date.now()) || frozen(duel, seat)) return;
     await editPlayer(ctx, duel, seat, { ails: ailsOf(duel, seat).filter((a) => a.kind !== "burn" && a.kind !== "scorch") });
   },
 });
