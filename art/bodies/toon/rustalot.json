@@ -1,0 +1,22 @@
+{
+  "sheet": 2048,
+  "joints": [["hips", null, [0, 3.55, 0]], ["torso", "hips", [0, 0.2, 0]], ["head", "torso", [0, 1.5, 0.1]], ["cape", "torso", [0, 1.42, -0.62]], ["armL", "torso", [-1.2, 1.16, 0]], ["armR", "torso", [1.2, 1.16, 0]], ["padL", "armL", [-0.05, 0.16, 0]], ["padR", "armR", [0.05, 0.16, 0]], ["foreL", "armL", [-0.05, -0.95, 0]], ["foreR", "armR", [0.05, -0.95, 0]], ["shield", "foreL", [-0.32, -0.9, 0.3]], ["sword", "foreR", [0, -1.45, 0.06]], ["legL", null, [-0.62, 3.05, 0]], ["legR", null, [0.62, 3.05, 0]], ["shinL", "legL", [0, -1.05, 0.03]], ["shinR", "legR", [0, -1.05, 0.03]]],
+  "parts": {
+    "helm": {"image": "helm_front", "back": "helm_back", "joint": "head", "height": 1.42, "pivot": [0.5, 0.86], "depth": 1.02, "even": 0.55, "round_top": 0.12, "metal": 0.5, "rough": 0.5, "detail": 1.7, "triangles": 4200, "glow": 1.2, "glow_from": 0.62},
+    "torso": {"image": "torso_front", "joint": "torso", "height": 1.98, "pivot": [0.5, 0.86], "depth": 0.62, "even": 0.5, "metal": 0.5, "rough": 0.5, "detail": 1.4, "triangles": 5000, "glow": 0},
+    "hips": {"image": "hips_front", "joint": "hips", "height": 1.95, "pivot": [0.5, 0.1], "depth": 0.62, "even": 0.35, "metal": 0.4, "triangles": 4500, "glow": 0},
+    "cape": {"image": "cape_back", "joint": "cape", "mode": "sheet", "height": 3.5, "wide": 1.08, "pivot": [0.5, 0.03], "facing": -1, "bend": -0.6, "flare": 0.5, "folds": 1.6, "rough": 0.95, "detail": 0.8, "triangles": 5000, "glow": 0},
+    "padR": {"image": "pauldron_front", "joint": "padR", "mode": "pillow", "height": 2.05, "pivot": [0.5, 0.32], "depth": 0.66, "round": 1, "metal": 0.35, "detail": 1.1, "triangles": 3800, "glow": 0},
+    "padL": {"image": "pauldron_front", "joint": "padL", "mode": "pillow", "height": 2.05, "pivot": [0.5, 0.32], "depth": 0.66, "round": 1, "metal": 0.35, "detail": 1.1, "triangles": 3800, "copy": "padR", "mirror": true, "glow": 0},
+    "armR": {"image": "upperarm_front", "joint": "armR", "height": 1.45, "wide": 1.2, "pivot": [0.5, 0.16], "depth": 1, "metal": 0.5, "glow": 0},
+    "armL": {"image": "upperarm_front", "joint": "armL", "height": 1.45, "wide": 1.2, "pivot": [0.5, 0.16], "depth": 1, "metal": 0.5, "copy": "armR", "mirror": true, "glow": 0},
+    "foreR": {"image": "forearm_front", "joint": "foreR", "height": 2.05, "wide": 1.2, "pivot": [0.5, 0.1], "depth": 0.95, "round_bottom": 0.15, "metal": 0.5, "detail": 1.1, "triangles": 3400, "glow": 0},
+    "foreL": {"image": "forearm_front", "joint": "foreL", "height": 2.05, "wide": 1.2, "pivot": [0.5, 0.1], "depth": 0.95, "round_bottom": 0.15, "metal": 0.5, "detail": 1.1, "triangles": 3400, "copy": "foreR", "mirror": true, "glow": 0},
+    "thighR": {"image": "leg_front", "wide": 1.12, "depth": 1, "metal": 0.5, "crop": [0, 0.46], "joint": "legR", "height": 1.472, "pivot": [0.5, 0.102], "glow": 0},
+    "thighL": {"image": "leg_front", "wide": 1.12, "depth": 1, "metal": 0.5, "crop": [0, 0.46], "joint": "legL", "height": 1.472, "pivot": [0.5, 0.102], "copy": "thighR", "mirror": true, "glow": 0},
+    "shinR": {"image": "leg_front", "wide": 1.12, "depth": 1, "metal": 0.5, "crop": [0.3, 1], "joint": "shinR", "height": 2.24, "pivot": [0.5, 0.107], "triangles": 3800, "bumps": [[0.5, 0.93, 0.55, 0.1, 0.45]], "glow": 0},
+    "shinL": {"image": "leg_front", "wide": 1.12, "depth": 1, "metal": 0.5, "crop": [0.3, 1], "joint": "shinL", "height": 2.24, "pivot": [0.5, 0.107], "triangles": 3800, "bumps": [[0.5, 0.93, 0.55, 0.1, 0.45]], "copy": "shinR", "mirror": true, "glow": 0},
+    "sword": {"image": "sword", "joint": "sword", "mode": "pillow", "height": 4.5, "wide": 1.1, "pivot": [0.5, 0.88], "depth": 0.13, "round": 0.55, "grid": 110, "metal": 0.8, "rough": 0.4, "turn": [90, 0, 0], "triangles": 3200, "glow": 0},
+    "shield": {"image": "shield_front", "joint": "shield", "mode": "pillow", "height": 2.6, "pivot": [0.5, 0.45], "depth": 0.15, "round": 0.2, "bend": 0.24, "grid": 60, "metal": 0.45, "turn": [78, 0, 0], "triangles": 2600, "glow": 0}
+  }
+}

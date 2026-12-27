@@ -1,0 +1,25 @@
+{
+  "sheet": 2048,
+  "joints": [
+    ["hips", null, [0, 3.6, 0]], ["torso", "hips", [0, 0.2, 0]], ["head", "torso", [0, 1.86, 0.1]], ["cloth", "hips", [0, 0.2, -0.36]],
+    ["armL", "torso", [-0.86, 1.3, 0]], ["armR", "torso", [0.86, 1.3, 0]], ["padL", "armL", [-0.04, 0.14, 0]], ["padR", "armR", [0.04, 0.14, 0]],
+    ["foreL", "armL", [-0.08, -0.98, 0]], ["foreR", "armR", [0.08, -0.98, 0]],
+    ["legL", null, [-0.52, 3.12, 0]], ["legR", null, [0.52, 3.12, 0]], ["shinL", "legL", [0, -1.07, 0.03]], ["shinR", "legR", [0, -1.07, 0.03]]
+  ],
+  "parts": {
+    "mask": { "image": "head_front", "back": "head_back", "joint": "head", "mode": "pillow", "height": 1.62, "pivot": [0.5, 0.76], "depth": 0.34, "round": 0.7, "grid": 110, "metal": 0.95, "rough": 0.45, "detail": 1.7, "triangles": 7000, "bumps": [[0.5, 0.52, 0.13, 0.26, 0.26], [0.5, 0.55, 0.03, 0.1, 0.07]] },
+    "torso": { "image": "torso_front", "joint": "torso", "height": 2.2, "wide": 1.16, "pivot": [0.5, 0.94], "depth": 0.6, "even": 0.35, "metal": 0.8, "detail": 1.3, "triangles": 5000, "bumps": [[0.3, 0.42, 0.17, 0.12, 0.12], [0.7, 0.42, 0.17, 0.12, 0.12]] },
+    "hips": { "image": "hips_front", "joint": "hips", "height": 2.75, "wide": 1.42, "pivot": [0.5, 0.07], "depth": 0.6, "even": 0.3, "metal": 0.7, "detail": 1.1, "triangles": 4500 },
+    "cloth": { "image": "cloth_back", "joint": "cloth", "mode": "sheet", "height": 3.0, "pivot": [0.5, 0.03], "facing": -1, "bend": -0.4, "flare": 0.4, "folds": 1.4, "rough": 0.95, "triangles": 3600 },
+    "padR": { "image": "pauldron_front", "joint": "padR", "mode": "pillow", "height": 1.2, "pivot": [0.34, 0.42], "depth": 0.6, "round": 1, "metal": 0.85, "detail": 1.2, "triangles": 3600 },
+    "padL": { "image": "pauldron_front", "copy": "padR", "mirror": true, "joint": "padL", "mode": "pillow", "height": 1.2, "pivot": [0.34, 0.42], "depth": 0.6, "round": 1, "triangles": 3600 },
+    "armR": { "image": "upperarm_front", "joint": "armR", "height": 1.25, "pivot": [0.5, 0.12], "depth": 0.95, "metal": 0.75 },
+    "armL": { "image": "upperarm_front", "copy": "armR", "mirror": true, "joint": "armL", "height": 1.25, "pivot": [0.5, 0.12], "depth": 0.95 },
+    "foreR": { "image": "forearm_front", "round_bottom": 0.2, "joint": "foreR", "height": 1.75, "wide": 1.12, "pivot": [0.5, 0.1], "depth": 0.95, "metal": 0.85, "detail": 1.1 },
+    "foreL": { "image": "forearm_front", "round_bottom": 0.2, "copy": "foreR", "mirror": true, "joint": "foreL", "height": 1.75, "wide": 1.12, "pivot": [0.5, 0.1], "depth": 0.95 },
+    "thighR": { "image": "leg_front", "crop": [0, 0.42], "joint": "legR", "height": 1.42, "wide": 1.12, "pivot": [0.5, 0.05], "depth": 1, "metal": 0.8 },
+    "thighL": { "image": "leg_front", "copy": "thighR", "crop": [0, 0.42], "mirror": true, "joint": "legL", "height": 1.42, "wide": 1.12, "pivot": [0.5, 0.05], "depth": 1 },
+    "shinR": { "image": "leg_front", "crop": [0.24, 1], "joint": "shinR", "height": 2.56, "wide": 1.12, "pivot": [0.5, 0.2], "depth": 1, "metal": 0.8, "triangles": 3600, "bumps": [[0.5, 0.95, 0.5, 0.07, 0.5], [0.5, 0.14, 0.35, 0.09, 0.08]] },
+    "shinL": { "image": "leg_front", "copy": "shinR", "crop": [0.24, 1], "mirror": true, "joint": "shinL", "height": 2.56, "wide": 1.12, "pivot": [0.5, 0.2], "depth": 1, "triangles": 3600, "bumps": [[0.5, 0.95, 0.5, 0.07, 0.5], [0.5, 0.14, 0.35, 0.09, 0.08]] }
+  }
+}
