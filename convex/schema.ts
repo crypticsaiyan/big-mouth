@@ -72,8 +72,6 @@ export default defineSchema({
     lastWord: v.optional(v.string()),
     /** The other player closed the page. */
     walkover: v.optional(v.boolean()),
-    /** Left over in matches from before 2026-12-28. Nothing reads it. */
-    interviewId: v.optional(v.string()),
     /** The rematch, once one of the two has asked for it. */
     next: v.optional(v.id("duels")),
   })
