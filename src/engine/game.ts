@@ -26,6 +26,7 @@ import { BossMoves } from "./bossMoves";
 import { CameraMan, inside, type Shot } from "./camera";
 import { Duel } from "./duel/duel";
 import type { Studio } from "./duel/studio";
+import { pulse } from "../net/pulse";
 import type { Line, Score } from "./duel/types";
 import { Marks } from "./fx/marks";
 import { Particles } from "./fx/particles";
@@ -41,7 +42,7 @@ import { buildWeapon, type BuiltWeapon } from "./weapons/builder";
 import { Forging } from "./weapons/forging";
 import { Omen } from "./weapons/omen";
 import { readyOf, simmer } from "./weapons/moves/plays";
-import type { Desk } from "./world/pressDesk";
+import type { Junk } from "./world/junk";
 import { SIZE } from "./world/size";
 import type { World } from "./world/world";
 
@@ -66,6 +67,8 @@ export interface GameHooks {
 
 /** After this long the trial boss loses its temper. It does not end the fight. */
 const TRIAL_SECONDS = 60;
+/** Seconds of one step of the world, and how much a match may catch up after a hitch. */
+const STEP = 0.05, MOST_AT_ONCE = 1;
 /** What the giant screen yells while a weapon flies. The caption under it lists the tags that bosses are weak to. */
 const CALLS: Record<Attack, string> = {
   swing: "Big swing!", throw: "Incoming!", shoot: "Open fire!", drop: "Look up!", beam: "Full beam!",
@@ -97,7 +100,7 @@ export class Game {
   private closet = false;
   private spin = 0;
   private runner: Runner;
-  private desk: Desk;
+  private junk: Junk;
   private boss!: BossActor;
   private spec: BossSpec = BOSSES.rustalot;
   private moves!: BossMoves;
@@ -131,7 +134,6 @@ export class Game {
   private phaseTime = 0;
   private talkFor = 0;
   private mumble = 0;
-  private realVoice: AnalyserNode | null = null;
   private burn = 0;
   private frozen = 0;
   private best: UsedEntry | null = null;
@@ -169,24 +171,42 @@ export class Game {
     this.runner = new Runner(this.hero);
     const { scene, camera } = this.stage;
     this.arena = cast.kit.world(scene, this.stage.renderer);
-    this.desk = cast.kit.desk();
+    this.junk = cast.kit.junk();
     this.cam = new CameraMan(camera);
-    scene.add(this.hero.root, this.particles.root, this.popups.root, this.marks.root, this.weapons, this.desk.root);
+    scene.add(this.hero.root, this.particles.root, this.popups.root, this.marks.root, this.weapons);
     this.hands = this.solo();
     this.realm = new SoloRealm({ stage: this.stage, arena: this.arena, particles: this.particles, hud: this.hud, sound: this.sound });
     this.summon("rustalot");
     this.wake(this.hero);
     this.title();
-    let last = performance.now();
     this.stage.renderer.setAnimationLoop((now) => {
-      if (this.disposed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-      last = now;
       const began = performance.now();
-      this.frame(dt);
+      this.advance(now, true);
       this.stage.tick(now, performance.now() - began);
     });
+    // Every browser judges the hits on its own fighter. In a hidden tab nothing is drawn, but a match must go on, or
+    // whoever looks away could not be hurt.
+    this.stopPulse = pulse(50, () => {
+      const now = performance.now();
+      if (this.duel && now - this.last > 90) this.advance(now, false);
+    });
     void warmUp(this.stage, () => this.disposed);
+  }
+
+  private last = performance.now();
+  private stopPulse: () => void;
+  /** The world moves, but nobody sees this step. */
+  private blind = false;
+
+  /** Moves the world to `now`. A match never runs slower than the clock of the server, however few pictures a second there are. */
+  private advance(now: number, draw: boolean): void {
+    if (this.disposed) return;
+    let left = Math.min(this.duel ? MOST_AT_ONCE : STEP, Math.max(0.001, (now - this.last) / 1000));
+    this.last = now;
+    this.blind = true;
+    for (; left > STEP; left -= STEP) this.frame(STEP);
+    this.blind = !draw;
+    this.frame(left);
   }
 
   private solo(): SoloHands {
@@ -276,6 +296,7 @@ export class Game {
     this.disposed = true;
     this.sound.stopMusic();
     this.stage.renderer.setAnimationLoop(null);
+    this.stopPulse();
     this.stage.dispose();
   }
 
@@ -298,7 +319,7 @@ export class Game {
     // A giant is heard and felt with every step.
     actor.legs.onStep = (at, running) => {
       const { phase } = this.hud.get();
-      if (phase === "title" || phase === "interview") return;
+      if (phase === "title") return;
       this.sound.footstep(1 + running);
       this.cam.shake(0.1 + running * 0.1);
       this.particles.burst({ at: at.clone().setY(0.15), bit: "puff", count: 2 + Math.round(running * 3), color: [P.tooth, P.dust], speed: 4 + running * 3, size: 0.5, gravity: 0, drag: 4, grow: 1.4, life: 0.4 });
@@ -333,7 +354,6 @@ export class Game {
     this.burn = this.frozen = this.fed = this.impactFor = this.white = 0;
     this.stage.cinema.reset();
     this.hud.set({ cut: null, boosts: [], rivalBoosts: [], edge: false });
-    this.desk.root.visible = false;
     this.setPose("none");
   }
 
@@ -452,7 +472,7 @@ export class Game {
         get vel() { return game().runner.vel; },
         get untouchable() { return game().runner.untouchable; },
       }, marks: this.marks, particles: this.particles, sound: this.sound, cam: this.cam, weapons: this.weapons, cover: this.arena.cover,
-      ammo: () => this.ammo(), junk: () => this.desk.junk(this.spec.id), hurt: (amount, from) => this.hurtHero(amount, from), warn: (way) => this.coach(way),
+      ammo: () => this.ammo(), junk: () => this.junk.make(this.spec.id), hurt: (amount, from) => this.hurtHero(amount, from), warn: (way) => this.coach(way),
       crashed: () => {
         this.banner("Straight into the scenery", "Dazed!", P.bulb, "Everything you say hits harder while it is down.");
         this.sound.cheer(1.2);
@@ -566,92 +586,6 @@ export class Game {
     this.setPhase("recap");
     this.shot({ from: new Vector3(-8, 3.4, 8), to: new Vector3(8, 4.6, 7), look: new Vector3(0, 1.4, -1), fov: 44, time: 14, hold: true });
     this.particles.confetti(this.boss.root.position.clone().setY(9), 100);
-  }
-
-  /** Boss at a desk full of microphones, giant screen behind. */
-  startInterview(): void {
-    if (this.duel) return this.sorePlayer(this.duel);
-    this.clearFight();
-    this.setPhase("interview");
-    this.boss.root.visible = true;
-    this.boss.root.position.set(0, this.spec.id === "champion" ? 0.6 : 0, 0);
-    this.boss.root.rotation.set(0, 0, 0);
-    this.boss.damage(1);
-    this.boss.arm?.(false);
-    this.boss.rig.play(this.boss.clips.sit);
-    this.desk.root.visible = true;
-    this.sound.intensity = 0.1;
-    this.arena.crowd.mood = 0.12;
-    this.arena.screen.show({ kind: "talk", name: this.spec.name });
-    this.cam.play({ from: new Vector3(3.2, 3.9, 13), to: new Vector3(0.6, 3.7, 10.4), look: new Vector3(0, 4.4, 0), lookTo: new Vector3(0, 3.85, 0), fov: 44, fovTo: 40, time: 3.5, hold: true });
-  }
-
-  /** The same desk for a player who lost. */
-  private sorePlayer(duel: Duel): void {
-    duel.interview();
-    this.outro = null;
-    this.popups.clear();
-    this.weapons.clear();
-    this.desk.root.visible = true;
-    this.sound.intensity = 0.1;
-    this.arena.crowd.mood = 0.12;
-    this.arena.screen.show({ kind: "talk", name: duel.loser.name });
-    this.cam.play({ from: new Vector3(3.2, 3.9, 12), to: new Vector3(0.6, 3.9, 9.4), look: new Vector3(0, 4.2, 0), lookTo: new Vector3(0, 3.75, 0), fov: 44, fovTo: 40, time: 3.5, hold: true });
-  }
-
-  /** Back from the desk to the result. */
-  podium(): void {
-    if (!this.duel) return;
-    this.hush();
-    this.desk.root.visible = false;
-    this.duel.podium();
-  }
-
-  /** A press photo of the loser at the desk, for the wall and as the first frame of a film. */
-  async headshot(): Promise<Blob | null> {
-    const { duel } = this;
-    if (!duel) return null;
-    const { camera } = this.stage;
-    const lens = [camera.position.clone(), camera.quaternion.clone(), camera.fov] as const;
-    camera.position.set(0, 4.0, 9.6);
-    camera.lookAt(0, 3.85, 0);
-    camera.fov = 33;
-    camera.updateProjectionMatrix();
-    duel.speak(0.7, 0.016);
-    const photo = this.stage.press(this.time);
-    camera.position.copy(lens[0]);
-    camera.quaternion.copy(lens[1]);
-    camera.fov = lens[2];
-    camera.updateProjectionMatrix();
-    return photo;
-  }
-
-  /** Straight-on headshot at the desk, used by scripts/portraits.mjs. */
-  portrait(): void {
-    this.talkFor = 60;
-    this.cam.play({ from: new Vector3(0, 4.1, 11.4), to: new Vector3(0, 4.1, 11.4), look: new Vector3(0, 3.95, 0), fov: 33, time: 1, hold: true });
-  }
-
-  /** The screen behind the boss shows the weapon being complained about. Lip sync: pass an analyser when real audio is playing, or nothing for gibberish. */
-  talk(line: string, seconds: number, voice: AnalyserNode | null = null): void {
-    const said = line.toLowerCase();
-    const { used, duel } = this.hud.get();
-    const exhibit = [...used, ...(duel?.spent ?? [])].find((u) => said.includes(u.name.toLowerCase()))?.name;
-    this.duel?.rant();
-    this.realVoice = voice;
-    this.talkFor = seconds;
-    this.arena.screen.show({ kind: "talk", name: this.duel?.loser.name ?? this.spec.name, exhibit });
-    if (Math.random() < 0.6) this.flashbulbs();
-  }
-
-  hush(): void {
-    this.talkFor = 0;
-    this.realVoice = null;
-  }
-
-  private flashbulbs(): void {
-    this.sound.camera();
-    this.arena.pop((Math.random() - 0.5) * 8, 4, 7, "#ffffff", 90);
   }
 
   private lose(): void {
@@ -1329,7 +1263,7 @@ export class Game {
       g.add(w.root);
       return g;
     }
-    return this.desk.junk(this.spec.id);
+    return this.junk.make(this.spec.id);
   }
 
   /* ---------------- frame ---------------- */
@@ -1419,11 +1353,6 @@ export class Game {
     duel.me.loudness = this.loudness * 0.9;
     duel.update(dt, real, this.time, this.cam.yaw);
     const { phase } = this.hud.get(), { camera } = this.stage;
-    const mouth = this.lips(real, 150);
-    if (phase === "interview") {
-      duel.speak(mouth, real);
-      if (Math.random() < real * 0.35) this.flashbulbs();
-    }
     this.particles.update(dt, camera.position, camera.quaternion);
     const card = phase === "recap", tall = camera.aspect < 1;
     this.cam.slide(card && !tall ? 0.36 : 0, card && tall ? 0.42 : this.live ? 0.2 : 0, dt);
@@ -1445,6 +1374,7 @@ export class Game {
     this.cam.update(real, this.time);
     this.finish(real, false);
     this.arena.resize(camera.aspect);
+    if (this.blind) return;
     this.arena.reflect(this.stage.renderer, this.stage.scene, camera, this.stage.pace);
     this.stage.render(real, this.time);
   }
@@ -1549,7 +1479,7 @@ export class Game {
       this.runner.pose(this.heroOffset);
     }
     root.scale.setScalar(phase === "title" ? 1.15 : 1.12 * (this.boosts?.size ?? 1));
-    root.visible = phase !== "interview";
+    root.visible = true;
     const shouting = this.forging ? 1 : this.act ? 0.75 : this.returning && this.returning.t < 0.4 ? 1 : 0;
     const sing = phase === "title" && !this.loudness ? 0.35 + 0.35 * Math.sin(this.time * 2.1) : 0;
     this.hero.mouth = Math.max(shouting, this.loudness * 0.9, sing);
@@ -1789,7 +1719,6 @@ export class Game {
     this.cam.shake(0.6);
   }
 
-  private samples = new Uint8Array(64);
   private updateBoss(dt: number, real: number): void {
     const { phase } = this.hud.get();
     this.boss.talk = this.lips(real, this.spec.id === "soup" ? 92 : this.spec.id === "champion" ? 175 : 128);
@@ -1797,23 +1726,16 @@ export class Game {
     this.boss.update(this.stopped ? 0 : this.frozen > 0 && phase === "fight" ? dt * 0.06 : dt * this.lagging * (this.moves?.attacking ? this.moves.tempo : 1), this.time);
   }
 
-  /** How far a talking mouth is open: from the real voice, or mumbled at this pitch. */
+  /** How far a talking mouth is open, mumbling at this pitch. */
   private lips(real: number, pitch: number): number {
     this.talkFor = Math.max(0, this.talkFor - real);
     let mouth = 0;
     if (this.talkFor > 0) {
-      if (this.realVoice) {
-        this.realVoice.getByteTimeDomainData(this.samples);
-        let peak = 0;
-        for (const s of this.samples) peak = Math.max(peak, Math.abs(s - 128));
-        mouth = Math.min(1, peak / 46);
-      } else {
-        mouth = 0.35 + 0.65 * Math.abs(Math.sin(this.time * 17) * Math.sin(this.time * 7.3));
-        this.mumble -= real;
-        if (this.mumble <= 0) {
-          this.mumble = 0.1 + Math.random() * 0.05;
-          this.sound.mumble(pitch);
-        }
+      mouth = 0.35 + 0.65 * Math.abs(Math.sin(this.time * 17) * Math.sin(this.time * 7.3));
+      this.mumble -= real;
+      if (this.mumble <= 0) {
+        this.mumble = 0.1 + Math.random() * 0.05;
+        this.sound.mumble(pitch);
       }
     }
     return mouth;
@@ -1849,7 +1771,6 @@ export class Game {
       this.say(tapesLine(this.tapes), 2.8);
     }
     if (phase === "ko" && this.phaseTime > 2.2) this.recap();
-    if (phase === "interview" && Math.random() < real * 0.35) this.flashbulbs();
     if (phase === "recap" && Math.random() < real * 0.5) this.particles.confetti(new Vector3((Math.random() - 0.5) * 12, 10, 3), 14);
   }
 
