@@ -11,8 +11,7 @@ export function useMic(game: Game | null, on: boolean, onShout: (text: string, h
   const [partial, setPartial] = useState("");
   /** What the player chose. Null means nobody has asked yet. */
   const [voice, setVoice] = useState(savedVoice);
-  /** It failed in this match. The next match tries again. */
-  const [broken, setBroken] = useState(false);
+
   const latest = useRef({ game, onShout });
   latest.current = { game, onShout };
   const mic = useRef<Mic | null>(null);
@@ -20,8 +19,8 @@ export function useMic(game: Game | null, on: boolean, onShout: (text: string, h
   mic.current ??= new Mic({
     onState(s, reason = "") {
       setState(s);
-      setWhy(reason);
-      if (s === "unavailable") setBroken(true);
+      // Stopping after a failure must not erase the explanation.
+      if (s === "unavailable") setWhy(reason);
     },
     onPartial(text) {
       setPartial(text);
@@ -36,17 +35,17 @@ export function useMic(game: Game | null, on: boolean, onShout: (text: string, h
   const choose = useCallback((v: Voice | null) => {
     saveVoice(v);
     setVoice(v);
-    setBroken(false);
+    setWhy("");
   }, []);
   // The page was loaded again and the browser forgot its permission: ask once more, with a button.
   useEffect(() => {
     if (savedVoice() === "mic") void mayListen().then((ok) => ok || choose(null));
   }, [choose]);
   useEffect(() => {
-    if (!on) setBroken(false);
+    if (!on) setWhy("");
   }, [on]);
 
-  const listening = voice === "mic" && !broken && on;
+  const listening = voice === "mic" && !why && on;
   useEffect(() => {
     if (!listening || !game) return;
     const m = mic.current!;
@@ -58,6 +57,6 @@ export function useMic(game: Game | null, on: boolean, onShout: (text: string, h
     };
   }, [listening, game]);
 
-  const toggle = useCallback(() => choose(voice === "mic" && !broken ? "type" : "mic"), [choose, voice, broken]);
-  return { state, why, partial, toggle, voice, choose };
+  const toggle = useCallback(() => choose(voice === "mic" && !why ? "type" : "mic"), [choose, voice, why]);
+  return { state: why ? "unavailable" as const : state, why, partial, toggle, voice, choose };
 }

@@ -78,16 +78,18 @@ export class Mic {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser has no microphone access. Typing works.");
       const [stream, token] = await Promise.all([
-        this.open(savedEar()),
+        // A token can fail or hang while the browser has already opened the microphone.
+        this.open(savedEar()).then((opened) => {
+          if (turn !== this.turn) opened.getTracks().forEach((t) => t.stop());
+          else {
+            this.stream = opened;
+            for (const track of opened.getAudioTracks()) track.addEventListener("ended", () => turn === this.turn && this.fail("The microphone is gone. Typing works."));
+          }
+          return opened;
+        }),
         patient ? null : convex.action(api.voice.token, { me }),
       ]);
-      if (turn !== this.turn) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      this.stream = stream;
-      // A microphone pulled out mid match just goes quiet, and the button would still say it listens.
-      for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => turn === this.turn && this.fail("The microphone is gone. Typing works."));
+      if (turn !== this.turn) return;
       const context = (this.context = new AudioContext());
       // Without a click on this page yet, the browser keeps the sound asleep until the first one.
       if (context.state === "suspended") for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, () => context.state === "suspended" && void context.resume(), { once: true });
@@ -118,8 +120,9 @@ export class Mic {
     const how = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
     const any = () => navigator.mediaDevices.getUserMedia({ audio: how });
     if (!ear) return any();
+    const turn = this.turn;
     return navigator.mediaDevices.getUserMedia({ audio: { ...how, deviceId: { exact: ear } } }).catch((error: unknown) => {
-      if (error instanceof DOMException && error.name === "NotAllowedError") throw error;
+      if (turn !== this.turn || (error instanceof DOMException && error.name === "NotAllowedError")) throw error;
       return any();
     });
   }
@@ -173,7 +176,8 @@ export class Mic {
     const mine = () => turn === this.turn && socket === this.socket;
     socket.onmessage = (e) => mine() && this.hear(JSON.parse(e.data as string) as Heard);
     socket.onerror = () => mine() && this.fail("The microphone line dropped. Typing works.");
-    socket.onclose = (e) => mine() && this.fail(e.code === 1000 ? "" : "The microphone line dropped. Typing works.");
+    // A local stop has already retired this socket. Even a clean remote close needs a retry.
+    socket.onclose = () => mine() && this.fail("The microphone line dropped. Typing works.");
   }
 
   private refuse(error: unknown): void {
