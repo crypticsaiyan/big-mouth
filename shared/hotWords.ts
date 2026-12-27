@@ -51,7 +51,7 @@ export function readHot(text: string, headlines: readonly Headline[]): HotWord[]
   const found: HotWord[] = [];
   for (const line of text.split("\n")) {
     const [n = "", rawWord = "", rawAttack = ""] = line.split("|").map((part) => part.trim());
-    const from = headlines[parseInt(n, 10) - 1], word = ideaKey(rawWord), attack = cleanShout(rawAttack);
+    const from = headlines[parseInt(n, 10) - 1], word = ideaKey(rawWord), attack = cleanShout(rawAttack).split(" ").map(singular).join(" ");
     if (!from || word.length < 3 || word.includes(" ") || found.some((f) => f.word === word)) continue;
     const inTitle = from.title.toLowerCase().split(/[^a-z]+/).some((w) => singular(w) === word);
     if (!inTitle || !has(ideaKey(attack), word) || !isDecent(attack) || senseOf(attack) === "nonsense") continue;

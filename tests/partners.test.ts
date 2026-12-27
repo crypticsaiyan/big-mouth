@@ -49,8 +49,8 @@ afterEach(() => {
 
 describe("hot words", () => {
   it("believes the AI only when the word is in the headline and the attack is one", () => {
-    const answer = "1 | Shark | shark bite\n2 | robots | robot punch\n3 | dragon | dragon punch\n9 | storm | storm strike\n4 | horse | hello there\n1 | shark | shark slam\nnonsense";
-    expect(readHot(answer, NEWS).map((h) => [h.word, h.attack, h.url])).toEqual([["shark", "shark bite", "https://news.example/0"], ["robot", "robot punch", "https://news.example/1"]]);
+    const answer = "1 | Shark | shark bite\n2 | robots | robot punch\n3 | dragon | dragon punch\n3 | Storm | storms surge\n4 | horse | hello there\n1 | shark | shark slam\nnonsense";
+    expect(readHot(answer, NEWS).map((h) => [h.word, h.attack, h.url])).toEqual([["shark", "shark bite", "https://news.example/0"], ["robot", "robot punch", "https://news.example/1"], ["storm", "storm surge", "https://news.example/2"]]);
   });
   it("leaves sad news alone", () => {
     expect(NEWS.every(cheerful)).toBe(true);
