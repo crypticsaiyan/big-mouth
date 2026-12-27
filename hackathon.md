@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** qwen3.5-4b-32k-fast through the AssemblyAI LLM gateway (weapon recipes), gemma-4-31b through the same gateway (daily hot words), assemblyai-stt-3-7-realtime-agent (speech)
 - **Started:** 2026-12-25T08:13:00Z
-- **Last updated:** 2026-12-27T20:04:00Z
+- **Last updated:** 2026-12-27T20:13:00Z
 
 ## Partner evidence
 
@@ -29,7 +29,7 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 
 | What | Result |
 |---|---|
-| Automated tests | 398 pass, one plays 2,048 short random matches |
+| Automated tests | 399 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
 | Hit in one browser until the attacker sees the damage, 4 attacks | 0.45 s at most, before 1.2 s for a laser beam |
@@ -107,8 +107,6 @@ A second bug hunt played random matches against the real server functions:
 - A parried uppercut could still hurt, and two simultaneous knockouts gave one player the win (`convex/duelBlows.ts`, `tests/simulation.test.ts`).
 - A wrong clock on one computer moved the bell (`src/net/duelLine.ts`).
 
-The interview after every match kept people from the rematch, so it became only a link. The next day it went away completely.
-
 ### 2026-12-28 - commits 6532992 to f0542df
 Went online, then gave the game a reason to come back. Bosses remember earlier fights with Supermemory, and Firecrawl brings new hot words from the news every day (`convex/tapes.ts`, `convex/hotWords.ts`). The server counts both into the damage itself.
 
@@ -123,6 +121,8 @@ Then the third hunt, only for player against player. AI helpers broke matches wi
 - Whoever looked at another tab could not be hurt. A hidden page gets no frames, so its fighter stood still in time. A worker now keeps the fight going there (`src/net/pulse.ts`, `src/engine/game.ts`).
 - Long attacks took more than a second to hurt. The first part of a hit is now sent at once (`src/engine/duel/duel.ts`).
 - Late news from one round could count in the next. Punches, rolls and pushes now name their round (`convex/duelItems.ts`, `tests/flawless.test.ts`).
+- Clones hid nothing from the rival: the real body changed places a third of a second before its copies. Now they move in the same frame (`src/engine/fx/costumes.ts`).
+- A parry showed only on the screen of whoever parried (`src/engine/duel/brawl.ts`).
 - A reload lost the match. The page now returns to it (`src/ui/useDuel.ts`).
 
 We removed the interviews. A player called them lame, and a rematch is more fun.
