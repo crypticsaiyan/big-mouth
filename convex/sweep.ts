@@ -21,7 +21,7 @@ export const rooms = internalMutation({
 
 const FORGOTTEN_MS = 60 * 60 * 1000;
 
-/** Old matches lose their letters and positions, and nobody waits in public forever. Words and results stay: interviews quote them. */
+/** Old matches lose their letters and positions, and nobody waits in public forever. Words and results stay. */
 export const matches = internalMutation({
   args: {},
   handler: async (ctx) => {

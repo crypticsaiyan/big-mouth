@@ -1,4 +1,4 @@
-/** Everything we ask AssemblyAI for: live speech tokens, quick language model answers, and boss voices. */
+/** Everything we ask AssemblyAI for: live speech tokens and quick language model answers. */
 
 const apiKey = () => {
   const key = process.env.ASSEMBLYAI_API_KEY;
@@ -44,18 +44,4 @@ export async function ask({ model, system, user, maxTokens, temperature, timeout
   if (!res.ok) throw new Error(`AssemblyAI gateway: ${res.status} ${(await res.text()).slice(0, 200)}`);
   const data = (await res.json()) as { choices: { message: { content: string } }[] };
   return data.choices[0]?.message.content ?? "";
-}
-
-/** Speech for a whole script as one MP3, plus its exact length for subtitles. */
-export async function speak(text: string, voiceId: string): Promise<{ audio: Blob; seconds: number }> {
-  const res = await fetch("https://tts.us.assemblyai.com/v1/speech", {
-    method: "POST",
-    headers: { Authorization: apiKey(), "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({ text, voice_id: voiceId, encoding: "mp3", stream: false }),
-  });
-  if (!res.ok) throw new Error(`AssemblyAI speech: ${res.status} ${(await res.text()).slice(0, 200)}`);
-  const audio = new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
-  const ms = Number(res.headers.get("X-TTS-Audio-Duration-Ms"));
-  return { audio, seconds: ms > 0 ? ms / 1000 : text.length / 14 };
 }

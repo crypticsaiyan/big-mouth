@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { ailValidator, boostValidator, chargeValidator, haltValidator, hotWordValidator, hypeValidator, tankValidator, tapesValidator, bossValidator, loserValidator, outfitValidator, realmValidator, recipeValidator, sourceValidator, struggleValidator, worthValidator } from "./lib/validators";
+import { ailValidator, boostValidator, chargeValidator, haltValidator, hotWordValidator, hypeValidator, tankValidator, tapesValidator, bossValidator, outfitValidator, realmValidator, recipeValidator, sourceValidator, struggleValidator, worthValidator } from "./lib/validators";
 
 export default defineSchema({
   /** The world armory. One row per idea, forever, with the name of whoever said it first. */
@@ -28,14 +28,14 @@ export default defineSchema({
     /** Every idea said this run. The no-repeat rule is enforced against this list, on the server. */
     usedKeys: v.array(v.string()),
     damage: v.number(),
-    /** What the player wore. The boss complains about it in the interview. */
+    /** What the player wore. The boss has an opinion about it. */
     outfit: v.optional(outfitValidator),
     /** What the boss knows from earlier visits. See tapes.ts. */
     tapes: v.optional(tapesValidator),
     roomId: v.optional(v.id("rooms")),
   }).index("by_player", ["playerKey"]),
 
-  /** The fight log: what was said, to whom, and how much it hurt. Interviews may only quote from here. */
+  /** The fight log: what was said, to whom, and how much it hurt. */
   shots: defineTable({
     runId: v.id("runs"),
     bossId: bossValidator,
@@ -72,7 +72,8 @@ export default defineSchema({
     lastWord: v.optional(v.string()),
     /** The other player closed the page. */
     walkover: v.optional(v.boolean()),
-    interviewId: v.optional(v.id("interviews")),
+    /** Left over in matches from before 2026-12-28. Nothing reads it. */
+    interviewId: v.optional(v.string()),
     /** The rematch, once one of the two has asked for it. */
     next: v.optional(v.id("duels")),
   })
@@ -149,40 +150,6 @@ export default defineSchema({
     key: v.string(),
     caught: v.boolean(),
   }).index("by_room", ["roomId", "caught"]),
-
-  /** Post-fight interviews, by a boss or by the player who lost a match. `puppet` means it is complete, and the 3D character performs it. */
-  interviews: defineTable({
-    runId: v.optional(v.id("runs")),
-    bossId: v.optional(bossValidator),
-    duelId: v.optional(v.id("duels")),
-    /** The losing player, for matches. The nickname below is always the winner. */
-    loser: v.optional(loserValidator),
-    /** A picture of the losing character. */
-    portraitId: v.optional(v.id("_storage")),
-    nickname: v.string(),
-    stage: v.union(v.literal("writing"), v.literal("voicing"), v.literal("puppet")),
-    lines: v.array(v.string()),
-    /** Weapons named in the script, all checked against the fight log. */
-    mentioned: v.array(v.string()),
-    writer: v.union(v.literal("ai"), v.literal("template")),
-    audioId: v.optional(v.id("_storage")),
-    seconds: v.optional(v.number()),
-    workflowId: v.optional(v.string()),
-    /** What is missing, in words a player can read. */
-    note: v.optional(v.string()),
-    listed: v.boolean(),
-    votes: v.number(),
-    flags: v.number(),
-  })
-    .index("by_run", ["runId", "bossId"])
-    .index("by_listed_votes", ["listed", "votes"])
-    .index("by_listed", ["listed"]),
-
-  votes: defineTable({ interviewId: v.id("interviews"), playerKey: v.string(), kind: v.union(v.literal("angry"), v.literal("flag")) }).index("by_interview", [
-    "interviewId",
-    "playerKey",
-    "kind",
-  ]),
 
   /** Where a player is, for pairs whose networks forbid a direct line between the browsers. One row per seat, overwritten. */
   moves: defineTable({ duelId: v.id("duels"), seat: v.number(), data: v.string() }).index("by_duel", ["duelId", "seat"]),

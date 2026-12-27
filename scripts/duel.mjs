@@ -61,17 +61,6 @@ while (Date.now() - t0 < Number(stop) * 1000) {
   if (h.phase === "recap") {
     await page.waitForTimeout(700);
     await shoot("card");
-    const talk = await page.$(".recap .btn-main:text-matches('explain', 'i')");
-    if (!talk) break;
-    await talk.click();
-    for (let i = 0; i < 3; i++) {
-      await page.waitForTimeout(3500);
-      await shoot("interview");
-    }
-    console.log(at(), "said", await page.evaluate(() => document.querySelector(".subtitle")?.textContent));
-    await page.click(".press-bar .btn:last-child");
-    await page.waitForTimeout(900);
-    await shoot("after");
     break;
   }
   await page.waitForTimeout(120);

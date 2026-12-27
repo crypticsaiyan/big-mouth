@@ -81,7 +81,7 @@ while (Date.now() - t0 < limit) {
   else if (phase === "recap") {
     if (done >= Number(count)) break;
     await page.click(".recap .btn-main", { timeout: 3000 }).catch(() => {});
-  } else if (phase === "interview") await page.click(".press .btn:last-child", { timeout: 1500 }).catch(() => {});
+  }
   await page.waitForTimeout(200);
 }
 console.log(at(), "end", JSON.stringify(await page.evaluate(() => { const g = window.game, h = g.hud.get(); return { ...window.bot, phase: h.phase, hp: h.hp, boss: h.bossHp, busy: h.busy, act: !!g.act, forging: !!g.forging, returning: !!g.returning, move: g.moves.now?.kind, t: g.moves.now?.t, frozen: g.frozen, freeze: g.freeze, at: g.runner.at }; })));

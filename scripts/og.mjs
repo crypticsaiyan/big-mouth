@@ -9,7 +9,7 @@ await p.waitForSelector("[data-go=trial]:not([disabled])");
 await p.addStyleTag({ content: ".cta,.looks,.title-foot,.open-closet,.ticker,.corner{display:none!important}.tag{font-size:2.6rem!important}.title{max-width:700px!important}" });
 await p.waitForTimeout(900);
 await p.screenshot({ path: "public/og.jpg", type: "jpeg", quality: 86 });
-for (const path of ["/wall", "/crowd/QQQQ"]) {
+for (const path of ["/crowd/QQQQ"]) {
   await p.goto(base + path);
   await p.waitForTimeout(4000);
   console.log(path, (await p.innerText("main")).replace(/\n+/g, " | ").slice(0, 220));

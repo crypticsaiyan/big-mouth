@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
-import { BOSS_ORDER, BOSSES } from "../../shared/bosses";
+import { BOSS_ORDER } from "../../shared/bosses";
 import type { HotWord } from "../../shared/hotWords";
 import { jab } from "../../shared/outfit";
-import { soreLoser } from "../../shared/speaker";
 import type { GameHooks } from "../engine/game";
 import type { Mode } from "../engine/state";
 import { savedNickname } from "../net/backend";
@@ -18,7 +16,6 @@ import { CrowdBadge } from "./CrowdBadge";
 import { Cut } from "./Cut";
 import { Finale } from "./Finale";
 import { Hud } from "./Hud";
-import { Interview } from "./Interview";
 import { Lobby } from "./Lobby";
 import { MicCheck } from "./MicCheck";
 import { Mouthpiece } from "./Mouthpiece";
@@ -35,15 +32,13 @@ const NO_WORDS: HotWord[] = [];
 /** The title comes back first, then its button can have the focus. */
 const focusOn = (go: string) => setTimeout(() => document.querySelector<HTMLElement>(`[data-go="${go}"]`)?.focus());
 
-/** The whole show: title, fight, recap, interview, next opponent. The engine owns the fight, this owns the order of events. */
+/** The whole show: title, fight, recap, next opponent. The engine owns the fight, this owns the order of events. */
 export default function Show({ invited }: { /** The code in a link from a friend. */ invited?: string }) {
   const [nickname, setNickname] = useState(savedNickname);
   const [muted, setMuted] = useState(() => localStorage.getItem("muted") === "1");
   const [hints, setHints] = useState<string[]>([]);
-  const [interviewId, setInterviewId] = useState<Id<"interviews"> | null | undefined>(undefined);
   const [curtain, setCurtain] = useState(false);
   const [dressing, setDressing] = useState(false);
-  const [heard, setHeard] = useState(false);
   /** What starts once the player has chosen between the microphone and typing, and the button that led here. */
   const [gate, setGate] = useState<{ go(): void; from: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -92,7 +87,6 @@ export default function Show({ invited }: { /** The code in a link from a friend
 
   const duelNow = useCallback(
     (kind: "find" | "host" | "join" | "again", code?: string) => {
-      setHeard(false);
       setCurtain(false);
       void match.begin(kind, code);
     },
@@ -112,10 +106,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
   useEffect(() => {
     if (!game || !invited || greeted.current) return;
     greeted.current = true;
-    first("player", () => {
-      history.replaceState(null, "", "/");
-      duelNow("join", invited);
-    });
+    first("player", () => duelNow("join", invited));
   }, [game, invited, duelNow, first]);
 
   const start = useCallback(
@@ -132,14 +123,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
     [game, run, nickname],
   );
 
-  /** Written and spoken only for those who want to hear it. */
-  const hearBoss = () => {
-    setInterviewId(undefined);
-    void run.interview(hud.bossId).then(setInterviewId);
-    game?.startInterview();
-  };
   const last = hud.mode === "trial" || hud.bossIndex >= BOSS_ORDER.length - 1;
-  const afterInterview = () => {
+  const onward = () => {
     if (last) {
       if (hud.mode === "full") run.advance("won");
       setCurtain(true);
@@ -164,6 +149,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
         <MicCheck
           game={game}
           onBack={() => {
+            if (invited) history.replaceState(null, "", "/");
             setGate(null);
             focusOn(gate.from);
           }}
@@ -174,7 +160,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
           }}
         />
       )}
-      {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onCancel={match.leave} />}
+      {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onNext={() => duelNow("find")} onCancel={match.leave} />}
       {hud.phase === "title" && !dressing && !gate && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} />}
       <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} />
       <Cut cut={hud.cut} face={hud.face} />
@@ -204,26 +190,9 @@ export default function Show({ invited }: { /** The code in a link from a friend
         />
       )}
       {hud.phase === "recap" && game && duel && (
-        <DuelCard duel={duel} done={heard} onInterview={() => game.startInterview()} onNext={() => duelNow("find")} onRematch={() => duelNow("again")} onTitle={toTitle} />
+        <DuelCard duel={duel} onNext={() => duelNow("find")} onRematch={() => duelNow("again")} onTitle={toTitle} />
       )}
-      {hud.phase === "recap" && game && !duel && !curtain && <Recap hud={hud} nextLabel={last ? "Finish" : "Next boss"} onNext={afterInterview} onInterview={hearBoss} />}
-      {hud.phase === "interview" && game && duel && (
-        <Interview
-          game={game} speaker={soreLoser(duel.won ? duel.rival.name : nickname, shownOutfit())} id={match.interviewId} nextLabel="Done"
-          exhibits={duel.spent.filter((w) => w.mine === duel.won).map((w) => ({ name: w.name, damage: w.hurt, verdict: "", final: w.final }))}
-          onReady={() => void match.photo()}
-          onNext={() => {
-            setHeard(true);
-            game.podium();
-          }}
-        />
-      )}
-      {hud.phase === "interview" && game && !duel && !curtain && (
-        <Interview
-          key={hud.bossId} game={game} speaker={BOSSES[hud.bossId]} id={interviewId}
-          exhibits={hud.used.filter((u) => u.bossId === hud.bossId && u.damage > 0).map((u) => ({ name: u.name, damage: u.damage, verdict: "", final: u.final }))}
-          nextLabel={last ? "Finish" : "Next boss"} onNext={afterInterview} />
-      )}
+      {hud.phase === "recap" && game && !duel && !curtain && <Recap hud={hud} nextLabel={last ? "Finish" : "Next boss"} onNext={onward} />}
       {curtain && <Finale hud={hud} onAgain={() => start(hud.mode)} onFull={() => start("full")} onTitle={toTitle} />}
       {hud.phase === "lost" && game && (
         <Lost

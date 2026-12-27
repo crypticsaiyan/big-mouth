@@ -6,7 +6,7 @@ import { Mirror } from "./mirror";
 import { standing } from "./print";
 import type { ScreenCard } from "./screen";
 
-/** Where announcements appear and a beaten boss gives its interview. */
+/** Where announcements appear. */
 export interface Screen {
   root: Group;
   /** The middle of the picture, for cameras that want to look at it. */
@@ -14,7 +14,6 @@ export interface Screen {
   /** On a phone the announcements sit right over this, so it stays without text behind them. */
   plain: boolean;
   show(card: ScreenCard): void;
-  play(element: HTMLVideoElement | null): void;
   update(dt: number, t: number): void;
 }
 

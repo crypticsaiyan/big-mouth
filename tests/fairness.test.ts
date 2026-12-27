@@ -1,5 +1,4 @@
 import limiterTest from "@convex-dev/rate-limiter/test";
-import workflowTest from "@convex-dev/workflow/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
@@ -28,7 +27,6 @@ describe("nobody is cheated by bad timing", () => {
   async function ring() {
     const t = convexTest(schema, modules);
     limiterTest.register(t);
-    workflowTest.register(t);
     const { duelId } = await t.mutation(api.duels.find, as(ANA));
     await t.mutation(api.duels.find, as(BO));
     later(READY_MS + 10);
@@ -302,25 +300,6 @@ describe("nobody is cheated by bad timing", () => {
     await r.t.mutation(api.crowd.shout, { code, me: "guest", nickname: "Crowd", text: "uppercut" });
     await r.say(BO, "uppercut");
     expect((await r.t.query(api.crowd.view, { code }))!.waiting).toEqual([]);
-  });
-
-  it("does not lose the winner's weapon from a bot interview after a disarm", async () => {
-    const r = await ring();
-    const { duelId } = await r.t.mutation(api.duels.host, as(ANA));
-    await r.t.mutation(api.duels.invite, { duelId, me: ANA });
-    later(READY_MS + 20);
-    const say = (shout: string, bot = false) => r.t.action(api.duelWords.say, { duelId, me: ANA, shout, bot });
-    await say("katana", true);
-    const castId = (await r.t.query(api.duelWords.recent, { duelId }))[0]!.id;
-    await r.t.mutation(api.duelItems.take, { duelId, me: ANA, castId, bot: false });
-    await r.t.mutation(api.duelItems.hit, { duelId, me: ANA, castId, hits: 1, upto: 1 });
-    await r.t.mutation(api.duelItems.outplay, { duelId, me: ANA, castId, how: "parry", upto: 2, spot: [1, 1] });
-    await r.t.run((ctx) => ctx.db.patch("duels", duelId, { state: "final", winner: 0, since: Date.now() }));
-    await say("fireball");
-    const score = (await r.t.query(api.duels.watch, { duelId, me: ANA }))!;
-    const evidence = await r.t.query(internal.script.evidence, { interviewId: score.interviewId! });
-    expect(evidence.speaker.name).toBe(score.players[1]!.nickname);
-    expect(evidence.exhibits.map((e) => e.name)).toEqual(["Fireball", "Katana"]);
   });
 
   it("sweeps the second batch of forgotten lobbies without waiting another hour", async () => {

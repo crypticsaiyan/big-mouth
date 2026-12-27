@@ -3,7 +3,6 @@ import { v } from "convex/values";
 import presence from "@convex-dev/presence/convex.config.js";
 import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 import staticHosting from "@convex-dev/static-hosting/convex.config";
-import workflow from "@convex-dev/workflow/convex.config.js";
 
 const app = defineApp({
   httpPrefix: "/api",
@@ -22,8 +21,6 @@ const app = defineApp({
 
 // Caps AI spend per player and per day.
 app.use(rateLimiter);
-// Runs each interview as a durable pipeline: write, speak, store.
-app.use(workflow);
 // Counts who is in the crowd right now.
 app.use(presence);
 // Serves the built game from <deployment>.convex.site.

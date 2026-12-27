@@ -39,7 +39,6 @@ await page.evaluate(() => {
 await page.click(".mic");
 const from = Date.now();
 let n = 0;
-let filmed = 0;
 let filler = 0;
 const typed = ["fire hose", "uppercut", "grand piano", "car battery", "monster truck", "snowman"];
 while (Date.now() - from < Number(seconds) * 1000) {
@@ -49,13 +48,6 @@ while (Date.now() - from < Number(seconds) * 1000) {
   // The spoken part is over: type until the boss is down.
   if (/fight|final/.test(phase) && Date.now() - from > 36_000) await page.evaluate((w) => window.game.shout(w), typed[filler++ % typed.length]);
   if (phase === "recap") await page.click(".recap .btn-main", { timeout: 800 }).catch(() => {});
-  if (phase === "interview" && filmed < 3) {
-    const sound = await page.evaluate(() => [...document.querySelectorAll("audio,video")].map((a) => ({ playing: !a.paused, at: a.currentTime, long: a.duration })));
-    console.log(`${((Date.now() - from) / 1000).toFixed(0)}s interview`, JSON.stringify(sound));
-    if (shots) await page.screenshot({ path: `${shots}-interview${filmed}.png` });
-    filmed++;
-    await page.waitForTimeout(2500);
-  }
   if (shots && made > n) await page.screenshot({ path: `${shots}${(n = made)}.png` });
 }
 for (const r of await page.evaluate(() => window.log)) console.log(JSON.stringify({ ...r, quiet: undefined }));

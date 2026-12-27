@@ -16,7 +16,7 @@ import { Fires } from "./fire";
 import { ground } from "./ground";
 import { arcade, masonry, terrace } from "./masonry";
 import { Mist } from "./mist";
-import { VaporScreen } from "./screen";
+import { OpenSky } from "./screen";
 
 const WALL = 21;
 const RIM = 35;
@@ -48,7 +48,7 @@ class Ruins extends World {
     rows: 9, r: WALL + 2.4, step: 1.32, y: 5.6, rise: 0.86, gap: 1.18, size: 1.75, shine: 0.08, torches: true, tint: [0.7, 0.68, 0.64], far: [0.022, 0.023, 0.026, 0.0135],
     gate: (a, row) => row < 5 && Math.abs(MathUtils.euclideanModulo(a, Math.PI * 2) - Math.PI) < 0.3,
   });
-  readonly screen = new VaporScreen();
+  readonly screen = new OpenSky();
   /** Cold fill from the left behind the camera, so faces and armor stay readable. */
   private key = new DirectionalLight("#dfe6ee", 1.9);
   /** A soft light that stays between the lens and the hero, so the player's own back is never a black shape. */

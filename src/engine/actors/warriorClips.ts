@@ -124,12 +124,4 @@ export const warriorClips: BossActor["clips"] = {
     ],
     release: 0.6,
   },
-  // At the table: hips down, hands forward.
-  sit: {
-    legs: true,
-    keys: [
-      [0.3, { hips: [0, 0, 0, 0, -1.5, -0.5], legL: [-86, 0, 0, 0, -1.5, -0.4], shinL: [86, 0, 0], legR: [-86, 0, 0, 0, -1.5, -0.4], shinR: [86, 0, 0], armL: [-26, 0, 6], foreL: [-34, 20, 0], armR: [-26, 0, -6], foreR: [-34, -20, 0], torso: [6, 0, 0] }],
-      [600, { hips: [0, 0, 0, 0, -1.5, -0.5], legL: [-86, 0, 0, 0, -1.5, -0.4], shinL: [86, 0, 0], legR: [-86, 0, 0, 0, -1.5, -0.4], shinR: [86, 0, 0], armL: [-26, 0, 6], foreL: [-34, 20, 0], armR: [-26, 0, -6], foreR: [-34, -20, 0], torso: [6, 0, 0] }],
-    ],
-  },
 };

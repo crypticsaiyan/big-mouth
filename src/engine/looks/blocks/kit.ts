@@ -1,6 +1,6 @@
 import type { BossId } from "../../../../shared/bosses";
 import type { Body } from "../../actors/body";
-import { PressDesk } from "../../world/pressDesk";
+import { StreetJunk } from "../../world/junk";
 import type { Kit } from "../kit";
 import { figure } from "./figure/figure";
 import { BrickTown } from "./town";
@@ -10,5 +10,5 @@ const BOSSES: Record<BossId, () => Promise<{ boss(): Body | Promise<Body> }>> = 
 
 /** The town and the fighters build themselves. Only a sculpted boss is a file. */
 export async function open(): Promise<Kit> {
-  return { world: (scene) => new BrickTown(scene), desk: () => new PressDesk(), hero: async (o) => figure(o), boss: async (id) => (await BOSSES[id]()).boss() };
+  return { world: (scene) => new BrickTown(scene), junk: () => new StreetJunk(), hero: async (o) => figure(o), boss: async (id) => (await BOSSES[id]()).boss() };
 }

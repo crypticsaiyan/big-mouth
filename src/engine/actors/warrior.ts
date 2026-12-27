@@ -23,7 +23,7 @@ export interface WarriorSpec {
   clips?: Partial<BossActor["clips"]>;
   /** Joints that disappear as the fight goes on: first list at two thirds health, second at one third. */
   lose: [string[], string[]];
-  /** What they hold, put away for the interview. */
+  /** What they hold. */
   held: string[];
   /** Where thrown things leave from. */
   throwFrom: string;

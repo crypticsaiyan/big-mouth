@@ -330,16 +330,6 @@ export class Stage {
     return paper.toDataURL("image/webp", 0.86);
   }
 
-  /** Draws one frame aside and returns it as a wide photo. */
-  press(t: number): Promise<Blob | null> {
-    this.cinema.reset();
-    this.render(0.016, t);
-    const { width: w, height: h } = this.canvas, wide = Math.min(w, (h * 16) / 9), tall = (wide * 9) / 16;
-    const paper = Object.assign(document.createElement("canvas"), { width: 960, height: 540 });
-    paper.getContext("2d")!.drawImage(this.canvas, (w - wide) / 2, (h - tall) / 2, wide, tall, 0, 0, 960, 540);
-    return new Promise((done) => paper.toBlob(done, "image/jpeg", 0.88));
-  }
-
   dispose(): void {
     this.composer.dispose();
     this.renderer.dispose();

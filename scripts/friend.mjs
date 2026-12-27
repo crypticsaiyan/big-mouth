@@ -54,8 +54,5 @@ while (Date.now() - t0 < 85000) {
 }
 await guest.waitForTimeout(1200);
 await Promise.all([guest.shot("phone-card"), host.shot("host-card"), fan.shot("crowd-end")]);
-await guest.tap(".recap .btn-main");
-await guest.waitForTimeout(4500);
-await guest.shot("phone-interview");
 log("end");
 await b.close();

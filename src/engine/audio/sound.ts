@@ -56,14 +56,6 @@ export class Sound {
     src.start();
   }
 
-  get context(): AudioContext | null {
-    return this.ctx;
-  }
-
-  get output(): AudioNode | null {
-    return this.ctx ? this.master : null;
-  }
-
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
@@ -263,10 +255,6 @@ export class Sound {
   }
   heal(): void {
     [523, 784, 1047].forEach((f, i) => this.tone(f, f, 0.3, 0.1, "sine", i * 0.07));
-  }
-  camera(): void {
-    this.hiss(5000, 2500, 0.04, 0.16, "highpass");
-    this.hiss(4000, 2000, 0.05, 0.12, "highpass", 0.07);
   }
   bell(): void {
     for (const [f, g] of [[620, 0.3], [1240, 0.16], [1873, 0.1]] as const) this.tone(f, f * 0.995, 1.5, g, "sine");

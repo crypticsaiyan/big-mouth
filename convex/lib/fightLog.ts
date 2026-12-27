@@ -7,6 +7,7 @@ import type { Recipe } from "../../shared/recipe";
 import { latest } from "../hotWords";
 import { postEvent } from "./feed";
 import { tapeRun } from "./reel";
+import { bump } from "./totals";
 
 export interface Said {
   key: string;
@@ -34,7 +35,10 @@ export async function logShot(ctx: MutationCtx, run: Doc<"runs">, said: Said): P
     ...(said.calledBy ? { calledBy: said.calledBy } : {}),
   });
   await ctx.db.patch("runs", run._id, { damage: run.damage + damage });
-  if (final) await tapeRun(ctx, run, true);
+  if (final) {
+    await tapeRun(ctx, run, true);
+    await bump(ctx, "knockouts");
+  }
   const stored = await ctx.db.query("weapons").withIndex("by_key", (q) => q.eq("key", said.key)).unique();
   if (stored) await ctx.db.patch("weapons", stored._id, { uses: stored.uses + 1 });
   await postEvent(ctx, run.roomId, { kind: final ? "ko" : said.calledBy ? "caught" : "said", text: said.recipe.name, by: said.calledBy ?? run.nickname, damage });

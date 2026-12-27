@@ -2,7 +2,7 @@ import { BOSSES } from "../../shared/bosses";
 import type { Hud } from "../engine/state";
 
 /** What you said, in order, and how much it hurt. */
-export function Recap({ hud, nextLabel, onNext, onInterview }: { hud: Hud; nextLabel: string; onNext(): void; onInterview(): void }) {
+export function Recap({ hud, nextLabel, onNext }: { hud: Hud; nextLabel: string; onNext(): void }) {
   const said = hud.used.filter((u) => u.bossId === hud.bossId);
   const top = Math.max(1, ...said.filter((u) => !u.final).map((u) => u.damage));
   const firsts = said.filter((u) => u.worldFirst).length;
@@ -20,7 +20,6 @@ export function Recap({ hud, nextLabel, onNext, onInterview }: { hud: Hud; nextL
         ))}
       </ol>
       <button className="btn btn-main" onClick={onNext} autoFocus>{nextLabel}</button>
-      <p className="card-links"><button onClick={onInterview}>Hear the boss complain</button></p>
     </section>
   );
 }

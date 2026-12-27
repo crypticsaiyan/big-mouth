@@ -4,7 +4,7 @@ import { DAILY } from "./hotWords";
 
 const crons = cronJobs();
 
-// Feeds and unclaimed shouts are worthless after the show. Weapons and interviews stay forever.
+// Feeds and unclaimed shouts are worthless after the show. Weapons stay forever.
 crons.interval("sweep the arena", { hours: 1 }, internal.sweep.rooms, {});
 crons.interval("sweep the matches", { hours: 1 }, internal.sweep.matches, {});
 

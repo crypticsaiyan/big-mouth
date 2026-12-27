@@ -74,11 +74,6 @@ while (Date.now() - t0 < limit * 1000) {
 gaps.sort((x, y) => x - y);
 console.log("distance between where Bo is and where Ana sees Bo, meters: median", gaps[gaps.length >> 1]?.toFixed(2), "p95", gaps[Math.floor(gaps.length * 0.95)]?.toFixed(2));
 if (!flags.includes("leave") && !flags.includes("boosts") && !flags.includes("items")) {
-  for (const p of pages) await p.click(".recap .btn-main").catch(() => {});
-  await ana.waitForTimeout(6000);
-  await shoot("interview");
-  await ana.waitForTimeout(6000);
-  for (const p of pages) await p.click(".press-bar .btn:last-child").catch(() => {});
   await ana.click(".recap .btn:text('Rematch')").catch((e) => console.log(String(e).slice(0, 100)));
   await ana.waitForTimeout(1200);
   await shoot("rematch");

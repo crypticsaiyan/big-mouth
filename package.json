@@ -14,7 +14,6 @@
     "test": "vitest run",
     "sculpt": "node art/bake.ts",
     "bench": "esbuild scripts/forge-bench.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/forge-bench.mjs --log-level=error && node node_modules/.cache/forge-bench.mjs",
-    "bench:rants": "esbuild scripts/rant-bench.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/rant-bench.mjs --log-level=error && node node_modules/.cache/rant-bench.mjs",
     "build:release": "npm run build -- --sourcemap hidden && sentry sourcemap upload rj-ce/big-mouth dist --release $VITE_RELEASE && find dist -name '*.map' -delete",
     "deploy": "sh scripts/deploy.sh"
   },
@@ -22,7 +21,6 @@
     "@convex-dev/presence": "^0.4.1",
     "@convex-dev/rate-limiter": "^0.5.0",
     "@convex-dev/static-hosting": "^0.2.2",
-    "@convex-dev/workflow": "^0.5.1",
     "@sentry/react": "^11.29.0",
     "convex": "^1.52.0",
     "postprocessing": "^6.39.6",

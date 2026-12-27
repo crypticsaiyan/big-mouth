@@ -1,5 +1,4 @@
 import limiterTest from "@convex-dev/rate-limiter/test";
-import workflowTest from "@convex-dev/workflow/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
@@ -11,7 +10,6 @@ import { moveRecipe } from "../shared/moves";
 import { FIRST_OUTFIT } from "../shared/outfit";
 import { STARTER } from "../shared/armoryStarter";
 import type { Recipe } from "../shared/recipe";
-import { soreLoser } from "../shared/speaker";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 const ANA = "player-key-ana-0123456789", BO = "player-key-bo-01234567890", CY = "player-key-cy-01234567890";
@@ -20,7 +18,6 @@ const as = (me: string, nickname: string) => ({ me, nickname, outfit: FIRST_OUTF
 function world() {
   const t = convexTest(schema, modules);
   limiterTest.register(t);
-  workflowTest.register(t);
   return t;
 }
 type World = ReturnType<typeof world>;
@@ -224,7 +221,7 @@ describe("things in the hand", () => {
 });
 
 describe("rounds", () => {
-  it("run to two knockouts, a last word, and an interview with the loser", async () => {
+  it("run to two knockouts, and a last word", async () => {
     const t = world();
     const duelId = await match(t);
     const words = ["uppercut", "throw a piano", "fireball", "bees", "anvil", "tornado", "cactus punch", "laser beam", "earthquake", "grenade", "shark", "headbutt", "lightning", "meteor", "poison gas", "roundhouse kick"];
@@ -239,9 +236,6 @@ describe("rounds", () => {
     const end = await watch(t, duelId);
     expect(end).toMatchObject({ state: "over", winner: 0 });
     expect(end.lastWord).toBeTruthy();
-    const evidence = await t.query((await import("../convex/_generated/api")).internal.script.evidence, { interviewId: end.interviewId! });
-    expect(evidence).toMatchObject({ speaker: { id: "player", name: "Bo" }, nickname: "Ana" });
-    expect(evidence.exhibits[0]).toMatchObject({ name: end.lastWord, final: true });
   });
 
   it("go to whoever is ahead when the bell rings", async () => {
@@ -263,7 +257,7 @@ describe("rounds", () => {
     const duelId = await match(t);
     vi.setSystemTime(Date.now() + GONE_MS + 100);
     await t.mutation(api.duels.beat, { duelId, me: BO });
-    expect(await watch(t, duelId)).toMatchObject({ state: "over", winner: 1, walkover: true, interviewId: null });
+    expect(await watch(t, duelId)).toMatchObject({ state: "over", winner: 1, walkover: true });
   });
 });
 
@@ -293,6 +287,4 @@ describe("what a word is worth", () => {
     expect(ahead([10, 10])).toBeNull();
     expect(ahead([10, 20])).toBe(1);
   });
-
-  it("gives a loser the same temper every time", () => expect(soreLoser("Bo", FIRST_OUTFIT)).toEqual(soreLoser("Bo", FIRST_OUTFIT)));
 });

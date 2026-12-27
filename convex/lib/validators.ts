@@ -54,13 +54,11 @@ export const realmValidator = v.object({ cast: v.id("casts"), world: v.number(),
 const sideValidator = v.object({ cast: v.id("casts"), name: v.string(), el: oneOf(ELEMENTS), amount: v.number(), world: v.union(v.null(), v.number()) });
 export const struggleValidator = v.object({ at: v.number(), sides: v.array(sideValidator), start: v.number(), why: v.string(), force: v.array(v.number()), won: v.optional(v.number()), by: v.optional(v.number()), hurts: v.optional(v.number()) });
 
-/** Clothes are words from a list and never free text, so nobody can talk to the interview writer through them. */
+/** Clothes are words from a list and never free text, so nobody can write on their fighter. */
 export const outfitValidator = v.object({
   head: oneOf(SETS), top: oneOf(SETS), legs: oneOf(SETS), hat: oneOf(HATS), back: oneOf(BACKS),
   tone: v.number(), headDye: v.number(), topDye: v.number(), legsDye: v.number(),
 });
-
-export const loserValidator = v.object({ nickname: v.string(), outfit: outfitValidator });
 
 export const bossValidator = v.union(v.literal("rustalot"), v.literal("soup"), v.literal("champion"));
 export const sourceValidator = v.union(v.literal("starter"), v.literal("armory"), v.literal("forged"), v.literal("word"));

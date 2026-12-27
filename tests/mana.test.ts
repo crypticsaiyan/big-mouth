@@ -1,5 +1,4 @@
 import limiterTest from "@convex-dev/rate-limiter/test";
-import workflowTest from "@convex-dev/workflow/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
@@ -44,7 +43,6 @@ describe("big attacks in a match", () => {
   async function ring() {
     const t = convexTest(schema, modules);
     limiterTest.register(t);
-    workflowTest.register(t);
     const { duelId } = await t.mutation(api.duels.find, { me: ANA, nickname: "Ana", outfit: FIRST_OUTFIT });
     await t.mutation(api.duels.find, { me: BO, nickname: "Bo", outfit: FIRST_OUTFIT });
     vi.setSystemTime(Date.now() + READY_MS + 10);

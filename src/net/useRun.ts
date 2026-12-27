@@ -21,16 +21,13 @@ export const remembered = (): boolean => localStorage.getItem("fought") === "1";
 /** One show as the server sees it. Every call is fire-and-continue: the fight never waits except for a new weapon. */
 export function useRun() {
   const run = useRef<Promise<Id<"runs"> | null>>(Promise.resolve(null));
-  /** Shouts still being written to the fight log. The interview waits for these, so it can quote them. */
-  const writing = useRef(new Set<Promise<unknown>>());
   /** Set when the fighter catches a shout from the crowd, so the right person is credited. */
   const caught = useRef<{ text: string; id: Id<"shouts"> } | null>(null);
 
   return useMemo(() => {
-    const track = <T,>(work: Promise<T>): Promise<T> => {
-      const quiet = work.catch(() => null);
-      writing.current.add(quiet);
-      void quiet.finally(() => writing.current.delete(quiet));
+    /** The fight goes on without some answers, so a late failure must not count as an unhandled one. */
+    const quiet = <T,>(work: Promise<T>): Promise<T> => {
+      work.catch(() => null);
       return work;
     };
 
@@ -48,7 +45,7 @@ export function useRun() {
     const forge = async (shout: string, key: string, final: boolean, raw: string): Promise<ForgeAnswer | NoAnswer> => {
       const shoutId = caught.current?.text === shout ? caught.current.id : undefined;
       caught.current = null;
-      const answer = track(
+      const answer = quiet(
         run.current.then((runId) => {
           if (!runId) throw new Error("offline");
           return convex.action(api.forge.say, { runId, me, shout: raw, final, ...(shoutId ? { shoutId } : {}) });
@@ -67,19 +64,13 @@ export function useRun() {
     };
 
     const advance = (to: BossId | "lost" | "won" | "up") =>
-      void track(run.current.then((runId) => (runId ? convex.mutation(api.runs.advance, { runId, me, to }) : null))).catch(() => null);
-
-    const interview = async (bossId: BossId): Promise<Id<"interviews"> | null> => {
-      await patient(Promise.all(writing.current), 7000, null);
-      const runId = await run.current;
-      return runId ? convex.mutation(api.interviews.request, { runId, me, bossId }).catch((error: unknown) => (noteFailure("interview", error), null)) : null;
-    };
+      void run.current.then((runId) => (runId ? convex.mutation(api.runs.advance, { runId, me, to }) : null)).catch(() => null);
 
     const credit = (text: string, id: Id<"shouts">) => {
       caught.current = { text, id };
       void convex.mutation(api.crowd.grab, { me, shoutId: id }).catch(() => null);
     };
 
-    return { begin, study, forge, advance, interview, credit };
+    return { begin, study, forge, advance, credit };
   }, []);
 }

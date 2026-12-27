@@ -160,7 +160,7 @@ export function Hud({ hud, nickname, voice = false }: { hud: HudState; nickname:
           {hud.near && <em>Swap for {hud.near} <kbd>E</kbd></em>}
         </div>
       )}
-      <Banner banner={hud.banner} hidden={hud.phase === "title" || hud.phase === "recap" || hud.phase === "interview" || hud.phase === "lost"} />
+      <Banner banner={hud.banner} hidden={hud.phase === "title" || hud.phase === "recap" || hud.phase === "lost"} />
       <BossLine line={hud.bossLine} hidden={!live && hud.phase !== "intro" && hud.phase !== "lost"} />
     </>
   );

@@ -1,5 +1,4 @@
 import limiterTest from "@convex-dev/rate-limiter/test";
-import workflowTest from "@convex-dev/workflow/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
@@ -28,7 +27,6 @@ function ai(reply: string | null) {
 function world() {
   const t = convexTest(schema, modules);
   limiterTest.register(t);
-  workflowTest.register(t);
   return t;
 }
 

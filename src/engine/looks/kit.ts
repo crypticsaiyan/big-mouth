@@ -2,14 +2,14 @@ import type { BossId } from "../../../shared/bosses";
 import type { Outfit } from "../../../shared/outfit";
 import type { Body } from "../actors/body";
 import type { WarriorSpec } from "../actors/warrior";
-import type { Desk } from "../world/pressDesk";
+import type { Junk } from "../world/junk";
 import type { WorldMaker } from "../world/world";
 import { look, type LookId } from "./look";
 
 /** Everything a look has to bring. Only the chosen one is downloaded. */
 export interface Kit {
   world: WorldMaker;
-  desk(): Desk;
+  junk(): Junk;
   hero(outfit: Outfit): Promise<Body>;
   boss(id: BossId): Promise<Body>;
   /** Changes to a boss that is built differently here. */

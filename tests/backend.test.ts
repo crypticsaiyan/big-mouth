@@ -1,6 +1,5 @@
 import presenceTest from "@convex-dev/presence/test";
 import limiterTest from "@convex-dev/rate-limiter/test";
-import workflowTest from "@convex-dev/workflow/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
@@ -14,7 +13,6 @@ const OTHER = "other-key-0123456789abcdefg";
 function world() {
   const t = convexTest(schema, modules);
   limiterTest.register(t);
-  workflowTest.register(t);
   presenceTest.register(t);
   return t;
 }
@@ -102,30 +100,6 @@ describe("saying things", () => {
   });
 });
 
-describe("interviews", () => {
-  it("needs a knockout from the fight log first", async () => {
-    const t = world();
-    const run = await begin(t);
-    await say(t, run, "frozen trout");
-    await expect(t.mutation(api.interviews.request, { runId: run, me: ME, bossId: "rustalot" })).rejects.toThrow("still standing");
-  });
-
-  it("writes, settles without a voice, and happens once per boss", async () => {
-    vi.stubEnv("ASSEMBLYAI_API_KEY", "");
-    vi.useFakeTimers();
-    const t = world();
-    const run = await begin(t);
-    await say(t, run, "frozen trout");
-    await say(t, run, "throw a grand piano", true);
-    const id = await t.mutation(api.interviews.request, { runId: run, me: ME, bossId: "rustalot" });
-    expect(await t.mutation(api.interviews.request, { runId: run, me: ME, bossId: "rustalot" })).toBe(id);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const done = await t.query(api.interviews.watch, { interviewId: id });
-    expect(done).toMatchObject({ stage: "puppet", writer: "template" });
-    expect(done!.lines.join(" ")).toContain("Grand Piano");
-  });
-});
-
 describe("the crowd", () => {
   it("lets friends throw words, bounces spent ones and credits whoever yelled", async () => {
     const t = world();
@@ -142,22 +116,5 @@ describe("the crowd", () => {
     const view = await t.query(api.crowd.view, { code });
     expect(view!.events[0]).toMatchObject({ kind: "caught", by: "Sam", text: "Sock Cannon" });
     expect(JSON.stringify(view)).not.toContain(ME);
-  });
-});
-
-describe("the wall", () => {
-  it("counts one vote per player and hides what three players flag", async () => {
-    const t = world();
-    const run = await begin(t);
-    const interviewId = await t.run((ctx) =>
-      ctx.db.insert("interviews", { runId: run, bossId: "soup", nickname: "P", stage: "puppet", lines: ["Blorp"], mentioned: ["Baguette"], writer: "ai", listed: true, votes: 0, flags: 0 }),
-    );
-    const vote = (me: string, kind: "angry" | "flag") => t.mutation(api.wall.vote, { interviewId, me, kind });
-    await vote(ME, "angry");
-    await vote(OTHER, "angry");
-    await vote(ME, "angry");
-    expect((await t.query(api.wall.list, { sort: "angriest" }))[0]!.votes).toBe(1);
-    for (const me of [ME, OTHER, "third-key-0123456789abcdefgh"]) await vote(me, "flag");
-    expect(await t.query(api.wall.list, { sort: "newest" })).toEqual([]);
   });
 });

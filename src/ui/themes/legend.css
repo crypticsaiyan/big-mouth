@@ -76,9 +76,7 @@
   & .moves button { font-weight: 600; }
   & .chip { background: var(--veil); }
   & .card, & .closet { background: linear-gradient(rgb(16 14 11 / 0.95), rgb(9 8 7 / 0.92)); border: 1px solid var(--gold-dim); }
-  & .card h2, & .closet h2, & .page h1, & .rant h2, & .finale dd { color: #eedfb8; font-weight: 600; }
+  & .card h2, & .closet h2, & .page h1, & .finale dd { color: #eedfb8; font-weight: 600; }
   & .recap li b, & .finale dd { font-weight: 600; font-variant-numeric: lining-nums; }
-  & .subtitle, & .press-wait { background: radial-gradient(ellipse at center, rgb(6 5 4 / 0.86), transparent 74%); font-size: clamp(1.3rem, 2.3vw, 1.8rem); text-shadow: 0 1px 4px #000; }
-  & .rant { border: 1px solid var(--gold-dim); }
   & .page { background: linear-gradient(rgb(10 9 8 / 0.72), rgb(10 9 8 / 0.95) 60%), var(--backdrop) center top / cover fixed, var(--ink); }
 }

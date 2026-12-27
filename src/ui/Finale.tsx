@@ -42,7 +42,7 @@ export function Finale({ hud, onAgain, onFull, onTitle }: Props) {
         {trial && <button className="btn" onClick={onAgain}>Again</button>}
         <button className="btn" onClick={() => void share()}>{copied ? "Copied" : "Brag"}</button>
       </div>
-      <p className="card-links"><a href="/wall">Interview wall</a><button onClick={onTitle}>Back to the title</button></p>
+      <p className="card-links"><button onClick={onTitle}>Back to the title</button></p>
     </section>
   );
 }

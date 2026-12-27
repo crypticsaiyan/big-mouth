@@ -4,7 +4,7 @@ import type { Grip } from "../../shared/items";
 import type { Reason } from "../../shared/reasons";
 import type { Recipe } from "../../shared/recipe";
 
-export type Phase = "title" | "intro" | "fight" | "final" | "ko" | "recap" | "interview" | "lost";
+export type Phase = "title" | "intro" | "fight" | "final" | "ko" | "recap" | "lost";
 /** How to get out of the attack that is coming. */
 export type Escape = "jump" | "dodge" | "roll" | "parry" | "red" | null;
 export type Mode = "trial" | "full";
@@ -113,6 +113,7 @@ export interface DuelHud {
   /** Did the player win the match? Null while it is open. */
   won: boolean | null;
   walkover: boolean;
+  rematch: boolean;
   lastWord: string | null;
   /** Everything said in this match, by both. Newest last. */
   spent: { key: string; name: string; mine: boolean; hurt: number; final: boolean; worldFirst: boolean }[];

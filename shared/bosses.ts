@@ -23,8 +23,6 @@ export interface BossSpec {
   finalWord: string;
   /** Things the house crowd yells when you go quiet. All are in the starter armory. */
   hints: string[];
-  /** How the interview writer should voice them. */
-  persona: string;
 }
 
 export const BOSSES: Record<BossId, BossSpec> = {
@@ -61,8 +59,6 @@ export const BOSSES: Record<BossId, BossSpec> = {
     gifts: ["For ME? How chivalrous!", "Delicious. I feel factory new!", "Your kindness is noted. And useless."],
     finalWord: "Mercy! Or at least... something tasteful!",
     hints: ["water cannon", "lightning strike", "acid spray", "thunder punch", "sledgehammer", "electric kick"],
-    persona:
-      "a pompous knight welded together from a wrecked taxi and other car parts, who takes himself extremely seriously, mixes old-fashioned insults with car trouble, and is humiliated by how silly the winning weapons were",
   },
   soup: {
     id: "soup",
@@ -96,8 +92,6 @@ export const BOSSES: Record<BossId, BossSpec> = {
     gifts: ["Mmm! A garnish!", "You are SEASONING me!", "Second helping, please!"],
     finalWord: "I'm... going... lukewarm...",
     hints: ["ice spikes", "ice punch", "blizzard", "frost breath", "ice arrow", "body slam"],
-    persona:
-      "an enormous melodramatic bowl of soup who is deeply insulted, speaks in food metaphors, and keeps mentioning how long the recipe took",
   },
   champion: {
     id: "champion",
@@ -116,8 +110,6 @@ export const BOSSES: Record<BossId, BossSpec> = {
     gifts: ["Fan mail! I love it!", "Even YOU cheer for me!", "I will sign that later."],
     finalWord: "Say it. Say something nobody has EVER said.",
     hints: ["sonic boom", "shadow slash", "uppercut", "poison gas", "shadow punch", "rocket launcher"],
-    persona:
-      "an arrogant celebrity wrestling champion with a huge mouth who insists the loss was rigged, refers to himself by title, and is secretly impressed",
   },
 };
 

@@ -6,13 +6,13 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 const SHELL = `<style>#shell{z-index:-1}#shell~#root .loading{display:none}</style><div id="shell" class="show phase-title" aria-hidden="true" inert><main class="title">
 <h1><span>Big</span><span>Mouth</span></h1><p class="tag">Say any attack and it happens. <b>But only once.</b></p>
 <div class="cta"><button class="btn btn-main" disabled>Warming up<small>Online, no login</small></button><button class="btn" disabled>Fight a friend<small>Send them a link</small></button><button class="btn" disabled>Fight a boss<small>Alone, one minute</small></button></div>
-<div class="title-foot"><label class="nick">Fighting as <input disabled></label><nav><button disabled>Three boss show</button><a>Interview wall</a><a>Join a crowd</a><button disabled>Microphone</button></nav></div><p class="hot hot-title"></p>
+<div class="title-foot"><label class="nick">Fighting as <input disabled></label><nav><button disabled>Three boss show</button><a>Join a crowd</a><button disabled>Microphone</button></nav></div><p class="hot hot-title"></p>
 <button class="btn open-closet" disabled>Change clothes</button></main></div>`;
 
 /**
  * Without this the browser learns about each file from the one before: page, app, engine, world. Here the page itself
- * names them all, so they come side by side, and the title is on the screen while they do. Phones in the crowd and the
- * interview wall need no engine and are not told about it.
+ * names them all, so they come side by side, and the title is on the screen while they do. Phones in the crowd
+ * need no engine and are not told about it.
  */
 const early = (backend: string): Plugin => ({
   name: "early",
