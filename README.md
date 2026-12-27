@@ -113,6 +113,19 @@ A direct connection means that the two browsers learn each other's network addre
 
 If the model is slow or fails, the word itself becomes the weapon in 3D letters. That result is not saved to the armory.
 
+## Requesting a move
+
+"Request a move" on the title screen and after a match collects moves that players want animated by hand. `npx convex run requests:tally` lists the most wanted ones. Once a move exists in `shared/moves.ts`, it leaves the list by itself.
+
+There is no login, so `convex/requests.ts` decides on the server what counts:
+
+- Only players who finished a real match can vote: at least 40 seconds, with four words of their own.
+- One vote for each move, three a day.
+- At most three votes for a move from one internet connection. The server sees the address itself and stores only a salted hash.
+- The same wish in other words is one request, and the page can never send a number.
+
+Somebody with many connections and a lot of patience can still cheat, so the tally also shows how many connections and how much time are behind the votes.
+
 ## What the game remembers
 
 After a fight, `convex/lib/reel.ts` writes a short note: who it was against, who won, and the attacks that hit. `convex/tapes.ts` stores it at Supermemory in a space of its own for each player. The name of that space is a hash of the random key in the player's browser. No nickname and no voice goes there. Before the next boss fight the notes are searched, and `shared/tapes.ts` counts the favorites.

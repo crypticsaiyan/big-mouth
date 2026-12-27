@@ -58,10 +58,11 @@ interface CardProps {
   onNext(): void;
   onRematch(): void;
   onTitle(): void;
+  onAsk(): void;
 }
 
 /** After the match: who won, and the words that did it. */
-export function DuelCard({ duel, onNext, onRematch, onTitle }: CardProps) {
+export function DuelCard({ duel, onNext, onRematch, onTitle, onAsk }: CardProps) {
   const { rival, spent, won, walkover, lastWord } = duel;
   const best = [...spent].filter((w) => w.hurt > 0 && !w.final).sort((a, b) => b.hurt - a.hurt).slice(0, 5);
   const top = Math.max(1, best[0]?.hurt ?? 1);
@@ -85,7 +86,7 @@ export function DuelCard({ duel, onNext, onRematch, onTitle }: CardProps) {
         {!walkover && <button className="btn btn-main" onClick={onRematch}>Rematch</button>}
         <button className={`btn ${walkover ? "btn-main" : ""}`} onClick={onNext}>Next player</button>
       </div>
-      <p className="card-links"><button onClick={onTitle}>Back to the title</button></p>
+      <p className="card-links"><button data-go="ask" onClick={onAsk}>Request a move</button><button onClick={onTitle}>Back to the title</button></p>
     </section>
   );
 }

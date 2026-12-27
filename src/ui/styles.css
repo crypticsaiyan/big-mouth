@@ -224,6 +224,17 @@ fieldset { border: 0; min-width: 0; }
 .levels span { margin-right: 8px; color: var(--lilac); }
 .levels .chip { background: var(--deep); padding: 9px 18px 10px; text-transform: capitalize; }
 .levels .chip:is(:hover, [aria-pressed="true"]) { background: var(--teal); }
+.requests form { display: flex; gap: 8px; }
+.requests input { flex: 1; min-width: 0; background: var(--deep); color: var(--cream); border: 0; border-radius: var(--round); padding: 12px 14px; font-size: 1.1rem; user-select: text; -webkit-user-select: text; }
+.requests input:focus-visible { outline: 3px solid var(--teal); }
+.requests-note { margin: 14px 0; color: var(--lilac); }
+.requests ol { list-style: none; margin: 0; padding: 0; }
+.requests li { display: flex; align-items: center; gap: 14px; padding: 7px 0; border-top: 2px solid var(--deep); }
+.requests li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.requests li .chip { background: var(--deep); min-width: 88px; }
+.requests li .chip:disabled { opacity: 0.6; }
+.requests-built { margin: 14px 0 0; color: var(--lilac); }
+.requests-built b { color: var(--teal); }
 .lobby-wait { display: block; height: 10px; margin: 0 0 22px; background: var(--deep); overflow: hidden; border-radius: var(--round); }
 .lobby-wait::after { content: ""; display: block; height: 100%; background: var(--teal); transform-origin: left; animation: fill linear both; animation-duration: inherit; }
 @keyframes fill { from { transform: scaleX(0); } }
@@ -262,6 +273,7 @@ fieldset { border: 0; min-width: 0; }
 @media (max-width: 1320px) { .banner-quiet { bottom: calc(176px + var(--safe-b)); } }
 .banner-quiet strong { font-size: 1.7rem !important; transform-origin: left; }
 .phase-ko .banner { top: 50%; translate: 0 -50%; }
+.phase-ko:has(.plate-rival) .banner { top: 27%; }
 .phase-ko .banner strong { font-size: min(8rem, 12vw) !important; }
 @keyframes gone { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes stamp { from { transform: skewX(-9deg) rotate(-2deg) scale(1.7); opacity: 0; } }
@@ -273,7 +285,6 @@ fieldset { border: 0; min-width: 0; }
 @media (min-width: 761px) { .show:has(.banner:not(.banner-quiet)) .boss-line { visibility: hidden; } }
 @keyframes pop { from { transform: scale(0.7); opacity: 0; } }
 .jump-hint { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: var(--cream); font-size: clamp(2rem, 4.6vw, 3.6rem); transform: skewX(-9deg); -webkit-text-stroke: 0.2em var(--lip); paint-order: stroke fill; animation: throb 0.16s infinite alternate; pointer-events: none; }
-.phase-ko:has(.plate-rival) .banner { top: 27%; }
 .jump-hint kbd { font-size: 0.62em; vertical-align: 0.14em; -webkit-text-stroke: 0; }
 
 /* Lettering of the big attacks */

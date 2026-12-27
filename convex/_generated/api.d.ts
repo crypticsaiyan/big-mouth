@@ -39,6 +39,7 @@ import type * as limits from "../limits.js";
 import type * as moves from "../moves.js";
 import type * as presence from "../presence.js";
 import type * as reports from "../reports.js";
+import type * as requests from "../requests.js";
 import type * as runs from "../runs.js";
 import type * as signals from "../signals.js";
 import type * as sweep from "../sweep.js";
@@ -83,6 +84,7 @@ declare const fullApi: ApiFromModules<{
   moves: typeof moves;
   presence: typeof presence;
   reports: typeof reports;
+  requests: typeof requests;
   runs: typeof runs;
   signals: typeof signals;
   sweep: typeof sweep;

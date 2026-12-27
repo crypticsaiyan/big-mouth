@@ -155,6 +155,19 @@ export default defineSchema({
   /** Words from the news that hit harder. The newest row counts. See hotWords.ts. */
   hotWords: defineTable({ words: v.array(hotWordValidator) }),
 
+  /** Moves that players would like to have. The salt never leaves the server, see requests.ts. */
+  requests: defineTable({ key: v.string(), name: v.string(), votes: v.number(), salt: v.string() })
+    .index("by_key", ["key"])
+    .index("by_votes", ["votes"]),
+
+  /** One vote each. `network` is a hash that says only which votes for this move share a connection. */
+  ballots: defineTable({ requestId: v.id("requests"), playerKey: v.string(), network: v.string() })
+    .index("by_voter", ["requestId", "playerKey"])
+    .index("by_network", ["requestId", "network"]),
+
+  /** Players who have finished a real match. Only they may vote. */
+  regulars: defineTable({ playerKey: v.string() }).index("by_player", ["playerKey"]),
+
   /** Running totals for the title screen. */
   totals: defineTable({ name: v.string(), value: v.number() }).index("by_name", ["name"]),
 });
