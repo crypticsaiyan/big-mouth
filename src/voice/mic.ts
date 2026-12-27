@@ -1,0 +1,211 @@
+import { api } from "../../convex/_generated/api";
+import { convex, me } from "../net/backend";
+import { noteFailure } from "../net/watchdog";
+
+/** "ready" hears the room but sends nothing yet. */
+export type MicState = "off" | "starting" | "ready" | "on" | "unavailable";
+
+export interface MicEvents {
+  onState(state: MicState, why?: string): void;
+  /** The words so far, while you are still talking. */
+  onPartial(text: string): void;
+  /** A finished shout, with the time from your last sound to the words being ready. */
+  onShout(text: string, heardMs: number): void;
+  onLevel(level: number): void;
+}
+
+const RATE = 16000;
+
+/**
+ * Runs on the audio thread: averages the sound down to 16 kHz, which is all speech needs and a third of the upload,
+ * then hands over about 60 ms at a time with how loud it was.
+ */
+const WORKLET = `registerProcessor("ears", class extends AudioWorkletProcessor {
+  constructor() { super(); this.size = ${RATE * 0.06}; this.buffer = new Int16Array(this.size); this.n = 0; this.peak = 0; this.sum = 0; this.count = 0; this.phase = 0; }
+  process(inputs) {
+    const input = inputs[0][0];
+    if (!input) return true;
+    for (const s of input) {
+      this.peak = Math.max(this.peak, Math.abs(s));
+      this.sum += s; this.count++; this.phase += ${RATE};
+      if (this.phase < sampleRate) continue;
+      this.phase -= sampleRate;
+      this.buffer[this.n++] = Math.max(-1, Math.min(1, this.sum / this.count)) * 32767;
+      this.sum = this.count = 0;
+      if (this.n === this.size) {
+        this.port.postMessage({ pcm: this.buffer.buffer, peak: this.peak }, [this.buffer.buffer]);
+        this.buffer = new Int16Array(this.size); this.n = 0; this.peak = 0;
+      }
+    }
+    return true;
+  }
+});`;
+
+/** One second of sound waiting to go out. Past this the connection is too slow, and old sound is worth less than new. */
+const BACKLOG = RATE * 2;
+
+const LOUD = 0.045;
+/** Pieces of sound kept from before somebody spoke, so the start of the first word is not lost, and the most that may wait. */
+const BEFORE = 8, KEPT = 60;
+
+/**
+ * Live speech through AssemblyAI. The server mints a one-minute token, then the browser streams straight to
+ * AssemblyAI, so audio never passes through our backend.
+ */
+export class Mic {
+  private stream: MediaStream | null = null;
+  private context: AudioContext | null = null;
+  private socket: WebSocket | null = null;
+  private lastLoud = 0;
+  /** Increases on every start and stop, so answers that arrive after a stop are ignored. */
+  private turn = 0;
+  /** Sound that waits for the line to open, and how many loud pieces came in a row. */
+  private kept: ArrayBuffer[] = [];
+  private loud = 0;
+  private calling = false;
+
+  constructor(private events: MicEvents) {}
+
+  /**
+   * `terms` are words worth listening for, such as the ideas the house is yelling. A `patient` microphone calls the
+   * service only once somebody speaks, because the service counts every second of an open line.
+   */
+  async start(terms: string[], patient = false): Promise<void> {
+    this.stop();
+    const turn = ++this.turn;
+    this.events.onState("starting");
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser has no microphone access. Typing works.");
+      const [stream, token] = await Promise.all([
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }),
+        patient ? null : convex.action(api.voice.token, { me }),
+      ]);
+      if (turn !== this.turn) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.stream = stream;
+      // A microphone pulled out mid match just goes quiet, and the button would still say it listens.
+      for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => turn === this.turn && this.fail("The microphone is gone. Typing works."));
+      const context = (this.context = new AudioContext());
+      // Without a click on this page yet, the browser keeps the sound asleep until the first one.
+      if (context.state === "suspended") for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, () => context.state === "suspended" && void context.resume(), { once: true });
+      const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+      await context.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      if (turn !== this.turn) return;
+
+      const ears = new AudioWorkletNode(context, "ears", { numberOfOutputs: 0 });
+      ears.port.onmessage = ({ data }: MessageEvent<{ pcm: ArrayBuffer; peak: number }>) => {
+        if (turn !== this.turn) return;
+        this.loud = data.peak > LOUD ? this.loud + 1 : 0;
+        if (this.loud) this.lastLoud = performance.now();
+        this.events.onLevel(Math.min(1, data.peak * 3));
+        if (patient) this.wait(data.pcm, terms);
+        else this.send(data.pcm);
+      };
+      context.createMediaStreamSource(stream).connect(ears);
+      if (token) this.connect(token, terms, turn);
+      else this.events.onState("ready");
+    } catch (error) {
+      if (turn === this.turn) this.refuse(error);
+    }
+  }
+
+  /** Two loud pieces in a row are a voice and not the click of a button. */
+  private wait(pcm: ArrayBuffer, terms: string[]): void {
+    this.kept.push(pcm);
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      // At most twice as fast as it was spoken, or the service hangs up.
+      for (const piece of this.kept.splice(0, 2)) this.send(piece);
+      return;
+    }
+    if (!this.calling && this.loud >= 2) {
+      this.calling = true;
+      const { turn } = this;
+      convex.action(api.voice.token, { me }).then((token) => turn === this.turn && this.calling && this.connect(token, terms, turn), (error: unknown) => turn === this.turn && this.refuse(error));
+    }
+    const most = this.calling ? KEPT : BEFORE;
+    if (this.kept.length > most) this.kept.splice(0, this.kept.length - most);
+  }
+
+  /** Closes the line but keeps the ears open. The next voice opens it again, except after the `last` time. */
+  hangUp(last = false): void {
+    const { socket } = this;
+    this.socket = null;
+    this.calling = last;
+    this.kept = [];
+    this.loud = 0;
+    this.end(socket);
+    if (this.stream) this.events.onState("ready");
+  }
+
+  private send(pcm: ArrayBuffer): void {
+    const { socket } = this;
+    if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < BACKLOG) socket.send(pcm);
+  }
+
+  private connect(token: string, terms: string[], turn: number): void {
+    this.end(this.socket);
+    const query = new URLSearchParams({
+      token,
+      sample_rate: String(RATE),
+      encoding: "pcm_s16le",
+      speech_model: "assemblyai-stt-3-7-realtime-agent",
+      mode: "min_latency",
+      language_codes: '["en"]',
+      keyterms_prompt: JSON.stringify(terms.slice(0, 40)),
+    });
+    const socket = (this.socket = new WebSocket(`wss://streaming.assemblyai.com/v3/ws?${query}`));
+    socket.binaryType = "arraybuffer";
+    const mine = () => turn === this.turn && socket === this.socket;
+    socket.onmessage = (e) => mine() && this.hear(JSON.parse(e.data as string) as Heard);
+    socket.onerror = () => mine() && this.fail("The microphone line dropped. Typing works.");
+    socket.onclose = (e) => mine() && this.fail(e.code === 1000 ? "" : "The microphone line dropped. Typing works.");
+  }
+
+  private refuse(error: unknown): void {
+    const why = error instanceof DOMException ? error.name : "", denied = why === "NotAllowedError", missing = why === "NotFoundError";
+    if (!denied && !missing) noteFailure("voice", error);
+    const known = (error as { data?: unknown }).data;
+    this.fail(denied ? "Microphone blocked. Allow it in the address bar, or just type." : missing ? "No microphone found. Typing works." : typeof known === "string" ? known : "No microphone right now. Typing works.");
+  }
+
+  private end(socket: WebSocket | null): void {
+    if (socket?.readyState === WebSocket.OPEN) socket.send('{"type":"Terminate"}');
+    socket?.close();
+  }
+
+  stop(): void {
+    this.turn++;
+    this.end(this.socket);
+    this.calling = false;
+    this.kept = [];
+    this.loud = 0;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    void this.context?.close();
+    this.socket = this.stream = this.context = null;
+    this.events.onLevel(0);
+    this.events.onPartial("");
+    this.events.onState("off");
+  }
+
+  private hear(message: Heard): void {
+    if (message.type === "Begin") this.events.onState("on");
+    if (message.type !== "Turn") return;
+    const text = message.transcript.trim();
+    if (!message.end_of_turn) {
+      this.events.onPartial(text);
+      return;
+    }
+    this.events.onPartial("");
+    if (text) this.events.onShout(text, Math.max(0, Math.round(performance.now() - this.lastLoud)));
+  }
+
+  private fail(why: string): void {
+    this.stop();
+    if (why) this.events.onState("unavailable", why);
+  }
+}
+
+type Heard = { type: "Begin" } | { type: "Termination" } | { type: "SpeechStarted" } | { type: "Turn"; transcript: string; end_of_turn: boolean };
