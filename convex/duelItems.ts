@@ -1,0 +1,107 @@
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, type MutationCtx } from "./_generated/server";
+import { share } from "../shared/boosts";
+import { BARE, FIST, FISTS, FROM_ABOVE, itemHurt, itemOf, type Item } from "../shared/items";
+import { HYPE } from "../shared/hype";
+import { MANA } from "../shared/mana";
+import { knuckles } from "../shared/realm";
+import type { Recipe } from "../shared/recipe";
+import { aftermath } from "./lib/aftermath";
+import { boostsOf, changeHealth, editPlayer, fighting, floorSpot, frozen, gain, parry, seated, share as bitten } from "./lib/match";
+
+const who = { duelId: v.id("duels"), me: v.string(), castId: v.id("casts") };
+
+/** A word of this round that became a thing, and how much is left in it. */
+async function thing(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; castId: Id<"casts"> }): Promise<{ duel: Doc<"duels">; seat: number; cast: Doc<"casts">; item: Item; used: number } | null> {
+  const { duel, seat } = await seated(ctx, args.duelId, args.me);
+  const cast = await ctx.db.get("casts", args.castId);
+  if (!cast?.worth || !cast.recipe || cast.final || cast.duelId !== duel._id || !fighting(duel, Date.now()) || cast.round !== duel.round) return null;
+  const item = itemOf(cast.recipe as Recipe, cast.worth.amount), used = cast.used ?? 0;
+  return item && used < item.uses ? { duel, seat, cast, item, used } : null;
+}
+
+/** Two people reach for the same sword. This is one transaction, so exactly one of them gets it, whoever said the word. */
+export const take = mutation({
+  args: { ...who, bot: v.boolean() },
+  handler: async (ctx, args): Promise<boolean> => {
+    const found = await thing(ctx, args);
+    if (!found || found.item.grip === "wings" || found.cast.holder !== undefined) return false;
+    const { duel, cast } = found, seat = args.bot && duel.bot ? 1 : found.seat;
+    if (frozen(duel, seat)) return false;
+    // Hands are for one thing at a time: the old one is thrown away.
+    const said = await ctx.db.query("casts").withIndex("by_duel", (q) => q.eq("duelId", duel._id)).order("desc").take(40);
+    for (const c of said) if (c.holder === seat && !c.recipe?.boost && c.round === duel.round) await ctx.db.patch("casts", c._id, { holder: undefined, used: 999 });
+    await ctx.db.patch("casts", cast._id, { holder: seat });
+    return true;
+  },
+});
+
+/** Swings and shots that arrived, told by the browser of whoever was hit. `upto` is the number of the latest one, and each counts once. */
+export const hit = mutation({
+  args: { ...who, hits: v.number(), upto: v.number(), spot: v.optional(v.array(v.number())) },
+  handler: async (ctx, args) => {
+    const found = await thing(ctx, args);
+    if (!found || found.cast.holder === undefined) return;
+    const { duel, seat, cast, item, used } = found, holder = found.cast.holder, target = 1 - holder;
+    if (target !== seat && !(duel.bot && target === 1)) return;
+    if (!Number.isSafeInteger(args.upto) || !Number.isSafeInteger(args.hits)) return;
+    const upto = Math.min(item.uses, args.upto), hits = Math.min(args.hits, upto - used);
+    if (!(hits > 0)) return;
+    const mine = boostsOf(duel, target).map((b) => b.kind), theirs = boostsOf(duel, holder).map((b) => b.kind);
+    const above = theirs.includes("fly") && item.grip !== "wings" ? FROM_ABOVE : 1;
+    // Small shots add up in fractions, health is lost in whole points.
+    const landed = cast.landed - itemHurt(item, hits, above * bitten(duel, target, cast.recipe as Recipe)), step = Math.round(landed) - Math.round(cast.landed);
+    const damageBySeat = cast.damageBySeat ?? [0, 0];
+    damageBySeat[holder] = damageBySeat[holder]! - step;
+    await ctx.db.patch("casts", cast._id, { landed, used: upto, damageBySeat });
+    if (!step) return;
+    // Every cut of a burning sword burns. Of a machine gun only the first bullet counts.
+    const { after, left } = await aftermath(ctx, duel, target, cast.recipe as Recipe, { first: cast.landed === 0, spot: args.spot, small: item.uses > 12 });
+    await changeHealth(ctx, left, target, step, Math.round(-step * (share(theirs, "drinks") - share(mine, "stings") + (after.feeds ?? 0) - (after.self ?? 0))), after.strain);
+  },
+});
+
+/**
+ * Skill against something in the hand, told by whoever showed it. A perfect dodge sharpens the next word, once per thing.
+ * A parried swing knocks the weapon away, and it lies there for whoever is faster. A parried dive hurts the diver.
+ */
+export const outplay = mutation({
+  args: { ...who, how: v.union(v.literal("dodge"), v.literal("parry")), upto: v.number(), spot: v.array(v.number()) },
+  handler: async (ctx, args) => {
+    const found = await thing(ctx, args);
+    if (!found || found.cast.holder === undefined) return;
+    const { duel, seat, cast, item, used } = found, holder = found.cast.holder, target = 1 - holder;
+    if (target !== seat && !(duel.bot && target === 1)) return;
+    if (frozen(duel, target) || !Number.isSafeInteger(args.upto) || args.upto <= used || args.upto > item.uses) return;
+    const upto = args.upto;
+    if (args.how === "dodge") {
+      if (cast.outcome === "dodge") return;
+      await ctx.db.patch("casts", cast._id, { outcome: "dodge", used: upto });
+      await editPlayer(ctx, duel, target, { edge: true, ...gain(duel, target, MANA.skill, HYPE.skill) });
+      return;
+    }
+    const defense = parry(duel, target);
+    if (!defense) return;
+    if (item.grip === "melee") {
+      await ctx.db.patch("casts", cast._id, { holder: undefined, used: upto, spot: floorSpot(args.spot) });
+      await editPlayer(ctx, duel, target, { ...gain(duel, target, MANA.skill, HYPE.skill), ...defense });
+    } else if (item.grip === "wings") {
+      await ctx.db.patch("casts", cast._id, { used: upto });
+      const left = defense.boosts ? await editPlayer(ctx, duel, target, defense) : duel;
+      await changeHealth(ctx, left, holder, -item.each);
+    }
+  },
+});
+
+/** Bare hands. They need no word, so the server only knows how often somebody can swing, and lets nobody count faster. */
+export const punch = mutation({
+  args: { duelId: v.id("duels"), me: v.string(), step: v.number(), bot: v.boolean() },
+  handler: async (ctx, args) => {
+    const { duel, seat } = await seated(ctx, args.duelId, args.me), target = args.bot && duel.bot ? 1 : seat, by = 1 - target, blow = FISTS[args.step], now = Date.now();
+    if (!blow || !fighting(duel, now) || frozen(duel, by) || now < (duel.players[by]!.fist ?? 0)) return;
+    const paid = await editPlayer(ctx, duel, by, { ...gain(duel, by, FIST.mana, args.step === FISTS.length - 1 ? HYPE.combo : 0), fist: now + blow.pace * 1000 - 180 });
+    const mine = boostsOf(duel, target).map((b) => b.kind), theirs = boostsOf(duel, by).map((b) => b.kind), step = Math.round(blow.hurts * bitten(duel, target, BARE) * knuckles(duel.players[by]!.realm, now));
+    await changeHealth(ctx, paid, target, -step, Math.round(step * (share(theirs, "drinks") - share(mine, "stings"))));
+  },
+});

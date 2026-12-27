@@ -1,0 +1,118 @@
+import { ConvexError } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { FULL, GOAL, LAST_WORD_MS, READY_MS, ROUND_SECONDS } from "../../shared/duel";
+import { elapsed, halted, STOP_MS } from "../../shared/halt";
+import { CALM, cheer, HYPE } from "../../shared/hype";
+import { BREAK, MANA, pour } from "../../shared/mana";
+import { AFTER, bite, has } from "../../shared/reasons";
+import { REALM, stands } from "../../shared/realm";
+import type { Recipe } from "../../shared/recipe";
+
+/** The practice bot has no connection of its own. */
+export const seatOf = (duel: Doc<"duels"> | null, me: string) => duel && me !== "bot" ? duel.players.findIndex((p) => p.key === me) : -1;
+
+/** The heartbeat advances the scoreboard, but the bell may have rung between beats. */
+export const fighting = (duel: Doc<"duels">, now: number) => duel.state === "live" && now >= duel.since && elapsed(duel, now) < ROUND_SECONDS * 1000;
+export const lastCall = (duel: Doc<"duels">, now: number) => duel.state === "final" && now < duel.since + LAST_WORD_MS;
+
+/** Only a pair of coordinates can mark a drop on the floor. */
+export const floorSpot = (spot?: number[]) => spot?.length === 2 && spot.every(Number.isFinite) ? spot : undefined;
+
+/** Loads a match and finds out which seat the caller has. */
+export async function seated(ctx: Pick<MutationCtx, "db">, duelId: Id<"duels">, me: string): Promise<{ duel: Doc<"duels">; seat: number }> {
+  const duel = await ctx.db.get("duels", duelId);
+  const seat = seatOf(duel, me);
+  if (!duel || seat < 0) throw new ConvexError("This is not your match.");
+  return { duel, seat };
+}
+
+/** What makes a player stronger right now. */
+export const boostsOf = (duel: Doc<"duels">, seat: number) => (duel.players[seat]!.boosts ?? []).filter((b) => b.until > Date.now());
+
+/** What still sticks to a player. */
+export const ailsOf = (duel: Doc<"duels">, seat: number) => (duel.players[seat]!.ails ?? []).filter((a) => a.until > Date.now());
+
+/** A mirror works once even if the arms cannot move. Null means there was no parry. */
+export function parry(duel: Doc<"duels">, seat: number) {
+  const boosts = boostsOf(duel, seat);
+  if (boosts.some((b) => b.kind === "mirror")) return { boosts: boosts.filter((b) => b.kind !== "mirror") };
+  for (const ail of ailsOf(duel, seat)) {
+    const { clumsy, stun, seconds } = AFTER[ail.kind];
+    if (clumsy || (stun && Date.now() < ail.until - (seconds - stun) * 1000)) return null;
+  }
+  return {};
+}
+
+/** The part of an attack that gets through to somebody: armor, wet skin, and the domain they own. */
+export const share = (duel: Doc<"duels">, seat: number, recipe: Recipe): number =>
+  bite(recipe, boostsOf(duel, seat).map((b) => b.kind), ailsOf(duel, seat).map((a) => a.kind)) * (stands(duel.players[seat]!.realm, Date.now()) ? REALM.takes : 1);
+
+export async function editPlayer(ctx: MutationCtx, duel: Doc<"duels">, seat: number, patch: Partial<Doc<"duels">["players"][number]>): Promise<Doc<"duels">> {
+  const players = duel.players.map((p, i) => (i === seat ? { ...p, ...patch } : p));
+  await ctx.db.patch("duels", duel._id, { players });
+  return { ...duel, players };
+}
+
+/** Mana for skill, or for a broken attack, and how much the crowd liked it. */
+export const gain = (duel: Doc<"duels">, seat: number, mana: number, points = 0) => ({ mana: pour(duel.players[seat]!.mana, duel.since, Date.now(), mana), hype: cheer(duel.players[seat]!.hype ?? CALM, points) });
+
+/** Frozen in stopped time, and not only just: news of a dodge a moment before may still be on its way. */
+export const frozen = (duel: Doc<"duels">, seat: number): boolean => halted(duel.halt, seat, Date.now()) && halted(duel.halt, seat, Date.now() - 700);
+
+/** Takes back a stop that has not begun. */
+export const unstop = (duel: Doc<"duels">, cast: Id<"casts">) => (duel.halt?.cast === cast ? { halt: undefined, idle: (duel.idle ?? 0) - STOP_MS } : {});
+
+/** Somebody was hurt while a big attack counted down. Enough of that breaks it, and the mana goes to whoever did it. */
+async function strain(ctx: MutationCtx, duel: Doc<"duels">, seat: number, lost: number): Promise<Doc<"duels">> {
+  const { charge } = duel.players[seat]!;
+  if (!charge || lost <= 0 || Date.now() >= charge.at) return duel;
+  const hurt = charge.hurt + lost;
+  if (hurt < BREAK) return { ...duel, players: duel.players.map((p, i) => (i === seat ? { ...p, charge: { ...charge, hurt } } : p)) };
+  await ctx.db.patch("casts", charge.cast, { outcome: "broken" });
+  const meets = duel.struggle?.won === undefined && duel.struggle?.sides[seat]!.cast === charge.cast;
+  return { ...duel, ...unstop(duel, charge.cast), ...(meets && { struggle: undefined }), players: duel.players.map((p, i) => (i === seat ? { ...p, charge: undefined, ...(p.realm?.cast === charge.cast && { realm: undefined }) } : { ...p, ...gain(duel, i, MANA.broke, HYPE.broke) })) };
+}
+
+/** The owner of a domain was hurt inside it. Enough of that and the place falls apart. */
+function crack(duel: Doc<"duels">, seat: number, lost: number): Doc<"duels"> {
+  const { realm } = duel.players[seat]!;
+  if (!stands(realm, Date.now()) || lost <= 0) return duel;
+  const hurt = realm.hurt + lost, broken = hurt >= REALM.breaks;
+  return { ...duel, players: duel.players.map((p, i) => (i === seat ? { ...p, realm: broken ? undefined : { ...realm, hurt } } : broken ? { ...p, ...gain(duel, i, REALM.mana, HYPE.broke) } : p)) };
+}
+
+/** The round a knockout ends needs a moment on the floor before the next one starts. */
+const LYING_MS = 2600;
+
+/** Gives a round to `winner`, or to nobody, and starts the next round or the time for the last word. */
+export async function endRound(ctx: MutationCtx, duel: Doc<"duels">, winner: number | null): Promise<void> {
+  const players = duel.players.map((p, i) => ({ ...p, kos: p.kos + (i === winner ? 1 : 0), boosts: [], edge: false, mana: undefined, charge: undefined, ails: [], realm: undefined }));
+  // The end of a struggle may be the end of the round, and both browsers still have to see it.
+  await ctx.db.patch("duels", duel._id, { struggle: duel.struggle?.won === undefined ? undefined : duel.struggle, halt: undefined, idle: 0 });
+  if (winner !== null && players[winner]!.kos >= GOAL) {
+    await ctx.db.patch("duels", duel._id, { players, state: "final", winner, since: Date.now() });
+    return;
+  }
+  await ctx.db.patch("duels", duel._id, { players: players.map((p) => ({ ...p, hp: FULL })), round: duel.round + 1, since: Date.now() + LYING_MS + READY_MS });
+}
+
+/** Changes somebody's health. Zero ends the round. `weight` is how much it counts against a countdown. `back` is what the other one gets or loses by it, which knocks nobody out. */
+export async function changeHealth(ctx: MutationCtx, duel: Doc<"duels">, seat: number, by: number, back = 0, weight = 1): Promise<void> {
+  // Poison lets nothing heal.
+  if (by > 0 && has(ailsOf(duel, seat).map((a) => a.kind), "sick")) by = 0;
+  duel = crack(await strain(ctx, duel, seat, -by * weight), seat, -by);
+  // Vampire teeth do not work through poison either.
+  if (back > 0 && has(ailsOf(duel, 1 - seat).map((a) => a.kind), "sick")) back = 0;
+  const { hp: had } = duel.players[seat]!, hp = Math.max(0, Math.min(FULL, had + by));
+  const players = duel.players.map((p, i) => ({ ...p, ...(i === seat ? { hp } : { hp: Math.max(1, Math.min(FULL, p.hp + back)), hype: cheer(p.hype ?? CALM, (had - hp) * HYPE.hurt) }) }));
+  if (hp > 0) await ctx.db.patch("duels", duel._id, { players, struggle: duel.struggle, halt: duel.halt, idle: duel.idle });
+  else await endRound(ctx, { ...duel, players }, 1 - seat);
+}
+
+/** Nobody won the struggle. Both pay in the same moment, so if it is too much for both, nobody gets the round. */
+export async function hurtBoth(ctx: MutationCtx, duel: Doc<"duels">, lost: number): Promise<void> {
+  const players = duel.players.map((p) => ({ ...p, hp: Math.max(0, p.hp - lost) })), standing = players.findIndex((p) => p.hp > 0);
+  if (players.every((p) => p.hp > 0)) await ctx.db.patch("duels", duel._id, { players, struggle: duel.struggle });
+  else await endRound(ctx, { ...duel, players }, standing < 0 ? null : standing);
+}
