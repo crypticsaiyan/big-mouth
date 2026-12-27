@@ -22,7 +22,7 @@ A 3D fighting game in the browser where your mouth is your weapon. Say any attac
 - **Clones and teleports that work.** Clones copy every step, trade places in smoke, and all carry your name tag, so nobody can tell who is real. A teleport puts you behind the rival with a stronger next word.
 - **Bare hands.** No word ready? Click for left, right, hook and kick. Punches hurt little but bring back mana.
 - **No repeats.** Say "sword", and "sword" and "big sword" are gone for you and for your rival. Say it anyway and it hurts you.
-- **The final word.** The winner may say one last new thing. If you like, the loser gives a furious interview about the words that did it.
+- **The final word.** The winner may say one last new thing.
 - **Only attacks count.** "Rabbit", "lock" or "I am sorry" is no attack: nothing happens, and it costs you 15 mana. "Make me big" is fine, and does exactly that.
 - **Real footwork.** An attack goes where you were heading, so turn, roll or jump. Hide behind stacks of bricks and parked taxis, or jump on the low ones.
 - **Three bosses.** For playing alone: Sir Rustalot, The Soup Giant and The Champion. They stalk, leap and charge, and a charging boss can be tricked into running into things.
@@ -32,7 +32,6 @@ A 3D fighting game in the browser where your mouth is your weapon. Say any attac
 - **Toy fighters in a world of bricks.** The arena and the crowd are bricks. The fighters are sculpted like designer toys: they blink, grin and shout with your voice.
 - **Your own fighter.** The dressing room has six heads, tops and legs to mix, eight hats, six things for the back, dyes and skin colors. The boss has opinions about your clothes.
 - **The world armory.** The first player ever to say a weapon invents it. It is saved with their nickname and loads at once for everybody after that.
-- **The interview wall.** Every sore loser, player or boss, ends up on a public wall. The crowd votes for the angriest.
 - **The crowd.** Friends join by link on a phone and shout weapons for the fighter to catch.
 
 There is no login anywhere, and typing works as well as talking. "Fight a boss" on the title screen is one boss for one player; after 60 seconds the boss is enraged.
@@ -66,7 +65,7 @@ The game runs without any partner key. What each key adds:
 
 | Name | Where | Without it |
 |---|---|---|
-| `ASSEMBLYAI_API_KEY` | `npx convex env set` | Typing only. New words fly as 3D letters. The interview uses a template script and no voice. |
+| `ASSEMBLYAI_API_KEY` | `npx convex env set` | Typing only. New words fly as 3D letters. |
 | `FIRECRAWL_API_KEY` | `npx convex env set` | No hot words. They also need the AssemblyAI key. |
 | `SUPERMEMORY_API_KEY` | `npx convex env set` | Bosses remember nobody. |
 | `SENTRY_DSN` | `npx convex env set` | Failures of the backend are only in its own log. |
@@ -97,7 +96,8 @@ Measured on a laptop with an RTX 4050 at 1920x1080: about 2.5 ms GPU and 1.3 ms 
 4. **Hits.** Each browser decides whether its own fighter was hit, because that is where the dodge happened. The server decides what a hit is worth. A cheater could claim to have dodged, but cannot deal extra damage.
 5. **Things to hold.** A weapon on the ground is a row in Convex. `convex/duelItems.ts` gives it to one player in one transaction and counts its swings and shots, so a broken sword is broken for both. `shared/items.ts` says what can be held and how it handles.
 6. **Big attacks.** The server names the moment one goes off, so both browsers count down together (`convex/lib/bigOnes.ts`). It also keeps the hype meters (`shared/hype.ts`) and stops the clock of the match while time stands still (`shared/halt.ts`). When two meet, `convex/duelClash.ts` adds up the pushes of both players, with a limit no hand can beat, and decides once who broke through. What sticks to a player and what a domain does each second is counted by a scheduled function (`convex/duelAils.ts`).
-7. **Leaving.** A player who is silent for twelve seconds loses the match.
+7. **Looking away.** A hidden or covered tab is not drawn, but its fight goes on (`src/net/pulse.ts`), so nobody is safe behind another window.
+8. **Leaving.** A player who is silent for twelve seconds loses the match.
 
 A direct connection means that the two browsers learn each other's network address, as in any video call. The public STUN servers of Cloudflare and Google help to set it up.
 
@@ -118,10 +118,6 @@ If the model is slow or fails, the word itself becomes the weapon in 3D letters.
 After a fight, `convex/lib/reel.ts` writes a short note: who it was against, who won, and the attacks that hit. `convex/tapes.ts` stores it at Supermemory in a space of its own for each player. The name of that space is a hash of the random key in the player's browser. No nickname and no voice goes there. Before the next boss fight the notes are searched, and `shared/tapes.ts` counts the favorites.
 
 Sentry gets errors and timings, never words or nicknames, and there is no session recording.
-
-## How the interview is made
-
-The interview is a durable workflow (`convex/interviews.ts`). It writes a script, checks that the script mentions only weapons used in that fight, makes the voice, and stores it. If the voice fails, the character mumbles along with the subtitles.
 
 ## How the art is made
 

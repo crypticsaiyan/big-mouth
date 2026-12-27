@@ -2,23 +2,23 @@
 
 - **Project:** Big Mouth
 - **Event:** Build Break
-- **What it does:** A 3D fighting game for two players where any attack you say or type happens, each idea works only once for both, and the loser gives a furious interview about what hit them. Three bosses for playing alone.
+- **What it does:** A 3D fighting game for two players where any attack you say or type happens, and each idea works only once for both. Three bosses for playing alone.
 - **Live app:** https://frugal-axolotl-455.convex.site
 - **Repo:** https://github.com/crypticsaiyan/big-mouth
 - **Frontend:** Convex static hosting, https://frugal-axolotl-455.convex.site
 - **Convex deployment:** frugal-axolotl-455 (production)
-- **Components:** @convex-dev/rate-limiter, @convex-dev/workflow, @convex-dev/presence, @convex-dev/static-hosting
+- **Components:** @convex-dev/rate-limiter, @convex-dev/presence, @convex-dev/static-hosting
 - **Partner stack:** convex, assemblyai, firecrawl, supermemory, sentry
-- **Convex features:** schema, indexes, realtime queries, mutations, actions, scheduled functions, crons, file storage, durable workflow
+- **Convex features:** schema, indexes, realtime queries, mutations, actions, scheduled functions, crons
 - **Auth:** none
-- **AI models:** qwen3.5-4b-32k-fast through the AssemblyAI LLM gateway (weapon recipes and interview scripts), gemma-4-31b through the same gateway (daily hot words), assemblyai-stt-3-7-realtime-agent (speech)
+- **AI models:** qwen3.5-4b-32k-fast through the AssemblyAI LLM gateway (weapon recipes), gemma-4-31b through the same gateway (daily hot words), assemblyai-stt-3-7-realtime-agent (speech)
 - **Started:** 2026-12-25T08:13:00Z
-- **Last updated:** 2026-12-27T18:56:00Z
+- **Last updated:** 2026-12-27T20:04:00Z
 
 ## Partner evidence
 
-- **Convex:** matchmaking, the shared words, health and rounds of a match, the WebRTC handshake and its backup path, the armory, crowd rooms, the interview workflow and the wall (`convex/duels.ts`, `convex/duelWords.ts`, `convex/duelBlows.ts`, `convex/duelClash.ts`, `convex/duelAils.ts`, `convex/duelItems.ts`, `convex/signals.ts`, `convex/moves.ts`, `convex/forge.ts`, `convex/interviews.ts`, `convex/crowd.ts`)
-- **AssemblyAI:** live speech with a one-minute token made on the server, weapon recipes and scripts through the LLM gateway, and the voices of bosses and players (`convex/lib/assemblyai.ts`, `convex/voice.ts`, `src/voice/mic.ts`)
+- **Convex:** matchmaking, the shared words, health and rounds of a match, the WebRTC handshake and its backup path, the armory and crowd rooms (`convex/duels.ts`, `convex/duelWords.ts`, `convex/duelBlows.ts`, `convex/duelClash.ts`, `convex/duelAils.ts`, `convex/duelItems.ts`, `convex/signals.ts`, `convex/moves.ts`, `convex/forge.ts`, `convex/crowd.ts`)
+- **AssemblyAI:** live speech with a one-minute token made on the server, and weapon recipes through the LLM gateway (`convex/lib/assemblyai.ts`, `convex/voice.ts`, `src/voice/mic.ts`)
 - **Firecrawl:** a daily Convex cron searches the news of the last day. Five words from the headlines hit harder for everybody until the next day, once per fight, so matches become a race for them (`convex/hotWords.ts`, `convex/lib/firecrawl.ts`, `shared/hotWords.ts`)
 - **Supermemory:** every finished fight is filed under a hash of an anonymous key. Before the next one the boss looks it up, names your favorite attack and takes 40% less from your top three. "Forget me" deletes it (`convex/tapes.ts`, `convex/lib/supermemory.ts`, `convex/lib/reel.ts`)
 - **Sentry:** errors from browser and Convex, the time from every shout to its weapon as a trace, an alarm when the daily cron fails, and source maps per release. Never player words or nicknames (`src/net/watchdog.ts`, `convex/reports.ts`, `convex/lib/sentry.ts`, `scripts/deploy.sh`)
@@ -29,9 +29,10 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 
 | What | Result |
 |---|---|
-| Automated tests | 346 pass, one plays 2,048 short random matches |
+| Automated tests | 398 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
+| Hit in one browser until the attacker sees the damage, 4 attacks | 0.45 s at most, before 1.2 s for a laser beam |
 | Full match between two scripted browsers on the live site | 92 s, 39 words, no browser errors, rematch works |
 | New spoken weapon, from last sound to weapon ready | 1.7 to 2.2 s, median 1.8 s, 5 shouts |
 | Known spoken weapon, same measure | 0.7 to 1.2 s, 5 shouts |
@@ -106,9 +107,9 @@ A second bug hunt played random matches against the real server functions:
 - A parried uppercut could still hurt, and two simultaneous knockouts gave one player the win (`convex/duelBlows.ts`, `tests/simulation.test.ts`).
 - A wrong clock on one computer moved the bell (`src/net/duelLine.ts`).
 
-The interview after every match kept people from the rematch, so it is now only a link.
+The interview after every match kept people from the rematch, so it became only a link. The next day it went away completely.
 
-### 2026-12-28 - commits 6532992 to 192cf36
+### 2026-12-28 - commits 6532992 to f0542df
 Went online, then gave the game a reason to come back. Bosses remember earlier fights with Supermemory, and Firecrawl brings new hot words from the news every day (`convex/tapes.ts`, `convex/hotWords.ts`). The server counts both into the damage itself.
 
 What went wrong:
@@ -116,3 +117,12 @@ What went wrong:
 - The first news search failed on a wrong setting. Sentry reported it before we looked.
 - The small model picked dull words like "station". A bigger one runs once a day now, and code drops sad headlines and everything that is not in them.
 - The crowd suggested the very attacks the boss had trained for. It no longer does.
+
+Then the third hunt, only for player against player. AI helpers broke matches with two real browsers on purpose, and a script now plays a whole match with a look away, a reload and a rematch (`scripts/whole.mjs`):
+
+- Whoever looked at another tab could not be hurt. A hidden page gets no frames, so its fighter stood still in time. A worker now keeps the fight going there (`src/net/pulse.ts`, `src/engine/game.ts`).
+- Long attacks took more than a second to hurt. The first part of a hit is now sent at once (`src/engine/duel/duel.ts`).
+- Late news from one round could count in the next. Punches, rolls and pushes now name their round (`convex/duelItems.ts`, `tests/flawless.test.ts`).
+- A reload lost the match. The page now returns to it (`src/ui/useDuel.ts`).
+
+We removed the interviews. A player called them lame, and a rematch is more fun.
