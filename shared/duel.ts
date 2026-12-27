@@ -43,6 +43,8 @@ export interface DuelHit {
   cost: number;
   /** Counts down before it goes off. */
   big: boolean;
+  /** A word of the day is in it. */
+  hot?: boolean;
 }
 
 /** Skill pays: the word after a perfect dodge hits this much harder, and a parry sends this part of the attack back. */

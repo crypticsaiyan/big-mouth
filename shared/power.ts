@@ -1,7 +1,9 @@
 import type { BossSpec } from "./bosses";
+import { HOT } from "./hotWords";
 import { itemOf } from "./items";
 import type { Attack, Recipe, Tag } from "./recipe";
 import { meaningOf } from "./scene";
+import { GUARD } from "./tapes";
 import { sideOf, type Side } from "./temper";
 
 /**
@@ -91,7 +93,8 @@ export function varietyStreak(recipe: Recipe, history: readonly UsedWeapon[]): n
   return streak;
 }
 
-export function resolveHit(recipe: Recipe, boss: BossSpec, history: readonly UsedWeapon[]): Outcome {
+/** `hot` when a word of the day is in it, `guarded` when the boss has trained for it. */
+export function resolveHit(recipe: Recipe, boss: BossSpec, history: readonly UsedWeapon[], { hot = false, guarded = false } = {}): Outcome {
   const stats = statsFor(recipe);
   const tags: Tag[] = [...recipe.tags];
   const fromElement: Partial<Record<Recipe["el"], Tag>> = {
@@ -137,8 +140,8 @@ export function resolveHit(recipe: Recipe, boss: BossSpec, history: readonly Use
   const matchup = best > 1 ? best : worst;
   const stale = history.some((h) => h.recipe.base === recipe.base);
   const variety = varietyStreak(recipe, history);
-  const multiplier = matchup * (stale ? 0.5 : 1) * (1 + 0.1 * (variety - 1));
-  const verdict: Verdict = stale ? "stale" : best > 1 ? "weak" : worst < 1 ? "resist" : variety >= 3 ? "fresh" : "plain";
+  const multiplier = matchup * (stale ? 0.5 : 1) * (1 + 0.1 * (variety - 1)) * (hot ? HOT.boss : 1) * (guarded ? GUARD : 1);
+  const verdict: Verdict = stale ? "stale" : guarded ? "resist" : best > 1 ? "weak" : worst < 1 ? "resist" : variety >= 3 ? "fresh" : "plain";
   return {
     // A domain and a stopped clock help the speaker. They hurt nobody.
     amount: recipe.atk === "power" && meaningOf(recipe) !== "attack" ? 0 : Math.max(1, Math.round(stats.damage * multiplier * (isBig(recipe) ? BIG_FORCE : 1))),
@@ -147,7 +150,7 @@ export function resolveHit(recipe: Recipe, boss: BossSpec, history: readonly Use
     stings: 0,
     multiplier,
     verdict,
-    because: best > 1 ? bestTag : worstTag,
+    because: guarded ? null : best > 1 ? bestTag : worstTag,
     variety,
   };
 }
