@@ -7,6 +7,7 @@ import { cleanShout, findRepeat, ideaKey } from "../shared/idea";
 import type { Recipe } from "../shared/recipe";
 import { logShot } from "./lib/fightLog";
 import { postEvent } from "./lib/feed";
+import { tapeRun } from "./lib/reel";
 import { fromShelf, mayInvent } from "./lib/shelf";
 import { bump } from "./lib/totals";
 import { bossValidator, outfitValidator, recipeValidator, sourceValidator } from "./lib/validators";
@@ -95,6 +96,7 @@ export const advance = mutation({
     const run = await ownRun(ctx, runId, me);
     if (to === "lost" || to === "won" || to === "up") {
       await ctx.db.patch("runs", runId, { state: to === "up" ? "live" : to });
+      if (to === "lost") await tapeRun(ctx, run, false);
       if (to === "won") await bump(ctx, "shows");
       if (to !== "up") await postEvent(ctx, run.roomId, { kind: to, text: BOSSES[run.bossId].name, by: run.nickname });
       return;
