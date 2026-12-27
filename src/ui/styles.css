@@ -317,7 +317,7 @@ fieldset { border: 0; min-width: 0; }
 .hot-title { justify-content: flex-start; min-height: 30px; }
 .remembered { position: absolute; left: 6vw; bottom: calc(50px + var(--safe-b)); margin: 0; color: var(--lilac); font-size: 0.98rem; }
 .remembered button { background: none; border: 0; padding: 0; color: var(--cream); font: inherit; text-decoration: underline; text-decoration-color: var(--teal); text-decoration-thickness: 3px; text-underline-offset: 5px; }
-.guards { position: absolute; right: 8px; top: 0; margin: 0; max-width: 62%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--ink) 80%, transparent); padding: 4px 12px 5px; font-size: 0.95rem; }
+.guards { position: absolute; right: 8px; top: 0; margin: 0; max-width: 78%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--ink) 80%, transparent); padding: 4px 12px 5px; font-size: 0.95rem; }
 .guards b { color: var(--orange); }
 .crowd-shouts button { background: var(--teal); color: var(--ink); }
 .show:has(.banner) .hints:not(.crowd-shouts) { visibility: hidden; }
