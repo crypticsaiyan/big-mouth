@@ -1,0 +1,84 @@
+/* Legend: thin gold lines, stone dust and old book lettering. Nothing has a box unless it needs one. */
+[data-look="legend"] {
+  --ink: #0a0908;
+  --deep: #1c1813;
+  --cream: #ece3cf;
+  --lilac: #b3a993;
+  --orange: #cbaa63;
+  --teal: #8fb7b3;
+  --lip: #a3231a;
+  --meter: rgb(163 35 26 / 0.5);
+  --hint: #a89f8c;
+  --gold-dim: rgb(203 170 99 / 0.42);
+  --veil: rgb(8 7 6 / 0.66);
+  --line: linear-gradient(90deg, transparent, var(--orange) 18% 82%, transparent);
+  --display: "Cormorant Garamond", "Times New Roman", serif;
+  --text: "EB Garamond", Georgia, serif;
+  --slab: none;
+  --backdrop: url("/looks/legend/hall.webp");
+
+  & body { font: 500 19px/1.35 var(--text); font-variant-numeric: lining-nums; }
+  & :is(.title h1, .banner strong, .clock, .jump-hint, .card h2, .page h1, .logo, .loading, .btn, .cut-words, .closet h2) { font-weight: 600; text-transform: uppercase; }
+  & .phase-title::after { background: linear-gradient(100deg, rgb(8 7 6 / 0.86), rgb(8 7 6 / 0.55) 36%, transparent 62%); }
+  & .title h1 { transform: none; letter-spacing: 0.06em; color: #efe4c8; text-shadow: 0 0 42px rgb(221 173 84 / 0.42), 0 3px 18px #000; font-size: clamp(3.6rem, min(9vw, 17vh), 9rem); line-height: 0.9; }
+  & .title h1 span { -webkit-text-stroke: 0; }
+  & .title h1 span + span { color: var(--orange); margin-left: 0; }
+  & .tag b { font-weight: 500; }
+  & .btn { border-block: 1px solid var(--gold-dim); background: var(--veil); letter-spacing: 0.07em; font-size: 1.25rem; padding: 13px 28px 14px; }
+  & .btn small { text-transform: none; letter-spacing: 0; font: 500 1rem/1 var(--text); }
+  & .btn-main { color: #fff6df; border-color: var(--orange); background: rgb(93 66 22 / 0.72); }
+  & .btn-main small { color: #e3d4ae; }
+  & .btn:hover, & .btn:focus-visible { background: rgb(130 95 35 / 0.8); color: #fff; }
+  & .btn:hover small, & .btn:focus-visible small { color: #fff; }
+  & .looks button { box-shadow: 0 0 0 1px var(--gold-dim); }
+  & .looks button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--orange); }
+  & .nick input, & .door input { border-bottom: 1px solid var(--orange); }
+  & .title nav a, & .card-links a, & .card-links button { text-decoration-thickness: 1px; }
+  & .plate-name { background: none; clip-path: none; padding: 0; margin: 0 0 6px; font: 600 1.2rem/1 var(--display); text-shadow: 0 1px 6px #000, 0 0 2px #000; }
+  & .plate-boss .plate-name { font-size: 1.4rem; }
+  & .bar, & .bar-boss { height: 11px; transform: none; border: 1px solid var(--gold-dim); border-radius: 0; background: rgb(8 7 6 / 0.8); box-shadow: 0 0 0 2px rgb(8 7 6 / 0.6); }
+  & .bar::after { display: none; }
+  & .bar-fill { background: linear-gradient(#c23a2c, #7d1c14); }
+  & .bar-ghost, & .bar-boss .bar-ghost { background: #d9b25c; }
+  & .plate-you .breath { height: 5px; margin: 6px 0 0; background: #6f8f5c; }
+  & .plate-face { border: 1px solid var(--orange); border-radius: 50%; background: #2a241b; }
+  & .clock { background: none; font-size: 2.4rem; text-shadow: 0 1px 10px #000; }
+  & .clock-hot { color: #ff8a76; }
+  & .spent h2, & .spent li, & .spent p { background: none; padding: 2px 0; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
+  & .spent h2 { color: var(--orange); }
+  & .spent li.caught { color: #ff8a76; }
+  & .spent s { text-decoration-thickness: 1px; }
+  & .banner-top, & .banner-sub { background: none; text-shadow: 0 1px 6px #000, 0 0 3px #000; }
+  & .banner strong { transform: none; letter-spacing: 0.05em; -webkit-text-stroke: 0; text-shadow: 0 2px 12px #000, 0 0 4px #000; animation: fade-in 0.4s both; }
+  & .banner:not(.banner-quiet) { padding: 14px 0 16px; background: linear-gradient(90deg, transparent, rgb(6 5 4 / 0.8) 28% 72%, transparent); }
+  & .boss-line { background: none; color: var(--cream); box-shadow: none; font-size: 1.42rem; text-shadow: 0 1px 4px #000, 0 0 12px #000, 0 0 3px #000; animation: fade-in 0.25s; }
+  & .boss-line::after { display: none; }
+  & .jump-hint { transform: none; color: #fff1cf; letter-spacing: 0.08em; -webkit-text-stroke: 0; text-shadow: 0 0 24px #ff9d3c, 0 2px 8px #000, 0 0 4px #000; }
+  & .cut-strip { transform: none; border-block: 1px solid var(--orange); background: #12100d; }
+  & .cut-rush { opacity: 0.12; }
+  & .cut-words { transform: none; letter-spacing: 0.03em; }
+  & .cut-words b { -webkit-text-stroke: 0; text-shadow: 0 3px 16px #000, 0 0 5px #000; }
+  & .bubble { background: rgb(6 5 4 / 0.8); color: var(--cream); border-radius: 0; box-shadow: none; border-block: 1px solid var(--orange); }
+  & .bubble input { color: #fff6df; font: 600 1.4rem/1.1 var(--display); text-align: center; }
+  & .bubble-busy input::placeholder { color: var(--orange); }
+  & .say { background: none; color: var(--orange); font: 600 1.15rem/1 var(--display); }
+  & .say:hover { background: none; color: #fff; }
+  & .say:disabled { color: var(--hint); }
+  & .mic { background: none; border: 1px solid var(--gold-dim); }
+  & .mic-on { background: rgb(150 100 30 / 0.7); }
+  & .hints span { background: none; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
+  & .hints button { background: var(--veil); border-bottom: 1px solid var(--gold-dim); padding: 6px 14px 7px; }
+  & .hints button:hover { background: rgb(130 95 35 / 0.8); color: #fff; }
+  & .crowd-shouts button { border-color: var(--teal); color: #cfeae6; }
+  & kbd { background: var(--veil); color: var(--cream); border: 1px solid var(--gold-dim); border-radius: 0; }
+  & .keys-corner span { background: none; padding: 1px 0; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
+  & .stick, & .moves button { border: 1px solid var(--orange); background: var(--veil); }
+  & .moves button { font-weight: 600; }
+  & .chip { background: var(--veil); }
+  & .card, & .closet { background: linear-gradient(rgb(16 14 11 / 0.95), rgb(9 8 7 / 0.92)); border: 1px solid var(--gold-dim); }
+  & .card h2, & .closet h2, & .page h1, & .rant h2, & .finale dd { color: #eedfb8; font-weight: 600; }
+  & .recap li b, & .finale dd { font-weight: 600; font-variant-numeric: lining-nums; }
+  & .subtitle, & .press-wait { background: radial-gradient(ellipse at center, rgb(6 5 4 / 0.86), transparent 74%); font-size: clamp(1.3rem, 2.3vw, 1.8rem); text-shadow: 0 1px 4px #000; }
+  & .rant { border: 1px solid var(--gold-dim); }
+  & .page { background: linear-gradient(rgb(10 9 8 / 0.72), rgb(10 9 8 / 0.95) 60%), var(--backdrop) center top / cover fixed, var(--ink); }
+}

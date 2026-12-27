@@ -1,0 +1,45 @@
+/* Toon: fat rounded buttons with a thick lip, sun yellow on deep sea blue. */
+[data-look="toon"] {
+  --ink: #14235c;
+  --deep: #2a489f;
+  --cream: #ffffff;
+  --lilac: #cfe0ff;
+  --orange: #ffd22e;
+  --teal: #2be0ee;
+  --lip: #ff3f5e;
+  --meter: #3f7bff;
+  --hint: #5a6a9c;
+  --display: "Lilita One", "Arial Black", sans-serif;
+  --text: "Rubik", "Segoe UI", sans-serif;
+  --slab: none;
+  --eyes: -39%;
+  --round: 14px;
+  --backdrop: url("/looks/toon/sky.webp");
+
+  & .phase-title::after { background: linear-gradient(100deg, rgb(20 53 140 / 0.8), rgb(24 80 180 / 0.5) 36%, transparent 60%); }
+  & .title h1 { transform: rotate(-4deg); letter-spacing: 0; text-transform: none; font-size: clamp(4.2rem, min(12.4vw, 21vh), 13rem); line-height: 0.8; text-shadow: 0 0.06em 0 var(--ink); }
+  & .title h1 span + span { color: var(--orange); margin-left: 0.22em; }
+  & .btn { border: 4px solid var(--ink); background: #3f7bff; box-shadow: 0 6px 0 var(--ink); font-size: 1.2rem; padding: 12px 26px 13px; }
+  & .btn small { font-weight: 500; color: #fff; }
+  & .btn-main { background: var(--orange); }
+  & .btn-main small { color: var(--ink); }
+  & .btn:hover, & .btn:focus-visible { background: #fff; }
+  & .btn:hover small, & .btn:focus-visible small { color: var(--ink); }
+  & .btn:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
+  & .btn:disabled { background: var(--deep); }
+  & .cta .btn-main { font-size: 2rem; padding: 14px 38px 16px; }
+  & .bar { transform: none; border-radius: 16px; border-width: 4px; }
+  & .bar-fill { background: linear-gradient(#7dff8a 50%, #3fdc62 50%); }
+  & .bar-boss .bar-fill { background: linear-gradient(#ff8d6b 50%, #ff5a4a 50%); }
+  & .bar, & .bar-boss { border-color: #fff; background: #1b2f7c; }
+  & .bar::after { opacity: 0.28; }
+  & .plate-name { border-radius: 10px 10px 0 0; }
+  & .plate-you .breath { border-radius: 6px; margin-left: 6px; }
+  & .banner strong, & .jump-hint, & .cut-words { transform: rotate(-3deg); }
+  & .cut-place .cut-words { transform: none; }
+  & .spent li, & .spent h2, & .spent p, & .keys-corner span, & .hints span { border-radius: 8px; }
+  & .card { border: 4px solid #fff; border-radius: 22px; box-shadow: 0 0 0 4px var(--ink); background: color-mix(in srgb, var(--ink) 94%, transparent); }
+  & .recap li, & .recap li i { border-radius: 10px; }
+  & .subtitle, & .press-wait, &   & .page { background: linear-gradient(rgb(20 35 92 / 0.25), var(--ink) 78vh), var(--backdrop) center top / auto 80vh, var(--ink); }
+  & .rant, & .versus, & .feed li { border-radius: 14px; overflow: hidden; }
+}
