@@ -32,7 +32,7 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 | Automated tests | 346 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
-| Full match between two scripted browsers on the live site | 60 s, 27 words, no browser errors, rematch works |
+| Full match between two scripted browsers on the live site | 92 s, 39 words, no browser errors, rematch works |
 | New spoken weapon, from last sound to weapon ready | 1.7 to 2.2 s, median 1.8 s, 5 shouts |
 | Known spoken weapon, same measure | 0.7 to 1.2 s, 5 shouts |
 | Speech recognition alone | about 0.7 s, all 5 names right in each of 2 runs |
@@ -75,7 +75,7 @@ Made player against player the main game. The server owns words, health and roun
 
 What went wrong:
 
-- Running in a circle dodged everything. Attacks now aim a little ahead of a runner.
+- Running in a circle dodged everything. Attacks now aim ahead.
 
 A player asked who in real life would shout "fridge magnet". The game now knows real attacks by several hundred phrases. They need no AI call (`shared/moves.ts`, `src/engine/weapons/moves/`). The AI forge still takes everything else.
 
@@ -83,28 +83,21 @@ Players asked for words that make you stronger, and for a game that takes skill.
 
 A player said flying should be useful, and that a better game drops the sword and lets you fight with it. So now words for things fall into the arena, to pick up, aim, swing and shoot. Convex decides who got a weapon and counts what is left in it (`convex/duelItems.ts`, `shared/items.ts`, `src/engine/duel/brawl.ts`, `src/engine/aim.ts`).
 
-What went wrong:
-
-- When both reached for one sword, the slower one swung a ghost for a moment. Such swings no longer count.
-
 ### 2026-12-27 - working tree
 Players wanted big attacks to cost something, and every attack to have its own reason. Words now cost mana, and big ones count down three seconds in both browsers, long enough to break them or to answer (`shared/mana.ts`, `convex/lib/bigOnes.ts`). Each kind of attack leaves something behind, like fire that burns until you roll (`shared/reasons.ts`, `convex/duelAils.ts`). A domain now stays, with a law on the side of its owner (`shared/realm.ts`).
 
 When two big attacks meet, both players push by hammering a key or screaming. Convex counts the pushes, caps them, and decides once who broke through (`convex/duelClash.ts`, `shared/struggle.ts`).
 
-Then the game had to reward skill. Big attacks are now locked until the crowd wants one: parries, late dodges and combos fill a meter that Convex keeps, for about one mega per match (`shared/hype.ts`). They show in red where they land, so a giant fist can be dodged (`src/engine/weapons/live.ts`). Time stop only stops time, and Convex stops the match clock with it (`shared/halt.ts`). Words that are no attack do nothing and cost mana (`shared/sense.ts`). The arena grew by 30%, and a mic check comes before the match (`src/ui/MicCheck.tsx`).
+Then the game had to reward skill. Big attacks are now locked until the crowd wants one: parries, late dodges and combos fill a meter that Convex keeps, for about one mega per match (`shared/hype.ts`). Time stop only stops time, and Convex stops the match clock with it (`shared/halt.ts`). Words that are no attack do nothing and cost mana (`shared/sense.ts`). A mic check comes before the match (`src/ui/MicCheck.tsx`).
 
 What went wrong:
 
 - "Make me big" did nothing, because the rule against "big sword" throws away "big". Wishes are now read first (`shared/wish.ts`).
 
-A player said the bot was too strong. It now has three levels and starts on easy (`src/engine/duel/level.ts`). There are 32 more attacks, 64 kinds in all, among them a dragon, a falling piano and a lasso that pulls the rival in.
-
 Then we hunted bugs and fixed 26:
 
 - Closing the page after losing could hand the win to the loser. The server now keeps the winner (`convex/duels.ts`).
 - A shield could not finish a match, and a draw hurt only one side (`convex/lib/match.ts`, `tests/fairness.test.ts`).
-- Pressing Cancel on a slow line started a match anyway.
 
 A player called the characters bad, and they were: boxes with mittens. Three AI helpers built the same hero, we kept the best one and rebuilt all outfits and bosses in its style (`src/engine/looks/blocks/figure/`). Weapons got real models too, 34 of them (`src/engine/weapons/armory.ts`).
 

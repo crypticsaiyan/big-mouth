@@ -42,7 +42,7 @@ export const HOT_PROMPT = `You choose words for a silly fighting game in which p
 Pick 10 headlines that contain a word for a strong thing, animal, machine or force of nature. For each, write one line:
 number | word | attack
 The word is ONE word copied from that headline. The attack is 2 or 3 words, contains that word, and sounds like a move that hurts, for example "blizzard blast", "robot punch", "whale slam", "comet strike".
-Never use names of people, companies, countries or teams. Never pick anything sad. Every word only once. Only the lines, no other text.`;
+The word must be something one could draw, never an abstract one like "matter", "issue" or "station". Never use names of people, companies, countries or teams. Never pick anything sad. Every word only once. Only the lines, no other text.`;
 
 export const hotFacts = (headlines: readonly Headline[]): string => headlines.map((h, i) => `${i + 1}. ${h.title}`).join("\n");
 
