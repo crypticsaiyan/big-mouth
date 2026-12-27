@@ -6,7 +6,7 @@ import type { Doc, Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { LAWS } from "../shared/realm";
 import { STRUGGLE } from "../shared/struggle";
-import { LAST_WORD_MS, READY_MS, ROUND_SECONDS } from "../shared/duel";
+import { LAST_WORD_MS, READY_MS } from "../shared/duel";
 import { FIRST_OUTFIT } from "../shared/outfit";
 import { boostRecipe } from "../shared/boosts";
 import { manaNow } from "../shared/mana";
@@ -121,17 +121,6 @@ describe("nobody is cheated by bad timing", () => {
     await push(55);
     await r.t.mutation(internal.duelClash.close, { duelId: r.duelId, at });
     expect((await r.score()).struggle!.force).toEqual([7, 0]);
-  });
-
-  it("closes combat at the bell, before either heartbeat", async () => {
-    const r = await ring();
-    await r.say(ANA, "uppercut");
-    vi.setSystemTime((await r.score()).since + ROUND_SECONDS * 1000);
-    const before = await r.score();
-    await r.land(BO);
-    await r.t.mutation(api.duelItems.punch, { duelId: r.duelId, me: BO, step: 0, bot: false });
-    expect(await r.score()).toEqual(before);
-    expect(await r.say(BO, "fireball")).toEqual({ status: "closed" });
   });
 
   it("closes the last word at its deadline even between heartbeats", async () => {
@@ -262,7 +251,7 @@ describe("nobody is cheated by bad timing", () => {
     await r.thrill();
     const claim = await r.t.mutation(internal.duelWords.claim, { duelId: r.duelId, me: ANA, shout: "flying cactus punch", bot: false });
     if (!("castId" in claim)) throw Error("Expected a new idea");
-    later(ROUND_SECONDS * 1000);
+    later(75_000);
     const reply = await r.t.mutation(internal.duelWords.armed, { castId: claim.castId, made: { recipe: moveRecipe("fireball")! as never, source: "word", worldFirst: false, inventor: "" } });
     expect(reply).toEqual({ status: "closed" });
     expect((await r.score()).usedKeys).toEqual([]);

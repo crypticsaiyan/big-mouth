@@ -9,7 +9,6 @@ import { sideOf, type Side } from "./temper";
 export const FULL = 100;
 /** Knockouts that win the match. */
 export const GOAL = 2;
-export const ROUND_SECONDS = 75;
 /** Between "Round 2" on the screen and the first step. */
 export const READY_MS = 3400;
 /** How long the winner may think about the last word. */
@@ -79,9 +78,6 @@ export function duelHit(recipe: Recipe, mine: readonly UsedWeapon[], power = 1):
 
 /** Repeating a spent word costs this much. */
 export const REPEAT_STING = 8;
-
-/** Who is ahead when the bell rings: seat 0, seat 1, or nobody. */
-export const ahead = (hp: readonly number[]): number | null => (hp[0] === hp[1] ? null : hp[0]! > hp[1]! ? 0 : 1);
 
 /** Names for the practice bot. It always says that it is one. */
 export const BOT_NAMES = ["Bot Barry", "Bot Brenda", "Bot Gus", "Bot Mavis"] as const;

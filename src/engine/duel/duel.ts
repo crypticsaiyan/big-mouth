@@ -1,8 +1,8 @@
 import { Group, MathUtils, Mesh, type Material, type Object3D, Vector3 } from "three";
 import { clone as cloneBody } from "three/addons/utils/SkeletonUtils.js";
 import { BOOST, BOOST_WORDS, boostRecipe } from "../../../shared/boosts";
-import { isQuiet, FULL, LAST_WORD_MS, READY_MS, RIPOSTE, ROUND_SECONDS } from "../../../shared/duel";
-import { elapsed, halted, standsStill } from "../../../shared/halt";
+import { isQuiet, FULL, LAST_WORD_MS, READY_MS, RIPOSTE } from "../../../shared/duel";
+import { halted, standsStill } from "../../../shared/halt";
 import { CALM, filled, HYPE, unlocked, type Hype } from "../../../shared/hype";
 import { cleanShout, findRepeat, ideaKey, titleOf } from "../../../shared/idea";
 import { itemOf } from "../../../shared/items";
@@ -768,7 +768,7 @@ export class Duel {
           if (count <= 3) this.s.sound.tink();
         }
         if (wait < 1.7) cam.release();
-      } else if (this.live) hud.set({ timeLeft: Math.max(0, Math.ceil(ROUND_SECONDS - elapsed(this.score, now) / 1000)) });
+      }
     } else if (state === "final") hud.set({ timeLeft: Math.max(0, Math.ceil(LAST_WORD_MS / 1000 + wait)) });
     if (state === "over") this.ended(real);
 

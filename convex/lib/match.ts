@@ -1,8 +1,8 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { FULL, GOAL, LAST_WORD_MS, READY_MS, ROUND_SECONDS } from "../../shared/duel";
-import { elapsed, halted, STOP_MS } from "../../shared/halt";
+import { FULL, GOAL, LAST_WORD_MS, READY_MS } from "../../shared/duel";
+import { halted, STOP_MS } from "../../shared/halt";
 import { CALM, cheer, HYPE } from "../../shared/hype";
 import { BREAK, MANA, pour } from "../../shared/mana";
 import { AFTER, bite, has } from "../../shared/reasons";
@@ -13,8 +13,8 @@ import type { Recipe } from "../../shared/recipe";
 /** The practice bot has no connection of its own. */
 export const seatOf = (duel: Doc<"duels"> | null, me: string) => duel && me !== "bot" ? duel.players.findIndex((p) => p.key === me) : -1;
 
-/** The heartbeat advances the scoreboard, but the bell may have rung between beats. */
-export const fighting = (duel: Doc<"duels">, now: number) => duel.state === "live" && now >= duel.since && elapsed(duel, now) < ROUND_SECONDS * 1000;
+/** A round has no time limit. It runs until somebody is knocked out or leaves. */
+export const fighting = (duel: Doc<"duels">, now: number) => duel.state === "live" && now >= duel.since;
 export const lastCall = (duel: Doc<"duels">, now: number) => duel.state === "final" && now < duel.since + LAST_WORD_MS;
 
 /** Only a pair of coordinates can mark a drop on the floor. */

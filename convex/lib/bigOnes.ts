@@ -9,7 +9,7 @@ import type { Recipe } from "../../shared/recipe";
 import { headStart, matchup, STRUGGLE } from "../../shared/struggle";
 import { startTicking } from "./aftermath";
 import { reasonOf } from "../../shared/reasons";
-import { editPlayer, fighting, struggling, unstop } from "./match";
+import { editPlayer, struggling, unstop } from "./match";
 
 const sideOf = (cast: Doc<"casts">) => {
   const recipe = cast.recipe as Recipe;
@@ -35,11 +35,6 @@ export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<
   const answered = theirs && theirs.at > now ? await ctx.db.get("casts", theirs.cast) : null;
   if (theirs && answered?.worth) {
     const goesAt = Math.max(theirs.at, now + MEET_MS), waits = unstop(duel, answered._id);
-    // An answer too late to meet cannot push the first attack past the bell.
-    if (!fighting({ ...duel, ...waits }, goesAt)) {
-      await ctx.db.patch("casts", cast._id, { goesAt });
-      return duel;
-    }
     await ctx.db.patch("casts", cast._id, { goesAt, clash: answered._id });
     await ctx.db.patch("casts", answered._id, { goesAt, clash: cast._id });
     // A domain that has to fight does not stand yet.
@@ -52,10 +47,6 @@ export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<
   const free = theirs ? theirs.at + (theirs.lull ?? 0) : struggling(duel, now) ? duel.struggle!.at + STRUGGLE.ms + 1200 : 0;
   // Nothing big happens while time stands still: whoever is frozen could not get away from it.
   const goesAt = Math.max(now, free, duel.halt?.until ?? 0) + COUNTDOWN_MS;
-  if (!fighting(duel, goesAt)) {
-    await ctx.db.patch("casts", cast._id, { goesAt });
-    return duel;
-  }
   const standing = duel.players[other]!.realm, owner = domain && stands(standing, goesAt) ? await ctx.db.get("casts", standing.cast) : null;
   await ctx.db.patch("casts", cast._id, { goesAt, ...(owner && { clash: owner._id }) });
   duel = await editPlayer(ctx, duel, cast.seat, {

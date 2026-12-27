@@ -4,10 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { FULL, GONE_MS, LAST_WORD_MS, READY_MS, ROUND_SECONDS, WAITING_MS } from "../shared/duel";
+import { FULL, GONE_MS, LAST_WORD_MS, READY_MS, WAITING_MS } from "../shared/duel";
 import { STOP_INTRO_MS, STOP_MS } from "../shared/halt";
 import { COUNTDOWN_MS, costOf } from "../shared/mana";
-import { STRUGGLE } from "../shared/struggle";
 import { FIGHT_WORDS, moveRecipe } from "../shared/moves";
 import { FIRST_OUTFIT } from "../shared/outfit";
 
@@ -44,42 +43,8 @@ async function match() {
   const beat = (me: string) => t.mutation(api.duels.beat, { duelId, me });
   const leave = (me: string) => t.mutation(api.duels.leave, { duelId, me });
   const again = (me: string) => t.mutation(api.duels.again, { ...as(me), duelId });
-  const bell = Date.now() + ROUND_SECONDS * 1000;
-  const nearBell = async () => {
-    vi.setSystemTime(bell - 100);
-    await patch((d) => ({ players: d.players.map((p, i) => ({ ...p, kos: 1, hp: i ? 60 : 80, seenAt: Date.now(), hype: { used: 0, points: 100 } })) }));
-  };
-  return { t, duelId, code, read, patch, say, words, take, land, punch, thrill, beat, leave, again, bell, nearBell };
+  return { t, duelId, code, read, patch, say, words, take, land, punch, thrill, beat, leave, again };
 }
-
-it("keeps a win on health when the winner leaves just after the bell", async () => {
-  const r = await match();
-  await r.nearBell();
-  vi.setSystemTime(r.bell);
-  await r.leave(ana);
-  expect(await r.read()).toMatchObject({ state: "over", winner: 0, players: [{ kos: 2 }, { kos: 1 }] });
-});
-
-it("does not start a new struggle after time is up", async () => {
-  const r = await match();
-  await r.nearBell();
-  await r.say(ana, "meteor strike");
-  await r.say(bo, "black hole");
-  vi.setSystemTime(r.bell);
-  await r.beat(bo);
-  expect(await r.read()).toMatchObject({ state: "final", winner: 0 });
-});
-
-it("rings the bell even when neither client sends a heartbeat at zero", async () => {
-  const r = await match();
-  for (let i = 0; i < ROUND_SECONDS / 5; i++) {
-    await r.beat(ana);
-    await r.beat(bo);
-    await vi.advanceTimersByTimeAsync(5000);
-    await r.t.finishInProgressScheduledFunctions();
-  }
-  expect(await r.read()).toMatchObject({ round: 2, state: "live" });
-});
 
 it("finishes the last word after both clients disappear", async () => {
   const r = await match();
@@ -249,15 +214,6 @@ it("retires an abandoned final word by the last bell", async () => {
   expect(await r.t.mutation(internal.duelWords.armed, { castId, made: fireball })).toEqual({ status: "closed" });
 });
 
-it("keeps the earlier disconnect when a late server clock crosses the bell", async () => {
-  const r = await match();
-  await r.nearBell();
-  await r.patch((d) => ({ players: [{ ...d.players[0]!, seenAt: r.bell - GONE_MS - 50 }, d.players[1]!] }));
-  vi.setSystemTime(r.bell + 50);
-  await r.t.mutation(internal.duels.clock, { duelId: r.duelId });
-  expect(await r.read()).toMatchObject({ state: "over", winner: 1, walkover: true });
-});
-
 it("does not revive the first player to time out when their beat beats the clock", async () => {
   const r = await match();
   await r.beat(bo);
@@ -362,40 +318,6 @@ it("cannot parry a dive long after flight ended", async () => {
   expect((await r.read()).players[0]!.hp).toBe(FULL);
 });
 
-it("only the part of stopped time inside this round delays its bell", async () => {
-  const r = await match();
-  vi.setSystemTime(r.bell - COUNTDOWN_MS - STOP_INTRO_MS - 100);
-  await r.thrill();
-  await r.say(ana, "time stop");
-  vi.setSystemTime(r.bell);
-  await r.beat(ana);
-  expect((await r.read()).round).toBe(1);
-  vi.setSystemTime(r.bell + STOP_MS);
-  await r.beat(bo);
-  expect(await r.read()).toMatchObject({ round: 2, idle: 0 });
-  expect((await r.read()).halt).toBeUndefined();
-});
-
-it("finishes a struggle that began before the bell, exactly once", async () => {
-  const r = await match();
-  vi.setSystemTime(r.bell - COUNTDOWN_MS - 100);
-  await r.thrill();
-  await r.say(ana, "meteor strike");
-  await r.say(bo, "black hole");
-  const at = (await r.read()).struggle!.at;
-  vi.setSystemTime(r.bell);
-  await r.beat(ana);
-  expect((await r.read()).round).toBe(1);
-  vi.setSystemTime(at + STRUGGLE.ms + STRUGGLE.late);
-  await r.t.mutation(internal.duelClash.close, { duelId: r.duelId, at });
-  await r.beat(bo);
-  const score = await r.read();
-  expect(score.round).toBe(2);
-  expect(score.struggle!.won).toBeDefined();
-  await r.t.mutation(internal.duelClash.close, { duelId: r.duelId, at });
-  expect(await r.read()).toEqual(score);
-});
-
 it.each([true, false])("shows the result of a pending word after twelve newer casts (accepted %s)", async (accepted) => {
   const r = await match();
   await r.thrill();
@@ -437,21 +359,6 @@ it("a second time stop during the first introduction cannot erase the first one"
   await vi.advanceTimersByTimeAsync(STOP_MS);
   await r.t.finishInProgressScheduledFunctions();
   expect(await r.read()).toMatchObject({ idle: STOP_MS * 2, halt: { by: 1, cast: second.id, from: second.goesAt! + STOP_INTRO_MS } });
-});
-
-it("does not announce a struggle the bell would prevent", async () => {
-  const r = await match();
-  vi.setSystemTime(r.bell - COUNTDOWN_MS - 800);
-  await r.thrill();
-  await r.say(ana, "meteor strike");
-  const first = (await r.words())[0]!;
-  vi.setSystemTime(first.goesAt! - 100);
-  await r.say(bo, "black hole");
-  expect((await r.read()).struggle).toBeUndefined();
-  expect((await r.words())[0]).toMatchObject({ clash: false, goesAt: first.goesAt });
-  vi.setSystemTime(first.goesAt! + 200);
-  await r.land(bo, first.id);
-  expect((await r.read()).players[1]!.hp).toBeLessThan(FULL);
 });
 
 it.each(["domain expansion", "time stop", "meteor strike"])("clears a pending %s and its timers on a knockout", async (shout) => {
@@ -514,7 +421,7 @@ it("counts a last word, two departures and a clock only once", async () => {
 
 it("keeps a last-moment knockout safe from old heals, swings and punches", async () => {
   const r = await match();
-  await r.nearBell();
+  await r.thrill();
   await r.say(ana, "katana");
   await r.say(bo, "health potion");
   const [sword, heal] = await r.words();
@@ -561,10 +468,10 @@ it("prices a word after two hundred ready casts without loading the whole match"
   expect((await r.words()).at(-1)!.worth).toMatchObject({ stale: true, heals: 14 });
 });
 
-it("plays a full round of words and regular heartbeats without hitting a rate limit", async () => {
+it("plays a long round of words and regular heartbeats without hitting a rate limit", async () => {
   const r = await match();
   const affordable = FIGHT_WORDS.filter((w) => (costOf(w) ?? 100) <= 20);
-  for (let i = 0; i < ROUND_SECONDS / 2.5; i++) {
+  for (let i = 0; i < 30; i++) {
     await r.beat(ana);
     await r.beat(bo);
     const shout = affordable[i]!;
@@ -572,8 +479,8 @@ it("plays a full round of words and regular heartbeats without hitting a rate li
     await vi.advanceTimersByTimeAsync(2500);
     await r.t.finishInProgressScheduledFunctions();
   }
-  expect(await r.read()).toMatchObject({ round: 2, state: "live" });
-  expect((await r.read()).usedKeys).toHaveLength(ROUND_SECONDS / 2.5);
+  expect(await r.read()).toMatchObject({ round: 1, state: "live" });
+  expect((await r.read()).usedKeys).toHaveLength(30);
 });
 
 it("continues with a local word when the invention budget runs out", async () => {

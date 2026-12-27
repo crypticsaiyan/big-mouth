@@ -3,13 +3,11 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { safeNickname } from "../shared/decency";
-import { ahead, BOT_NAMES, FULL, GONE_MS, LAST_WORD_MS, READY_MS, ROUND_SECONDS, WAITING_MS } from "../shared/duel";
-import { elapsed, standsStill } from "../shared/halt";
-import { STRUGGLE } from "../shared/struggle";
+import { BOT_NAMES, FULL, GONE_MS, LAST_WORD_MS, READY_MS, WAITING_MS } from "../shared/duel";
 import { CALM } from "../shared/hype";
 import { MANA } from "../shared/mana";
 import { randomOutfit, type Outfit } from "../shared/outfit";
-import { endRound, fighting, lastCall, seated, seatOf, struggling } from "./lib/match";
+import { lastCall, seated, seatOf } from "./lib/match";
 import { over } from "./lib/verdict";
 import { bump } from "./lib/totals";
 import { outfitValidator } from "./lib/validators";
@@ -128,16 +126,10 @@ export const invite = mutation({
   },
 });
 
-/** Settle whichever came first, the bell or a lost connection, before accepting a new heartbeat. */
+/** Settle a lost connection before accepting a new heartbeat. */
 async function advance(ctx: MutationCtx, duel: Doc<"duels">, now: number, here?: number) {
   if (duel.state !== "live") return duel;
-  const first = goneAt(duel.players), gone = first <= now && !(duel.bot && here !== undefined);
-  const at = gone ? first : now;
-  if (at >= duel.since && !fighting(duel, at) && !struggling(duel, at)) {
-    await endRound(ctx, duel, ahead(duel.players.map((p) => p.hp)));
-    duel = (await ctx.db.get("duels", duel._id))!;
-  }
-  if (!gone || duel.state === "final") return duel;
+  if (goneAt(duel.players) > now || (duel.bot && here !== undefined)) return duel;
   const [a, b] = duel.players.map((p) => p.seenAt);
   const winner = a === b ? (duel.bot ? 1 : here) : a! > b! ? 0 : 1;
   if (winner === undefined) await ctx.db.patch("duels", duel._id, { state: "over", walkover: true });
@@ -158,14 +150,11 @@ export const clock = internalMutation({
       await ctx.scheduler.runAt(duel.since + LAST_WORD_MS, internal.duels.clock, { duelId });
       return;
     }
-    const left = ROUND_SECONDS * 1000 - elapsed(duel, now);
-    const end = left <= 0 ? Math.max(now + 250, duel.struggle!.at + STRUGGLE.ms + STRUGGLE.late) :
-      (standsStill(duel.halt, now) ? duel.halt.until : now) + left;
-    await ctx.scheduler.runAt(Math.min(goneAt(duel.players), end), internal.duels.clock, { duelId });
+    await ctx.scheduler.runAt(goneAt(duel.players), internal.duels.clock, { duelId });
   },
 });
 
-/** A sign of life every few seconds. It also ends whatever has run out of time: a round, the last word, a rival who left. Answers with the server's clock, so both players count down together. */
+/** A sign of life every few seconds. It also ends whatever has run out of time: the last word, a rival who left. Answers with the server's clock, so both players count down together. */
 export const beat = mutation({
   args: { duelId: v.id("duels"), me: v.string() },
   handler: async (ctx, { duelId, me }): Promise<number> => {

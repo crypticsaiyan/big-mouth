@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { ahead, duelHit, EDGE, FULL, GONE_MS, LAST_WORD_MS, READY_MS, REPEAT_STING, RIPOSTE, ROUND_SECONDS } from "../shared/duel";
+import { duelHit, EDGE, FULL, GONE_MS, LAST_WORD_MS, READY_MS, REPEAT_STING, RIPOSTE } from "../shared/duel";
 import { FROM_ABOVE, itemOf } from "../shared/items";
 import { moveRecipe } from "../shared/moves";
 import { FIRST_OUTFIT } from "../shared/outfit";
@@ -238,18 +238,18 @@ describe("rounds", () => {
     expect(end.lastWord).toBeTruthy();
   });
 
-  it("go to whoever is ahead when the bell rings", async () => {
+  it("go on without a time limit until somebody is knocked out", async () => {
     const t = world();
     const duelId = await match(t);
     await say(t, duelId, BO, "uppercut");
     await hit(t, duelId, ANA);
-    for (let s = 0; s <= ROUND_SECONDS; s += 5) {
+    const { players } = await watch(t, duelId);
+    for (let s = 0; s <= 600; s += 5) {
       await t.mutation(api.duels.beat, { duelId, me: ANA });
       await t.mutation(api.duels.beat, { duelId, me: BO });
       vi.setSystemTime(Date.now() + 5000);
     }
-    await t.mutation(api.duels.beat, { duelId, me: ANA });
-    expect(await watch(t, duelId)).toMatchObject({ round: 2, players: [{ kos: 0, hp: FULL }, { kos: 1, hp: FULL }] });
+    expect(await watch(t, duelId)).toMatchObject({ state: "live", round: 1, players: players.map(({ hp }) => ({ kos: 0, hp })) });
   });
 
   it("end when a player leaves", async () => {
@@ -284,7 +284,5 @@ describe("what a word is worth", () => {
       expect(hit.amount + hit.feeds + hit.stings).toBeGreaterThan(0);
       expect(Math.max(hit.amount, hit.stings)).toBeLessThan(FULL / 2);
     }
-    expect(ahead([10, 10])).toBeNull();
-    expect(ahead([10, 20])).toBe(1);
   });
 });
