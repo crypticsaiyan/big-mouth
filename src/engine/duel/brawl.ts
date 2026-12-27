@@ -77,6 +77,8 @@ export class Brawl {
   private owed = new Map<string, { hits: number; upto: number; quiet: number; victim: Fighter }>();
   /** A perfect dodge counts once per thing. */
   private slipped = new Set<string>();
+  /** My punches that the server has not counted yet. */
+  private jabs: { amount: number; at: number }[] = [];
   /** My blows whose parry or dodge this screen has shown already. */
   private seen = new Set<number>();
 
@@ -99,11 +101,19 @@ export class Brawl {
     this.ends = [];
     this.ahead.clear();
     this.seen.clear();
+    this.jabs = [];
     this.dives.clear();
     this.blows.clear();
     this.things.clear();
     for (const h of this.hands.values()) Object.assign(h, { wait: 0, combo: 0, down: false, tapped: 0 });
     this.s.hud.set({ held: null, near: null });
+  }
+
+  /** The rival lost health. The punch that did it, if it was one: no word tells of those. */
+  counted(lost: number): number {
+    this.jabs = this.jabs.filter((j) => this.line.now() - j.at < 1500);
+    const i = this.jabs.findIndex((j) => Math.abs(j.amount - lost) <= 1);
+    return i < 0 ? 0 : this.jabs.splice(0, i + 1).at(-1)!.amount;
   }
 
   /* ---------------- things ---------------- */
@@ -365,7 +375,10 @@ export class Brawl {
       foe.hero.rig.play(heroClips.hurt);
       for (const m of foe.hero.skin) m.matter.uFlash.value = 0.5;
       if (foe === bout.me) s.pain(0.3);
-      if (!judge) return;
+      if (!judge) {
+        this.jabs.push({ amount, at: this.line.now() });
+        return;
+      }
       foe.runner.knock(by.runner.at, fist.push);
       foe.runner.stun = Math.max(foe.runner.stun, fist.stun);
       bout.number(foe, -amount);

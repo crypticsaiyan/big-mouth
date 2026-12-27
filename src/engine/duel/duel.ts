@@ -160,7 +160,9 @@ export class Duel {
     this.score = score;
     const mine = score.players[score.seat]!.hp;
     if (!this.owing || score.round !== old.round) this.s.hud.set({ hp: mine });
-    this.s.hud.set({ bossHp: score.players[1 - score.seat]!.hp });
+    const theirs = score.players[1 - score.seat]!.hp, lost = old.players[1 - score.seat]!.hp - theirs;
+    this.s.hud.set({ bossHp: theirs });
+    if (lost > 0 && score.round === old.round) this.number(this.rival, -this.brawl.counted(lost));
     if (score.round !== old.round && score.state === "live") this.roundOver(old, score);
     if (score.state === "final" && (!this.synced || old.state === "live")) this.lastCall(old, score);
     this.synced = true;
@@ -206,6 +208,7 @@ export class Duel {
       const change = w.landed - (old?.landed ?? 0);
       if (old && change && !w.clash && !this.owns(this.struck(w))) {
         this.number(this.struck(w), change);
+        if (change < 0 && !old.landed && w.holder === null && !w.outcome) this.label(this.struck(w), w.recipe!);
         if (change < 0) this.toll(this.other(this.struck(w)), this.struck(w), -change, w.recipe!);
       }
       if (w.outcome === "parry" && old && !old.outcome && !this.owns(this.struck(w))) {
@@ -1342,15 +1345,19 @@ export class Duel {
       if (lift) who.runner.launch(lift);
       if (after) who.runner.stun = Math.max(who.runner.stun, frozen ? 1.3 : (effect?.stun ?? 0) * after);
     } else if (this.owns(who) && after) who.later = Math.max(who.later, frozen ? 1.6 : (effect?.stun ?? 0));
-    if (effect && after === 1) {
-      const at = who.base(new Vector3()), wet = el === "electric" && has(who.ails, "wet");
-      this.s.popups.add(frozen ? "Frozen solid" : wet ? "Water and lightning!" : effect.title, at.setY(at.y + 3), effect.color, 0.5, 1.4, 1);
-    }
+    // On the other screen it waits for the news, because they may have dodged.
+    if (after === 1 && this.owns(who)) this.label(who, recipe);
     const tint = ({ ice: "#a5ecff", electric: "#ffe14a", fire: "#ff7a1f", poison: "#a6e22e", sticky: "#ffb52e", water: "#3fa9ff", dark: "#7a4dff", magic: "#ff6bf0" } as Record<string, string>)[el];
     if (tint) who.paint(tint, 1.4);
     this.s.sound.hurt();
     if (who === this.me) this.s.pain(hard ? 0.75 : 0.4);
   };
+
+  /** Names what the first hit of a word does to a body. */
+  private label(who: Fighter, recipe: Recipe): void {
+    const effect = afterOf(recipe), at = who.base(new Vector3()), wet = has(who.ails, "wet");
+    if (effect) this.s.popups.add(wet && recipe.el === "ice" ? "Frozen solid" : wet && recipe.el === "electric" ? "Water and lightning!" : effect.title, at.setY(at.y + 3), effect.color, 0.5, 1.4, 1);
+  }
 
   /** Shows the loss at once. The server's number replaces it as soon as every report has been counted. */
   private ache = (amount: number): void => {

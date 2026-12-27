@@ -51,3 +51,11 @@ it("sends every bullet of the fastest gun without falling behind", () => {
   expect(sent.size).toBe(36);
   expect(now).toBeLessThan(1000 + 36 * 65 + 250);
 });
+
+it("shows the attacker what a punch did once the server has counted it", () => {
+  const brawl = Object.assign(Object.create(Brawl.prototype), { line: { now: () => 2000 }, jabs: [{ amount: 2, at: 100 }, { amount: 2, at: 1900 }, { amount: 5, at: 1990 }] });
+  expect(brawl.counted(20)).toBe(0);
+  expect(brawl.counted(2)).toBe(2);
+  expect(brawl.counted(2)).toBe(0);
+  expect(brawl.counted(5)).toBe(5);
+});
