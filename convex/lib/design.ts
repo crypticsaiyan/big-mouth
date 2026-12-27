@@ -6,6 +6,7 @@ import { asAttack } from "../../shared/temper";
 import { wordWeapon } from "../../shared/wordWeapon";
 import { internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
+import { report } from "../reports";
 import { ask, hasAssemblyAI } from "./assemblyai";
 
 /** Small and cheap, because a player is waiting. `npm run bench` compares the candidates on speed, validity and variety. */
@@ -36,7 +37,7 @@ export async function design(ctx: ActionCtx, idea: { key: string; shout: string;
       if (parsed.reason !== "invalid") return parsed.reason;
       console.warn(`forge: unusable recipe for "${idea.shout}": ${parsed.detail}`);
     } catch (error) {
-      console.warn(`forge: ${String(error).slice(0, 200)}`);
+      await report(ctx, "forge", error);
     }
   }
   // Nobody could judge it. Without the smell of an attack it is none.

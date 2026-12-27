@@ -8,6 +8,7 @@ import { checkScript, pickExhibits, templateScript, type Exhibit } from "../shar
 import { describe } from "../shared/outfit";
 import { rantFacts, rantPrompt } from "../shared/rantPrompt";
 import { ask, hasAssemblyAI } from "./lib/assemblyai";
+import { report } from "./reports";
 
 const WRITER = process.env.WRITER_MODEL ?? "qwen3.5-4b-32k-fast";
 
@@ -57,7 +58,7 @@ export const write = internalAction({
         }
         console.warn(`script rejected: ${checked.why}`);
       } catch (error) {
-        console.warn(`script: ${String(error).slice(0, 200)}`);
+        await report(ctx, "interview script", error);
       }
     }
     await ctx.runMutation(internal.script.keep, { interviewId, lines: templateScript(exhibits, speaker), mentioned: exhibits.slice(0, 2).map((e) => e.name), writer: "template" });
