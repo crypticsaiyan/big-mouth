@@ -10,6 +10,13 @@ const app = defineApp({
   // Every key is optional: without one, that part of the show falls back instead of breaking.
   env: {
     ASSEMBLYAI_API_KEY: v.optional(v.string()),
+    /** Hot words from the news of the day. */
+    FIRECRAWL_API_KEY: v.optional(v.string()),
+    /** Bosses remember earlier fights. */
+    SUPERMEMORY_API_KEY: v.optional(v.string()),
+    /** Failures and the daily job are reported here. */
+    SENTRY_DSN: v.optional(v.string()),
+    SENTRY_ENVIRONMENT: v.optional(v.string()),
   },
 });
 
