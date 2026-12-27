@@ -318,37 +318,47 @@ const mirror = (w: Wearer): Costume => {
 const CORNERS = [[1.25, 0.95], [-1.45, 0.75], [1.05, -1.15], [-0.85, -1.3]] as const;
 /** Seconds between two clouds of smoke, and how long nobody can see through one. */
 const SHUFFLE = 2.6, SMOKE = 0.26;
-/** The other browser hears this much later where the real one went. */
-const NEWS = 0.1;
+/** Whoever controls the real one waits this long at the start, so the other browser has heard of the clones too. */
+const START = 0.4;
+/** The other browser changes places when it sees the real one jump. Without a jump it waits no longer than this. */
+const NEWS = 1.2;
 
 /**
  * Three more of the same person. All four do the same thing at the same time, with the same things in their hands, and
  * every few seconds they change places in smoke. Nothing in the picture says who is real, not even to this browser's player.
  */
 const clones = (w: Wearer): Costume => {
-  let echoes = [0, 1, 2].map(() => new Echo(w)), mine = 0, turns = 0, clock = w.moves() ? 0 : NEWS, hidden = 0;
-  const spots = echoes.map(() => new Vector3()), places: Place[] = echoes.map((_, i) => ({ at: spots[i]!, turn: 0 })), gone = [false, false, false];
+  let echoes = [0, 1, 2].map(() => new Echo(w)), mine = 0, turns = 0, clock = w.moves() ? START : 0, hidden = 0;
+  const spots = echoes.map(() => new Vector3(0, -60, 0)), places: Place[] = echoes.map((_, i) => ({ at: spots[i]!, turn: 0 })), gone = [false, false, false];
   const shades = new Shades(w.root), away = new Vector3(0, -60, 0);
   const smoke = (at: Vector3, count = 5) => w.particles.burst({ at: at.clone().add(new Vector3(0, 0.95, 0)), bit: "puff", count, color: ["#ffffff", "#dfe6f5", w.color], speed: 2.6, size: 0.6, gravity: -0.6, drag: 3.4, grow: 1.4, life: 0.42 });
   /** The same order in both browsers, because it only depends on the word and on how often it happened. */
-  const order = () => {
-    const seed = [...w.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, turns * 377 + 5);
+  const order = (turn: number) => {
+    const seed = [...w.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, turn * 377 + 5);
     return [0, 1, 2, 3].map((slot) => [Math.sin(seed * (slot + 1.7)) * 1e4 % 1, slot] as const).sort((a, b) => a[0] - b[0]).map(([, slot]) => slot);
   };
   let slots = [0, 1, 2, 3];
+  /** Where the real one goes at that change of places. */
+  const step = (turn: number) => {
+    const [x, z] = CORNERS[order(turn)[3]!]!, [ox, oz] = turn === 1 ? [0, 0] : CORNERS[mine]!, size = w.hero.root.scale.x / 1.12;
+    return new Vector3((x - ox) * size, 0, (z - oz) * size);
+  };
+  const was = w.runner.at.clone();
+  /** Time to change? If the copies moved later than the real one, everybody could tell who is real. */
+  const due = () => {
+    if (w.moves()) return clock <= 0;
+    const jump = step(turns + 1), far = jump.length();
+    return far < 0.1 ? clock <= 0 : clock <= -NEWS || w.runner.at.clone().sub(was).setY(0).distanceTo(jump) < far * 0.4;
+  };
   const change = () => {
-    turns++;
-    const { at } = w.runner, size = w.hero.root.scale.x / 1.12;
+    const jump = step(++turns);
+    const { at } = w.runner;
     smoke(at);
     spots.forEach((s, i) => gone[i] || s.y < -9 || smoke(s));
-    slots = order();
+    slots = order(turns);
     const next = slots[3]!;
-    // Whoever controls the real one moves it. The other browser hears about it with the next news.
-    if (w.moves()) {
-      const [x, z] = CORNERS[next]!, [ox, oz] = turns === 1 ? [0, 0] : CORNERS[mine]!;
-      at.x += (x - ox) * size;
-      at.z += (z - oz) * size;
-    }
+    // Whoever controls the real one moves it. The other browser saw it move just now.
+    if (w.moves()) at.add(jump);
     mine = next;
     hidden = SMOKE;
     clock = SHUFFLE;
@@ -356,7 +366,9 @@ const clones = (w: Wearer): Costume => {
   return {
     spots,
     update(dt, t, k) {
-      if ((clock -= dt) <= 0) change();
+      clock -= dt;
+      if (due()) change();
+      was.copy(w.runner.at);
       if (!turns) return;
       hidden = Math.max(0, hidden - dt);
       const { at, heading } = w.runner, size = w.hero.root.scale.x / 1.12, focus = w.focus(), from = Math.atan2(focus.x - at.x, focus.z - at.z), square = Math.max(0, Math.cos(heading - from)) ** 2;
