@@ -61,7 +61,7 @@ Built the interview as a durable workflow: script, then voice. Code fills in the
 Built the crowd. Friends open a link and yell weapons (`convex/crowd.ts`, `src/pages/Crowd.tsx`).
 
 ### 2026-12-26 - working tree
-Turned on AssemblyAI and measured it. The small model on our plan was bad at 3D coordinates: a black hole came back as one dome and fourteen copies of the same rod. We stopped asking for numbers. The model now says "bell top-left round 2 yellow" and code works out where that goes, so parts always touch. (`shared/blueprint.ts`, `shared/readRecipe.ts`, `shared/shapeWords.ts`).
+Turned on AssemblyAI and measured it. The small model on our plan was bad at 3D coordinates: a black hole came back as one dome and fourteen copies of the same rod. The model now says "bell top-left round 2 yellow" and code works out where that goes, so parts always touch. (`shared/blueprint.ts`, `shared/readRecipe.ts`, `shared/shapeWords.ts`).
 
 Added powers. The AI can now answer with a short scene made of 21 effects, from a cut to stopped time, and the engine plays it in order. (`shared/scene.ts`, `src/engine/weapons/scene.ts`).
 
@@ -77,7 +77,7 @@ What went wrong:
 
 - Running in a circle dodged everything. Attacks now aim ahead.
 
-A player asked who in real life would shout "fridge magnet". The game now knows real attacks by several hundred phrases. They need no AI call (`shared/moves.ts`, `src/engine/weapons/moves/`). The AI forge still takes everything else.
+A player asked who in real life would shout "fridge magnet". The game now knows several hundred real attacks without an AI call (`shared/moves.ts`, `src/engine/weapons/moves/`). The AI forge still takes everything else.
 
 Players asked for words that make you stronger, and for a game that takes skill. There are now 15 boosts, from wings to a cactus suit. Convex holds them per player and counts them into every blow, so both browsers agree. Each blow glints before it lands, so it can be parried. (`shared/boosts.ts`, `convex/duelBlows.ts`, `src/engine/actors/boosted.ts`).
 
