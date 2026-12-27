@@ -60,8 +60,8 @@ export interface Score {
   winner: number | null;
   lastWord: string | null;
   walkover: boolean;
+  rematch: boolean;
   usedKeys: string[];
-  interviewId: string | null;
   players: { nickname: string; outfit: Outfit; hp: number; kos: number; /** See shared/mana.ts. */ mana: Tank; /** See shared/hype.ts. */ hype: Hype; /** Health lost while a big attack counts down. */ strain: number; /** See shared/reasons.ts and shared/realm.ts. */ ails: Ail[]; realm: Realm | null; boosts: { kind: Boost; until: number }[] }[];
   struggle: Struggle | null;
   /** Stopped time, and how much of it this round has had. See shared/halt.ts. */

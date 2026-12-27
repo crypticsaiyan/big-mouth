@@ -5,8 +5,8 @@ import type { Runner } from "../actors/runner";
 export type Sample = number[];
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** What the hands can do. */
-export const DEEDS = ["punch", "swing", "shot", "rocket", "dive"] as const;
+/** What the hands can do. The last two answer a blow of the other player: `word` is its seq then, `use` its kind. */
+export const DEEDS = ["punch", "swing", "shot", "rocket", "dive", "parry", "dodge"] as const;
 /** One use of the hands, small enough to repeat in every message until the next one, so a lost message loses nothing. */
 export interface Deed {
   /** Counts up, so each is played once. */

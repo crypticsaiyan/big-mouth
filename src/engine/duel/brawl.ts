@@ -10,7 +10,7 @@ import { Things, type Thing } from "../weapons/things";
 import type { Fighter } from "./fighter";
 import { RING } from "./ring";
 import type { Studio } from "./studio";
-import { AUTO, type Aim, type Deed } from "./track";
+import { AUTO, DEEDS, type Aim, type Deed } from "./track";
 import type { Line, Word } from "./types";
 
 /** What the match lends to the hands. */
@@ -63,6 +63,8 @@ export class Brawl {
   readonly things: Things;
   /** The newest use of my hands, for the other browser. */
   deed: Deed | null = null;
+  /** Deeds waiting until the one before has gone out in a few samples. */
+  private next: Deed[] = [];
   private blows: Blows;
   private hands: Map<Fighter, Hands>;
   /** Server milliseconds, so a reload continues even if the wall clock changed. */
@@ -75,6 +77,8 @@ export class Brawl {
   private owed = new Map<string, { hits: number; upto: number; quiet: number; victim: Fighter }>();
   /** A perfect dodge counts once per thing. */
   private slipped = new Set<string>();
+  /** My blows whose parry or dodge this screen has shown already. */
+  private seen = new Set<number>();
 
   constructor(private s: Studio, private line: Line, private bout: Bout) {
     const root = s.weapons, { particles, sound, cam, marks } = s;
@@ -90,9 +94,11 @@ export class Brawl {
 
   clear(): void {
     this.deed = null;
+    this.next = [];
     this.owed.clear();
     this.ends = [];
     this.ahead.clear();
+    this.seen.clear();
     this.dives.clear();
     this.blows.clear();
     this.things.clear();
@@ -238,13 +244,14 @@ export class Brawl {
     if (!deed) return;
     this.seq = Math.max(this.seq + 1, Math.floor(this.line.now()));
     const done: Deed = { ...deed, seq: this.seq };
-    if (by === bout.me) this.deed = done;
+    if (by === bout.me) this.send(done);
     this.play(by, done);
   }
 
   /** The same in both browsers: how it looks, and what happens when it arrives. */
   play(by: Fighter, d: Deed): void {
     const { bout, things, blows } = this, foe = by === bout.me ? bout.rival : bout.me, id = this.words.get(d.word) ?? "", thing = things.all.get(id) ?? null, h = this.hands.get(by)!;
+    if (d.kind === "parry" || d.kind === "dodge") return this.answered(by, d);
     by.squared = 0.45;
     if (d.kind === "punch") {
       const step = MathUtils.clamp(d.use, 0, FISTS.length - 1);
@@ -326,11 +333,15 @@ export class Brawl {
     const small = d.kind === "shot" && what!.item.uses > 11, at = foe.base(new Vector3()).add(new Vector3(0, 1.2 * foe.boosts.size, 0)), melee = d.kind === "swing" || d.kind === "punch" || d.kind === "dive";
     if (foe.runner.untouchable) {
       if (judge && foe.runner.sharp && id && !this.slipped.has(id)) {
+        // A perfect one reaches the other screen as news of the word.
         this.slipped.add(id);
         this.settleUp(id);
         void this.line.slip(id, "dodge", d.use, [0, 0]);
         bout.perfect(foe);
-      } else if (!small) s.popups.add("Dodged", at.clone().setY(at.y + 1.3), P.teal, 0.42, 1, 1);
+      } else if (!small) {
+        s.popups.add("Dodged", at.clone().setY(at.y + 1.3), P.teal, 0.42, 1, 1);
+        this.answer("dodge", by, d);
+      }
       return;
     }
     if (foe.parrying > 0 || foe.boosts.has("mirror")) return this.parried(by, foe, d, id, at, melee, judge);
@@ -377,7 +388,15 @@ export class Brawl {
   /** Arms up in time: a blade flies out of the hand, a dive ends badly, a bullet goes somewhere else. */
   private parried(by: Fighter, foe: Fighter, d: Deed, id: string, at: Vector3, melee: boolean, judge: boolean): void {
     const { s, bout } = this, thing = this.things.all.get(id);
-    foe.boosts.end("mirror");
+    if (d.kind !== "shot" || !thing || thing.item.uses < 12) this.answer("parry", by, d);
+    // The server counts words and things, so only those use a mirror up. A bare hand bounces off it.
+    if (d.kind !== "punch" && foe.boosts.has("mirror")) {
+      foe.boosts.end("mirror");
+      if (judge && d.kind === "shot") {
+        this.settleUp(id);
+        bout.count(this.line.slip(id, "parry", d.use, [0, 0]));
+      }
+    }
     s.particles.impact(at, melee ? 1.4 : 0.8, P.tooth);
     s.particles.burst({ at, bit: "star", count: melee ? 16 : 6, color: ["#ffffff", P.bulb], speed: 12, size: 0.4, gravity: 8, life: 0.4 });
     s.sound.tink();
@@ -415,12 +434,48 @@ export class Brawl {
     }
   }
 
+  /**
+   * The other screen sees my arms or my roll too late, about two trips of the news after its blow landed there.
+   * So whoever was attacked tells it, and the attacker shows the same and pays for a parry.
+   */
+  private answer(kind: "parry" | "dodge", by: Fighter, d: Deed): void {
+    const { bout } = this;
+    if (bout.owns(by)) return void this.seen.add(d.seq);
+    this.seq = Math.max(this.seq + 1, Math.floor(this.line.now()));
+    this.send({ kind, seq: this.seq, word: d.seq, use: DEEDS.indexOf(d.kind), at: new Vector3(), hit: false });
+  }
+  /** Each sample carries one deed, so a new one waits until the last has gone out at least twice. */
+  private send(d: Deed): void {
+    if (this.next.length || !this.sentLast()) this.next.push(d);
+    else this.deed = d;
+  }
+  /** The fastest gun shoots every 65 ms. Its bullets go out once each, or the last ones would come seconds late. */
+  private sentLast(): boolean {
+    return !this.deed || this.line.now() - this.deed.seq >= (this.deed.kind === "shot" ? 60 : 110);
+  }
+  /** The rival answers one of my blows. */
+  private answered(foe: Fighter, a: Deed): void {
+    const { bout, s } = this, by = bout.me, kind = DEEDS[a.use];
+    if (this.seen.has(a.word) || !kind || !bout.live()) return;
+    this.seen.add(a.word);
+    const at = foe.base(new Vector3()).add(new Vector3(0, 1.2 * foe.boosts.size, 0));
+    if (a.kind === "parry") return this.parried(by, foe, { seq: a.word, kind, word: 0, use: 0, at, hit: false }, "", at, kind === "swing" || kind === "punch" || kind === "dive", false);
+    s.popups.add("Dodged", at.clone().setY(at.y + 1.3), P.teal, 0.42, 1, 1);
+  }
+
   /* ---------------- frame ---------------- */
 
   update(dt: number, t: number): void {
     const { bout, things, s } = this;
     // Repeat for several relay batches, then retire the deed before a reconnect can replay it.
     if (this.deed && this.line.now() - this.deed.seq > 1500) this.deed = null;
+    if (this.next.length && this.sentLast()) {
+      // A new number, so the other side does not drop it as old. My blows remember theirs.
+      const d = this.next.shift()!, old = d.seq;
+      d.seq = this.seq = Math.max(this.seq + 1, Math.floor(this.line.now()));
+      if (this.seen.has(old)) this.seen.add(d.seq);
+      this.deed = d;
+    }
     this.blows.update(dt);
     const ending = this.ends;
     this.ends = ending.filter((step) => !step(dt));

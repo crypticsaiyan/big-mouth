@@ -62,7 +62,7 @@ it("resumes a pair of wings with one dive left", () => {
 
 it("stops sending the previous round's last punch", () => {
   const brawl = Object.assign(Object.create(Brawl.prototype), {
-    deed: { seq: 44 }, owed: new Map(), ahead: new Set(), dives: new Map(), hands: new Map(), blows: { clear() {} }, things: { clear() {} }, s: { hud: { set() {} } },
+    deed: { seq: 44 }, next: [], seen: new Set(), owed: new Map(), ahead: new Set(), dives: new Map(), hands: new Map(), blows: { clear() {} }, things: { clear() {} }, s: { hud: { set() {} } },
   }) as Brawl;
   brawl.clear();
   expect(brawl.deed).toBeNull();
@@ -81,7 +81,7 @@ it("continues pushing from the latest total after a reload mid-clash", () => {
 
 it("does not repeat a long finished punch to a new observer", () => {
   const brawl = Object.assign(Object.create(Brawl.prototype), {
-    deed: { seq: 1 }, line: { now: () => 5000 }, bout: {}, hands: new Map(), owed: new Map(), ends: [],
+    deed: { seq: 1 }, next: [], seen: new Set(), line: { now: () => 5000 }, bout: {}, hands: new Map(), owed: new Map(), ends: [],
     blows: { update() {} }, things: { all: new Map(), update() {} }, show() {}, s: { stage: { camera: {} } },
   }) as Brawl;
   brawl.update(0.02, 5);
