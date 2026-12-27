@@ -1,11 +1,13 @@
 import { Component, type ReactNode } from "react";
 
 /**
- * Error reporting. Off when VITE_SENTRY_DSN is not set, and then not even downloaded. Never sends what a player said,
- * their nickname or their key: only what broke, in which part of the show, on what kind of graphics.
+ * Sentry: errors, how long a shout takes to become a weapon, and logs. Off when VITE_SENTRY_DSN is not set, and then not
+ * even downloaded. Never sends what a player said, their nickname or their key, so there is no session replay either.
  */
 const dsn = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 type Sentry = typeof import("@sentry/react");
+
+const SHOUT = "shout to weapon";
 
 let sentry: Promise<Sentry> | null = null;
 /** The first page does not wait for it. Whatever breaks before that is told afterwards. */
@@ -15,7 +17,12 @@ function tell(say: (s: Sentry) => void): void {
     s.init({
       dsn,
       environment: import.meta.env.MODE,
-      tracesSampleRate: 0.2,
+      release: import.meta.env.VITE_RELEASE as string | undefined,
+      dataCollection: { userInfo: false, cookies: false, httpBodies: [], urlQueryParams: false },
+      // Every shout is measured. Page loads are many and alike, so one in five is enough once real people play.
+      tracesSampler: ({ name }) => (import.meta.env.DEV || name === SHOUT ? 1 : 0.2),
+      // Convex talks over a socket. No other server should get our headers.
+      tracePropagationTargets: [],
       integrations: [s.browserTracingIntegration()],
       beforeBreadcrumb: (crumb) => (crumb.category === "ui.input" || crumb.category === "console" ? null : crumb),
     });
@@ -35,6 +42,15 @@ export function noteFailure(part: Part, error: unknown, extra: Record<string, st
     scope.setExtras(extra);
     s.captureException(error instanceof Error ? error : new Error(String(error)));
   }));
+}
+
+/** How long a player waited between the shout and the weapon, the number this game lives from. */
+export function timeShout(mode: "boss" | "duel", began: number, outcome: string): void {
+  const ms = Math.round(performance.now() - began), end = Date.now();
+  tell((s) => {
+    s.startInactiveSpan({ name: SHOUT, op: "game.shout", forceTransaction: true, startTime: (end - ms) / 1000, attributes: { mode, outcome } }).end(end / 1000);
+    s.logger.info(SHOUT, { mode, outcome, ms });
+  });
 }
 
 /** Tags every later report with where in the show the player is. */

@@ -4,6 +4,7 @@ import type { Line, Reply, Score, Word } from "../engine/duel/types";
 import { shownOutfit } from "./closet";
 import { convex, me, patient } from "./backend";
 import { Peer } from "./peer";
+import { timeShout } from "./watchdog";
 
 const BEAT_MS = 2500;
 
@@ -96,10 +97,13 @@ export class DuelLine implements Line {
     void convex.mutation(api.crowd.grab, { me, shoutId: id }).catch(() => {});
   }
 
-  say(shout: string, bot: boolean, spot: number[]): Promise<Reply> {
+  async say(shout: string, bot: boolean, spot: number[]): Promise<Reply> {
     const shoutId = !bot && this.caught?.text === shout ? this.caught.id : undefined;
     if (shoutId) this.caught = null;
-    return patient<Reply, Reply>(convex.action(api.duelWords.say, { duelId: this.duelId, me, shout, bot, spot, ...(shoutId ? { shoutId } : {}) }), 7000, { status: "offline" });
+    const began = performance.now();
+    const reply = await patient<Reply, Reply>(convex.action(api.duelWords.say, { duelId: this.duelId, me, shout, bot, spot, ...(shoutId ? { shoutId } : {}) }), 7000, { status: "offline" });
+    if (!bot) timeShout("duel", began, reply.status);
+    return reply;
   }
 
   async land(word: string, share: number, spot: number[]): Promise<void> {
