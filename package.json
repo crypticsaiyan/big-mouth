@@ -15,7 +15,8 @@
     "sculpt": "node art/bake.ts",
     "bench": "esbuild scripts/forge-bench.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/forge-bench.mjs --log-level=error && node node_modules/.cache/forge-bench.mjs",
     "bench:rants": "esbuild scripts/rant-bench.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/rant-bench.mjs --log-level=error && node node_modules/.cache/rant-bench.mjs",
-    "deploy": "npx @convex-dev/static-hosting deploy"
+    "build:release": "npm run build -- --sourcemap hidden && sentry sourcemap upload rj-ce/big-mouth dist --release $VITE_RELEASE && find dist -name '*.map' -delete",
+    "deploy": "sh scripts/deploy.sh"
   },
   "dependencies": {
     "@convex-dev/presence": "^0.4.1",
