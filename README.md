@@ -4,7 +4,7 @@
 
 A 3D fighting game in the browser where your mouth is your weapon. Say any attack and it happens, but each idea works only once, for both of you.
 
-- **Mic check.** Before a match you say "fireball" once and see that the game hears you. Or you type; everything works without a microphone.
+- **Mic check.** Before a match you say "fireball" once and see that the game hears you. You can pick another microphone there, which helps when a Bluetooth headset makes the game sound muffled. Or you type; everything works without a microphone.
 - **Player against player.** Press one button and fight whoever else is there, or send a friend a link. First to two knockouts wins. If nobody shows up within nine seconds, a practice bot steps in, and it says that it is one. You pick easy, normal or hard, and it gets careless when it is far ahead.
 - **Real moves, no waiting.** "Uppercut", "roundhouse kick", "fireball", "machine gun", "fire dragon", "ghost train", "falling piano", "grim reaper": 64 kinds of attack, each with its own body language and effects, reached by several hundred phrases. Twists work too: an ice punch freezes, a thunder punch strikes. Anything else goes to the AI forge.
 - **Say it, hold it.** "Katana", "shotgun" or "rocket launcher" falls into the arena. Whoever gets there first picks it up, even if the other one said it. Then aim and click: 34 weapons have a model of their own, swords break after a few swings, guns run empty, and a parried swing knocks the weapon out of the hand.

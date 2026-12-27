@@ -18,6 +18,7 @@ interface Props {
   /** A match against somebody online, or a private one for a friend. */
   onDuel(kind: "find" | "host"): void;
   onCloset(): void;
+  onMic(): void;
 }
 
 /** Bosses remember earlier fights. Whoever does not like that is a stranger again after one click. */
@@ -34,7 +35,7 @@ function Forget() {
   );
 }
 
-export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset }: Props) {
+export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset, onMic }: Props) {
   const armory = useQuery(api.armory.showcase);
   const latest = armory?.newest[0];
   return (
@@ -72,6 +73,7 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
           <button data-go="show" onClick={() => onStart("full")} disabled={!ready}>Three boss show</button>
           <a href="/wall">Interview wall</a>
           <a href="/crowd">Join a crowd</a>
+          <button data-go="ears" onClick={onMic} disabled={!ready}>Microphone</button>
         </nav>
       </div>
       {!failed && <button className="btn open-closet" onClick={onCloset} disabled={!ready}>Change clothes</button>}

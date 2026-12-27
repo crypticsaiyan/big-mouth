@@ -231,6 +231,10 @@ fieldset { border: 0; min-width: 0; }
 .mic-check .row { align-items: flex-end; gap: 12px; }
 .mic-check .btn-main { font-size: 1.35rem; padding: 18px 30px 19px; }
 .btn-small { font-size: 1rem; padding: 12px 20px 13px; }
+.mic-pick { margin: 0 0 20px; }
+.mic-pick label { display: flex; align-items: center; gap: 12px; }
+.mic-pick select { flex: 1; min-width: 0; background: var(--deep); color: var(--cream); border: 0; border-bottom: 3px solid var(--teal); padding: 9px 10px; font: inherit; }
+.mic-pick p { margin: 8px 0 0; color: var(--lilac); font-size: 0.95rem; }
 .mic-word { margin: 18px 0 14px; font: 400 clamp(2.4rem, 5vw, 3.5rem)/1 var(--display); text-transform: uppercase; color: var(--orange); overflow-wrap: anywhere; }
 .mic-word.is-heard { color: var(--teal); animation: slam 0.25s both var(--out); }
 .mic-meter { --lit: 0; display: flex; gap: 4px; height: 30px; }

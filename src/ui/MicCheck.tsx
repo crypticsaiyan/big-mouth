@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LISTEN } from "../engine/duel/bot";
 import type { Game } from "../engine/game";
 import type { Voice } from "../voice/choice";
+import { ears, savedEar, saveEar, type Ear } from "../voice/devices";
 import { Mic, type MicState } from "../voice/mic";
 
 interface Props {
@@ -21,6 +22,8 @@ export function MicCheck({ game, onChoice, onBack }: Props) {
   const [partial, setPartial] = useState("");
   const [word, setWord] = useState("");
   const [tries, setTries] = useState(0);
+  const [found, setFound] = useState<Ear[]>([]);
+  const [ear, setEar] = useState(savedEar);
   const main = useRef<HTMLButtonElement>(null);
   const meter = useRef<HTMLDivElement>(null);
   const level = useRef(0);
@@ -54,11 +57,23 @@ export function MicCheck({ game, onChoice, onBack }: Props) {
   const listen = () => {
     game.sound.unlock();
     setTries(0);
+    setWord("");
     void mic.start([...LISTEN], true);
   };
 
   useEffect(() => () => mic.stop(), [mic]);
-  useEffect(() => main.current?.focus(), [stage]);
+  useEffect(() => {
+    if (!(document.activeElement instanceof HTMLSelectElement)) main.current?.focus();
+  }, [stage]);
+  // The names are known once a microphone is open, and change when somebody plugs one in.
+  const open = state === "ready" || state === "on";
+  useEffect(() => {
+    if (!open) return;
+    const look = () => void ears().then(setFound);
+    look();
+    navigator.mediaDevices.addEventListener("devicechange", look);
+    return () => navigator.mediaDevices.removeEventListener("devicechange", look);
+  }, [open]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -109,6 +124,25 @@ export function MicCheck({ game, onChoice, onBack }: Props) {
           : tries ? "We did not get that. Say FIREBALL again, a bit louder."
           : "Say FIREBALL. The bricks light up when we hear you."}
       </p>
+      {stage !== "ask" && found.length > 1 && (
+        <div className="mic-pick">
+          <label>
+            Microphone
+            <select
+              value={found.some((e) => e.id === ear) ? ear : ""}
+              onChange={(e) => {
+                saveEar(e.target.value);
+                setEar(e.target.value);
+                listen();
+              }}
+            >
+              <option value="">Chosen by your computer</option>
+              {found.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+          </label>
+          <p>Game sounds muffled? Bluetooth headsets do that while their microphone is on. Pick another one here.</p>
+        </div>
+      )}
       <div className="row">
         {stage === "failed" ? (
           <>

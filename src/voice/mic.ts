@@ -1,6 +1,7 @@
 import { api } from "../../convex/_generated/api";
 import { convex, me } from "../net/backend";
 import { noteFailure } from "../net/watchdog";
+import { savedEar } from "./devices";
 
 /** "ready" hears the room but sends nothing yet. */
 export type MicState = "off" | "starting" | "ready" | "on" | "unavailable";
@@ -77,7 +78,7 @@ export class Mic {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser has no microphone access. Typing works.");
       const [stream, token] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }),
+        this.open(savedEar()),
         patient ? null : convex.action(api.voice.token, { me }),
       ]);
       if (turn !== this.turn) {
@@ -110,6 +111,17 @@ export class Mic {
     } catch (error) {
       if (turn === this.turn) this.refuse(error);
     }
+  }
+
+  /** The microphone the player picked. When it is not plugged in today, the one the computer prefers. */
+  private open(ear: string): Promise<MediaStream> {
+    const how = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    const any = () => navigator.mediaDevices.getUserMedia({ audio: how });
+    if (!ear) return any();
+    return navigator.mediaDevices.getUserMedia({ audio: { ...how, deviceId: { exact: ear } } }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "NotAllowedError") throw error;
+      return any();
+    });
   }
 
   /** Two loud pieces in a row are a voice and not the click of a button. */

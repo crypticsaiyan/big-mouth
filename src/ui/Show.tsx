@@ -32,6 +32,8 @@ import { useGame } from "./useGame";
 import { DuelCard } from "./Versus";
 
 const NO_WORDS: HotWord[] = [];
+/** The title comes back first, then its button can have the focus. */
+const focusOn = (go: string) => setTimeout(() => document.querySelector<HTMLElement>(`[data-go="${go}"]`)?.focus());
 
 /** The whole show: title, fight, recap, interview, next opponent. The engine owns the fight, this owns the order of events. */
 export default function Show({ invited }: { /** The code in a link from a friend. */ invited?: string }) {
@@ -163,8 +165,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
           game={game}
           onBack={() => {
             setGate(null);
-            // The title comes back first, then its button can have the focus.
-            setTimeout(() => document.querySelector<HTMLElement>(`[data-go="${gate.from}"]`)?.focus());
+            focusOn(gate.from);
           }}
           onChoice={(v) => {
             choose(v);
@@ -174,7 +175,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
         />
       )}
       {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onCancel={match.leave} />}
-      {hud.phase === "title" && !dressing && !gate && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} />}
+      {hud.phase === "title" && !dressing && !gate && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} />}
       <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} />
       <Cut cut={hud.cut} face={hud.face} />
       {fighting && !touch && (
