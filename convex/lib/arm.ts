@@ -2,11 +2,13 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { product } from "../../shared/boosts";
 import { duelHit, EDGE } from "../../shared/duel";
+import { HOT, hotIn } from "../../shared/hotWords";
 import { CALM, filled, HYPE, spendHype, unlocked } from "../../shared/hype";
 import { MANA, manaNow } from "../../shared/mana";
 import { despair } from "../../shared/reasons";
 import { LAWS, priceIn, REALM, stands } from "../../shared/realm";
 import type { Recipe } from "../../shared/recipe";
+import { latest } from "../hotWords";
 import { countdown } from "./bigOnes";
 import { postEvent } from "./feed";
 import { boostsOf, editPlayer, gain } from "./match";
@@ -37,7 +39,9 @@ export const waste = async (ctx: MutationCtx, duel: Doc<"duels">, seat: number):
 export async function arm(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"casts">, made: { recipe: Recipe; source: "starter" | "armory" | "forged" | "word"; inventor: string; worldFirst: boolean }) {
   const speaker = duel.players[cast.seat]!;
   const now = Date.now(), { realm } = speaker, place = stands(realm, now) ? (LAWS[realm.world]!.deals ?? REALM.deals) : 1;
-  const worth = duelHit(made.recipe, await earlier(ctx, duel._id, cast.seat), product(boostsOf(duel, cast.seat).map((b) => b.kind), "deals") * (speaker.edge ? EDGE : 1) * place * despair(made.recipe, speaker.hp));
+  const hot = hotIn(cast.key, (await latest(ctx)).map((h) => h.word), duel.usedKeys) !== null;
+  const worth = duelHit(made.recipe, await earlier(ctx, duel._id, cast.seat), product(boostsOf(duel, cast.seat).map((b) => b.kind), "deals") * (speaker.edge ? EDGE : 1) * place * (hot ? HOT.duel : 1) * despair(made.recipe, speaker.hp));
+  if (hot && worth.amount > 0) worth.hot = true;
   worth.cost = priceIn(worth.cost, realm, duel.players[1 - cast.seat]!.realm, now);
   if (speaker.edge && worth.amount > 0) duel = await editPlayer(ctx, duel, cast.seat, { edge: false });
   if (!cast.final && duel.state === "live") {

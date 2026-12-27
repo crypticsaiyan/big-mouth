@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { ailValidator, boostValidator, chargeValidator, haltValidator, hypeValidator, tankValidator, bossValidator, loserValidator, outfitValidator, realmValidator, recipeValidator, sourceValidator, struggleValidator, worthValidator } from "./lib/validators";
+import { ailValidator, boostValidator, chargeValidator, haltValidator, hotWordValidator, hypeValidator, tankValidator, tapesValidator, bossValidator, loserValidator, outfitValidator, realmValidator, recipeValidator, sourceValidator, struggleValidator, worthValidator } from "./lib/validators";
 
 export default defineSchema({
   /** The world armory. One row per idea, forever, with the name of whoever said it first. */
@@ -30,6 +30,8 @@ export default defineSchema({
     damage: v.number(),
     /** What the player wore. The boss complains about it in the interview. */
     outfit: v.optional(outfitValidator),
+    /** What the boss knows from earlier visits. See tapes.ts. */
+    tapes: v.optional(tapesValidator),
     roomId: v.optional(v.id("rooms")),
   }).index("by_player", ["playerKey"]),
 
@@ -184,6 +186,9 @@ export default defineSchema({
 
   /** Where a player is, for pairs whose networks forbid a direct line between the browsers. One row per seat, overwritten. */
   moves: defineTable({ duelId: v.id("duels"), seat: v.number(), data: v.string() }).index("by_duel", ["duelId", "seat"]),
+
+  /** Words from the news that hit harder. The newest row counts. See hotWords.ts. */
+  hotWords: defineTable({ words: v.array(hotWordValidator) }),
 
   /** Running totals for the title screen. */
   totals: defineTable({ name: v.string(), value: v.number() }).index("by_name", ["name"]),

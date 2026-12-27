@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server";
 import { recipeValidator } from "./lib/validators";
+import { NEWSROOM } from "../shared/hotWords";
 import { KIT } from "../shared/recipe";
 import { senseOf } from "../shared/sense";
 import { bump, total } from "./lib/totals";
@@ -31,7 +32,7 @@ export const showcase = query({
   handler: async (ctx) => {
     const tidy = (w: { recipe: { name: string; line: string }; inventor: string; uses: number }) => ({ name: w.recipe.name, line: w.recipe.line, inventor: w.inventor, uses: w.uses });
     // Old entries that are no attack stay stored, but nobody has to see them. So look at a few more than are shown.
-    const real = (w: { recipe: { name: string; side?: string } }) => senseOf(w.recipe.name) !== "nonsense" && w.recipe.side !== "gift" && w.recipe.side !== "self";
+    const real = (w: { inventor: string; recipe: { name: string; side?: string } }) => w.inventor !== NEWSROOM && senseOf(w.recipe.name) !== "nonsense" && w.recipe.side !== "gift" && w.recipe.side !== "self";
     const newest = (await ctx.db.query("weapons").order("desc").take(80)).filter(real).slice(0, 12);
     const favorites = (await ctx.db.query("weapons").withIndex("by_uses").order("desc").take(60)).filter(real).slice(0, 6);
     return { count: await total(ctx, "weapons"), knockouts: await total(ctx, "knockouts"), newest: newest.map(tidy), favorites: favorites.map(tidy) };

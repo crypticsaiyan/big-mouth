@@ -32,8 +32,11 @@ export const recipeValidator = v.object({
 /** What a word is worth in a match. See shared/duel.ts. */
 export const worthValidator = v.object({
   side: oneOf(SIDES), amount: v.number(), feeds: v.number(), stings: v.number(), heals: v.number(), variety: v.number(), stale: v.boolean(), seconds: v.optional(v.number()),
-  cost: v.optional(v.number()), big: v.optional(v.boolean()),
+  cost: v.optional(v.number()), big: v.optional(v.boolean()), hot: v.optional(v.boolean()),
 });
+/** See shared/hotWords.ts and shared/tapes.ts. */
+export const hotWordValidator = v.object({ word: v.string(), attack: v.string(), headline: v.string(), url: v.string() });
+export const tapesValidator = v.object({ fights: v.number(), favorites: v.array(v.string()) });
 /** Mana as it was at one moment, and a big attack that is counting down. See shared/mana.ts. */
 export const tankValidator = v.object({ left: v.number(), at: v.number() });
 export const chargeValidator = v.object({ cast: v.id("casts"), at: v.number(), hurt: v.number(), scene: v.optional(v.boolean()), /** The next countdown waits this long after it. */ lull: v.optional(v.number()) });
