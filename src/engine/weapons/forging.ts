@@ -68,7 +68,7 @@ export class Forging {
     this.word.root.position.copy(v);
     this.word.root.quaternion.copy(camera);
     this.mouth(v);
-    const from = this.word.root.worldToLocal(v.clone());
+    const from = this.word.root.worldToLocal(v);
 
     if (this.slam < 0) {
       letters.forEach((l, i) => {

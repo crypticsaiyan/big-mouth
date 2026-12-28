@@ -38,6 +38,7 @@ const SPECS: Record<BossId, WarriorSpec> = {
 
 export interface Cast {
   kit: Kit;
+  bringRest(): void;
   boss(id: BossId): Warrior;
   /** The hero in other clothes. */
   hero(outfit: Outfit): Promise<Hero>;
@@ -49,7 +50,13 @@ export async function loadCast(outfit: Outfit, first: BossId = "rustalot"): Prom
   const bodies = new Map<BossId, Body>();
   const bring = async (id: BossId) => void bodies.set(id, await kit.boss(id));
   const hero = async (o: Outfit) => new Hero(await kit.hero(o));
-  const [start] = await Promise.all([hero(outfit), bring("rustalot"), bring(first)]);
-  void bring("soup").then(() => bring("champion")).catch(() => {});
-  return { kit, first: start, hero, boss: (id) => new Warrior({ ...SPECS[id], ...kit.build?.[id] }, bodies.get(id) ?? bodies.get("rustalot")!) };
+  const [start] = await Promise.all([hero(outfit), bring("rustalot"), first !== "rustalot" && bring(first)]);
+  // A duel or a one-minute trial never needs the other bosses.
+  let loading = false;
+  function bringRest() {
+    if (loading) return;
+    loading = true;
+    void bring("soup").then(() => bring("champion")).catch(() => { loading = false; });
+  }
+  return { kit, bringRest, first: start, hero, boss: (id) => new Warrior({ ...SPECS[id], ...kit.build?.[id] }, bodies.get(id) ?? bodies.get("rustalot")!) };
 }

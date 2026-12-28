@@ -23,6 +23,8 @@ export class Cloth {
   private rest: Vector3[] = [];
   private now: Vector3[] = [];
   private old: Vector3[] = [];
+  private points: Vector3[];
+  private solid: { from: Group; to: Group; a: Vector3; b: Vector3; radius: number; r: number }[];
   private bones: Object3D[] = [];
   private links: [number, number, number, number][] = [];
   private spare = 0;
@@ -70,6 +72,8 @@ export class Cloth {
     });
     this.now = this.rest.map((p) => p.clone());
     this.old = this.rest.map((p) => p.clone());
+    this.points = this.rest.map(() => new Vector3());
+    this.solid = spec.body.map(([from, to, radius]) => ({ from: rig.get(from), to: rig.get(to), a: new Vector3(), b: new Vector3(), radius, r: 0 }));
     const link = (i: number, j: number, stiffness: number) => this.links.push([i, j, this.rest[i]!.distanceTo(this.rest[j]!), stiffness]);
     for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) {
       const i = r * COLS + k;
@@ -102,7 +106,8 @@ export class Cloth {
     const { root } = this.rig, joint = this.rig.get(this.spec.joint);
     root.updateMatrixWorld(true);
     const scale = root.scale.z;
-    const goal = this.rest.map((p) => p.clone().applyMatrix4(joint.matrixWorld));
+    const goal = this.points, solid = this.solid;
+    for (let i = 0; i < goal.length; i++) goal[i]!.copy(this.rest[i]!).applyMatrix4(joint.matrixWorld);
     const moved = root.position.distanceTo(this.last);
     if (!(moved < 2.5)) this.now.forEach((p, i) => (p.copy(goal[i]!), this.old[i]!.copy(p)));
     else if (dt > 0 && moved > FAST * dt) {
@@ -113,7 +118,11 @@ export class Cloth {
     this.last.copy(root.position);
     toBody.copy(joint.matrixWorld).invert();
     this.spare = Math.min(this.spare + dt, STEP * 6);
-    const solid = this.spec.body.map(([from, to, r]) => ({ a: this.rig.get(from).getWorldPosition(new Vector3()), b: this.rig.get(to).getWorldPosition(new Vector3()), r: r * scale }));
+    for (const s of solid) {
+      s.a.setFromMatrixPosition(s.from.matrixWorld);
+      s.b.setFromMatrixPosition(s.to.matrixWorld);
+      s.r = s.radius * scale;
+    }
     const { hold } = this.spec, drop = (this.spec.gravity ?? 16) * STEP * STEP;
     while (this.spare >= STEP) {
       this.spare -= STEP;
@@ -130,7 +139,8 @@ export class Cloth {
         p.lerp(goal[i]!, hold[Math.min(r, hold.length - 1)]!);
       }
       for (let n = 0; n < 4; n++) {
-        for (const [i, j, rest, stiffness] of this.links) {
+        for (const link of this.links) {
+          const i = link[0], j = link[1], rest = link[2], stiffness = link[3];
           const p = this.now[i]!, o = this.now[j]!;
           a.copy(o).sub(p);
           const long = a.length() || 0.0001;
@@ -166,7 +176,8 @@ export class Cloth {
     }
     // Paused time still moves the cloth along with the body.
     inv.copy(root.matrixWorld).invert();
-    const seen = this.now.map((p) => p.clone().applyMatrix4(inv));
+    const seen = this.points;
+    for (let i = 0; i < seen.length; i++) seen[i]!.copy(this.now[i]!).applyMatrix4(inv);
     this.bones.forEach((bone, i) => {
       this.frame(seen, i, bone.matrix);
       bone.matrixWorldNeedsUpdate = true;

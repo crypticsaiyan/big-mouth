@@ -150,13 +150,18 @@ export class MoveStage {
 
   close(): void {
     this.w.squash(0);
-    this.root.removeFromParent();
-    this.root.traverse((o) => {
-      if (!(o instanceof Mesh) || !o.userData.own) return;
-      if (!SHARED.has(o.geometry)) o.geometry.dispose();
-      (o.material as Material).dispose();
-    });
+    clearProps(this.root);
   }
+}
+
+/** An interrupted move leaves its props on the weapon's layer. */
+export function clearProps(root: Group): void {
+  root.removeFromParent();
+  root.traverse((o) => {
+    if (!(o instanceof Mesh) || !o.userData.own) return;
+    if (!SHARED.has(o.geometry)) o.geometry.dispose();
+    (o.material as Material).dispose();
+  });
 }
 
 const SHARED = new Set<BufferGeometry>();

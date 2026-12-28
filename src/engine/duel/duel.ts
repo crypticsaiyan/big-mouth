@@ -808,10 +808,10 @@ export class Duel {
     this.struggle(real, now);
     const frozen = this.stopTime(now);
     const { me, rival, locked } = this, pace = (f: Fighter) => (f === frozen ? 0 : dt);
-    if (!frozen) this.returns = this.returns.filter((step) => !step(dt));
+    if (!frozen && this.returns.length) this.returns = this.returns.filter((step) => !step(dt));
     if (!this.bot) rival.parrying = this.track.parrying ? 0.05 : 0;
     this.point(yaw);
-    this.litter = this.litter.filter((a) => a.word.seat === frozen?.seat || !a.step!(dt) || void a.weapon.dispose());
+    if (this.litter.length) this.litter = this.litter.filter((a) => a.word.seat === frozen?.seat || !a.step!(dt) || void a.weapon.dispose());
     // A power is a scene: everybody else waits until it is over.
     for (const f of [me, rival]) if ((!locked || f.staged) && f !== frozen) this.fight(f, dt);
     const free = (state === "live" && this.live && !locked) || (state === "final" && !locked);
@@ -989,7 +989,7 @@ export class Duel {
     const { me, rival, s } = this;
     if (s.cam.locked || !this.live) {
       // The lens keeps all of them in the picture and does not tell who is real.
-      this.mine.at.copy(rival.boosts.middle).setY(rival.runner.at.y + AIM * rival.boosts.size);
+      rival.boosts.center(this.mine.at).setY(rival.runner.at.y + AIM * rival.boosts.size);
       this.mine.on = AUTO;
       me.eyes.copy(this.mine.at);
     } else {
@@ -1497,7 +1497,7 @@ export class Duel {
   /** Whoever the picture is about right now. */
   focus(out: Vector3): Vector3 {
     const f = this.rival.staged || this.rival.act?.step ? this.me : this.rival;
-    return out.copy(f.boosts.middle).setY(f.runner.at.y + AIM);
+    return f.boosts.center(out).setY(f.runner.at.y + AIM);
   }
 
   dispose(): void {

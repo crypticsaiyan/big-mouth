@@ -490,8 +490,7 @@ export class Brawl {
       this.deed = d;
     }
     this.blows.update(dt);
-    const ending = this.ends;
-    this.ends = ending.filter((step) => !step(dt));
+    if (this.ends.length) this.ends = this.ends.filter((step) => !step(dt));
     for (const thing of things.all.values()) {
       const word = bout.known.get(thing.id);
       if (word && !this.ahead.has(thing.id)) this.agree(thing, word);

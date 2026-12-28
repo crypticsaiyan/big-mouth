@@ -23,6 +23,7 @@ export interface Chip {
   color: string;
 }
 
+const EMPTY: readonly Vector3[] = [];
 const HANGS = /balloon|umbrella|parachute|kite|helicopter|propeller|drone|bird/i, CARRIES = /carpet|board|cloud|broom|saucer|ufo|surf|rug|bed|disc/i;
 
 /** Everything that makes one fighter stronger right now: the numbers, how long they last, and how it looks. */
@@ -75,7 +76,7 @@ export class Boosted {
   }
   /** Where the copies stand, for whoever aims at the wrong one. */
   get decoys(): readonly Vector3[] {
-    return this.on.get("clones")?.costume?.spots ?? [];
+    return this.on.get("clones")?.costume?.spots ?? EMPTY;
   }
   /** Somebody hit copy number `i`. True when there was one. */
   pop = (i: number): boolean => this.on.get("clones")?.costume?.pop?.(i) ?? false;
@@ -85,8 +86,16 @@ export class Boosted {
   }
   /** The middle of them: all that an honest camera may know. */
   get middle(): Vector3 {
-    const all = this.bodies;
-    return all.reduce((sum, b) => sum.add(b), new Vector3()).divideScalar(all.length);
+    return this.center(new Vector3());
+  }
+  center(out: Vector3): Vector3 {
+    out.copy(this.runner.at);
+    let count = 1;
+    for (const spot of this.decoys) if (spot.y > -9) {
+      out.add(spot);
+      count++;
+    }
+    return out.divideScalar(count);
   }
   /** The body that a boss or the practice bot goes for. `copy` is its number, or -1. */
   get guess(): { at: Vector3; copy: number } {

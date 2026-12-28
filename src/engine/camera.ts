@@ -32,6 +32,8 @@ export class CameraMan {
   private trauma = 0;
   private shot: Shot | null = null;
   private shotTime = 0;
+  private goal = new Vector3();
+  private ahead = new Vector3();
   private pos = new Vector3(0, 6, 16);
   private look = new Vector3(0, 3, 0);
   private fov = 42;
@@ -145,11 +147,11 @@ export class CameraMan {
     const back = this.more + this.grown * 3.6 + (this.snug ? (portrait ? 7.6 : 5) + this.close * 0.6 : (portrait ? 9 : 7.5) + this.close * 2);
     // Far enough over the shoulder that nobody hides behind their own back.
     const side = (portrait ? 0.25 : this.snug ? 2.35 : 1.3) + this.grown * (portrait ? 0.4 : 1.9);
-    const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const flat = Math.cos(this.pitch) * back;
     // A jump only nudges the lens. Somebody who flies takes it along, or they would leave the picture.
     const lift = Math.min(hero.y, 1.2) * 0.4 + Math.max(0, hero.y - 1.2) * 0.95;
-    const goal = new Vector3(hero.x - s * flat - c * side, Math.max(0.7, (this.snug ? (portrait ? 3.7 : 2.45) : portrait ? 4.2 : 3.15) + this.close * 0.45 + this.grown * 1.7 + lift + Math.sin(this.pitch) * back), hero.z - c * flat + s * side);
+    const goal = this.goal.set(hero.x - s * flat - c * side, Math.max(0.7, (this.snug ? (portrait ? 3.7 : 2.45) : portrait ? 4.2 : 3.15) + this.close * 0.45 + this.grown * 1.7 + lift + Math.sin(this.pitch) * back), hero.z - c * flat + s * side);
     // With the back to the fence the lens floats up over the heads of the crowd, so the hero never leaves the picture.
     const r = Math.hypot(goal.x, goal.z);
     const fence = MathUtils.smoothstep(r, SIZE.fence - 2.7, SIZE.fence + 1.3);
@@ -162,7 +164,7 @@ export class CameraMan {
     // Look past the hero at the boss.
     const ahead = 5.5;
     const rise = this.close * tall * 0.09;
-    const look = new Vector3(hero.x + s * ahead - c * side * 0.55, (this.snug ? 1.15 : portrait ? 1.7 : 1.95) - fence * 0.7 + rise + lift - Math.sin(this.pitch) * 5, hero.z + c * ahead + s * side * 0.55);
+    const look = this.ahead.set(hero.x + s * ahead - c * side * 0.55, (this.snug ? 1.15 : portrait ? 1.7 : 1.95) - fence * 0.7 + rise + lift - Math.sin(this.pitch) * 5, hero.z + c * ahead + s * side * 0.55);
     const k = this.jump ? 1 : 1 - Math.exp(-dt * urgency * (this.rested < 0.3 ? 2.2 : 1));
     this.pos.lerp(goal, k);
     // Aiming by hand has to feel like the hand.

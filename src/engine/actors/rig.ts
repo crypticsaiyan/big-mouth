@@ -34,6 +34,7 @@ interface Joint {
   /** Current animated offset from rest: rotation (radians), then position. */
   now: number[];
   from: number[];
+  extra: number[];
   parent: string | null;
   loose: Loose | null;
   /** Rotation shown on screen and its speed, when loose. */
@@ -58,7 +59,7 @@ export class Rig {
     node.position.set(...at);
     for (const c of children) node.add(c);
     (typeof parent === "string" ? this.get(parent) : parent).add(node);
-    this.joints.set(name, { node, rest: [0, 0, 0, ...at], now: [0, 0, 0, 0, 0, 0], from: [0, 0, 0, 0, 0, 0], parent: typeof parent === "string" ? parent : null, loose: null, shown: [0, 0, 0], speed: [0, 0, 0] });
+    this.joints.set(name, { node, rest: [0, 0, 0, ...at], now: [0, 0, 0, 0, 0, 0], from: [0, 0, 0, 0, 0, 0], extra: [0, 0, 0, 0, 0, 0], parent: typeof parent === "string" ? parent : null, loose: null, shown: [0, 0, 0], speed: [0, 0, 0] });
     return node;
   }
 
@@ -112,8 +113,13 @@ export class Rig {
   }
 
   private capture() {
-    for (const j of this.joints.values()) j.from = [...j.now];
+    for (const j of this.joints.values()) for (let i = 0; i < 6; i++) j.from[i] = j.now[i]!;
   }
+
+  private add = (name: string, values: number[]) => {
+    const extra = this.joints.get(name)?.extra;
+    if (extra) for (let i = 0; i < values.length; i++) extra[i]! += values[i]!;
+  };
 
   update(dt: number, t: number): void {
     if (this.clip) {
@@ -141,19 +147,16 @@ export class Rig {
       this.apply({}, EASE.inOut(1 - this.releasing / this.releaseFor));
     }
 
-    const extra = new Map<string, number[]>();
-    this.idle(t, (name, values) => {
-      const had = extra.get(name);
-      extra.set(name, had ? had.map((v, i) => v + (values[i] ?? 0)) : values.concat(Array<number>(6 - values.length).fill(0)));
-    });
+    for (const j of this.joints.values()) j.extra.fill(0);
+    this.idle(t, this.add);
     const slices = Math.min(12, Math.ceil(dt * 120));
-    for (const [name, j] of this.joints) {
-      const e = extra.get(name);
-      const v = (i: number) => j.rest[i]! + j.now[i]! + (e?.[i] ?? 0) * (i < 3 ? D : 1);
+    for (const j of this.joints.values()) {
+      const v = j.extra;
+      for (let i = 0; i < 6; i++) v[i] = j.rest[i]! + j.now[i]! + v[i]! * (i < 3 ? D : 1);
       if (j.loose && slices) {
         const w = j.loose.f * Math.PI * 2, h = dt / slices;
         for (let i = 0; i < 3; i++) {
-          const goal = v(i);
+          const goal = v[i]!;
           for (let n = 0; n < slices; n++) {
             j.speed[i]! += ((goal - j.shown[i]!) * w * w - 2 * j.loose.z * w * j.speed[i]!) * h;
             j.shown[i]! += j.speed[i]! * h;
@@ -161,8 +164,8 @@ export class Rig {
         }
         j.node.rotation.set(...j.shown);
       } else if (j.loose) j.node.rotation.set(...j.shown);
-      else j.node.rotation.set(v(0), v(1), v(2));
-      j.node.position.set(v(3), v(4), v(5));
+      else j.node.rotation.set(v[0]!, v[1]!, v[2]!);
+      j.node.position.set(v[3]!, v[4]!, v[5]!);
     }
   }
 

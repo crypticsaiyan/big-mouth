@@ -187,6 +187,7 @@ class SpritePool {
   private vel: InstancedBufferAttribute;
   private look: InstancedBufferAttribute;
   private next = 0;
+  private end = 0;
 
   constructor(private cap: number, order: number) {
     this.items = motes(cap);
@@ -210,16 +211,23 @@ class SpritePool {
   spawn(b: Burst, tint: string) {
     const i = this.next;
     this.next = (this.next + 1) % this.cap;
+    this.end = Math.max(this.end, i + 1);
     launch(this.items[i]!, b, 0);
     color.set(tint);
     this.look.setXYZW(i, color.r, color.g, color.b, SPRITES[b.bit as Sprite]);
     this.kind[i] = SPRITES[b.bit as Sprite];
+    this.look.needsUpdate = true;
   }
 
   update(dt: number, eye: Vector3) {
+    if (!this.end) return;
     let n = 0;
-    this.items.forEach((p, i) => {
-      if (p.live <= 0) return void this.pos.setXYZW(i, 0, -99, 0, 0);
+    for (let i = 0; i < this.end; i++) {
+      const p = this.items[i]!;
+      if (p.live <= 0) {
+        this.pos.setXYZW(i, 0, -99, 0, 0);
+        continue;
+      }
       n = i + 1;
       fall(p, dt);
       const k = Math.min(1, 1 - p.live / p.life);
@@ -228,10 +236,10 @@ class SpritePool {
       const cap = p.pos.distanceTo(eye) * (this.kind[i] === 0 ? puffLimit : this.kind[i] === 1 ? flameLimit : 0.12);
       this.pos.setXYZW(i, p.pos.x, p.pos.y, p.pos.z, Math.min(p.size * swell * (this.kind[i] === 0 ? puffScale : this.kind[i] === 3 ? 0.26 : 1), cap));
       this.vel.setXYZW(i, p.vel.x, p.vel.y, p.vel.z, k);
-    });
+    }
     this.mesh.visible = n > 0;
-    this.mesh.count = n;
-    if (n) this.pos.needsUpdate = this.vel.needsUpdate = this.look.needsUpdate = true;
+    this.end = this.mesh.count = n;
+    if (n) this.pos.needsUpdate = this.vel.needsUpdate = true;
   }
 }
 
@@ -240,6 +248,7 @@ class SolidPool {
   readonly mesh: InstancedMesh;
   private items = motes(SOLIDS);
   private next = 0;
+  private end = 0;
 
   constructor(bit: Bit) {
     const s = new Sculpt();
@@ -255,24 +264,31 @@ class SolidPool {
   spawn(b: Burst, tint: string) {
     const i = this.next;
     this.next = (this.next + 1) % SOLIDS;
+    this.end = Math.max(this.end, i + 1);
     launch(this.items[i]!, b, 16);
     this.mesh.setColorAt(i, color.set(tint).multiplyScalar(0.7));
     this.mesh.instanceColor!.needsUpdate = true;
   }
 
   update(dt: number, eye: Vector3) {
-    let any = false;
-    this.items.forEach((p, i) => {
-      if (p.live <= 0) return this.mesh.setMatrixAt(i, m.makeScale(0, 0, 0));
-      any = true;
+    if (!this.end) return;
+    let n = 0;
+    for (let i = 0; i < this.end; i++) {
+      const p = this.items[i]!;
+      if (p.live <= 0) {
+        this.mesh.setMatrixAt(i, m.makeScale(0, 0, 0));
+        continue;
+      }
+      n = i + 1;
       fall(p, dt);
       const size = Math.min(p.size * Math.min(1, (p.live / p.life) * 3.2), p.pos.distanceTo(eye) * 0.05);
       axis.copy(p.rot);
       q.setFromAxisAngle(axis.normalize(), p.rot.length());
       this.mesh.setMatrixAt(i, m.compose(p.pos, q, s3.setScalar(Math.max(size, 0.0001))));
-    });
-    this.mesh.visible = any;
-    if (any) this.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.end = this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    if (n) this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

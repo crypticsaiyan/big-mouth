@@ -58,6 +58,7 @@ const PARRY = { window: 0.24, rest: 0.75 };
 /** One person in the ring, whoever controls them: the feet, the word being forged and the attack it became. */
 export class Fighter implements Holder {
   readonly offset = new Vector3();
+  private gaze = new Vector3();
   /** What this fighter looks and points at. */
   readonly eyes = new Vector3();
   /** Seconds in which the body turns to it even while running. */
@@ -278,7 +279,7 @@ export class Fighter implements Holder {
     this.runner.pose(this.offset);
     root.scale.setScalar(1.12 * this.boosts.size);
     root.visible = true;
-    this.hero.look = rival.boosts.middle.setY(rival.runner.at.y + 1.6 * rival.boosts.size);
+    this.hero.look = rival.boosts.center(this.gaze).setY(rival.runner.at.y + 1.6 * rival.boosts.size);
     this.hero.mouth = Math.max(this.forging ? 1 : this.act ? 0.75 : 0, mouth);
     if ((this.glow -= real) <= 0) for (const m of this.hero.skin) m.matter.uStatus.value *= Math.exp(-real * 6);
     for (const m of this.hero.skin) m.matter.uFlash.value *= Math.exp(-real * 13);

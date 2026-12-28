@@ -13,6 +13,7 @@ import { shaft } from "../fx/shaft";
 import { addPart, FINISH } from "./parts";
 import { empower } from "./empower";
 import { performMove } from "./moves";
+import { clearProps } from "./moves/stage";
 import { playScene } from "./scene";
 
 /** Everything a weapon may touch while it does its thing. */
@@ -528,8 +529,7 @@ export function layered(world: ActWorld, weapon: BuiltWeapon): ActWorld {
   world.root.add(root);
   weapon.dispose = () => {
     dispose();
-    root.removeFromParent();
-    root.traverse((o) => o instanceof Mesh && o.userData.own && (o.material as Material).dispose());
+    clearProps(root);
   };
   return { ...world, root };
 }
