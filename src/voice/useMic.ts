@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LISTEN } from "../engine/duel/bot";
 import type { Game } from "../engine/game";
 import { mayListen, savedVoice, saveVoice, type Voice } from "./choice";
-import { Mic, type MicState } from "./mic";
+import { besideSpeaker } from "./devices";
+import { LOUD, Mic, type MicState } from "./mic";
+
+/** Stay quiet this long after the last loud moment, so the gap between two words does not count as the end. */
+const BREATH = 600;
 
 /** The microphone as React state. Listens only while a match is `on`, and comes back by itself in the next one. */
 export function useMic(game: Game | null, on: boolean, onShout: (text: string, heardMs: number) => void) {
@@ -15,6 +19,7 @@ export function useMic(game: Game | null, on: boolean, onShout: (text: string, h
   const latest = useRef({ game, onShout });
   latest.current = { game, onShout };
   const mic = useRef<Mic | null>(null);
+  const spoke = useRef(0);
 
   mic.current ??= new Mic({
     onState(s, reason = "") {
@@ -28,7 +33,11 @@ export function useMic(game: Game | null, on: boolean, onShout: (text: string, h
     },
     onShout: (text, ms) => latest.current.onShout(text, ms),
     onLevel(level) {
-      if (latest.current.game) latest.current.game.loudness = level;
+      const { game } = latest.current, now = performance.now();
+      if (!game) return;
+      game.loudness = level;
+      if (level > LOUD * 3) spoke.current = now;
+      game.sound.hush(now - spoke.current < BREATH);
     },
   });
 
@@ -50,7 +59,7 @@ export function useMic(game: Game | null, on: boolean, onShout: (text: string, h
     if (!listening || !game) return;
     const m = mic.current!;
     void m.start([...LISTEN]);
-    game.sound.duck(true);
+    game.sound.duck(true, besideSpeaker());
     return () => {
       m.stop();
       game.sound.duck(false);

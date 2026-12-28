@@ -8,6 +8,11 @@ export class Sound {
   private sfx!: GainNode;
   private music!: GainNode;
   private crowdGain!: GainNode;
+  /** Behind everything: how much of the game may reach an open microphone. */
+  private out!: GainNode;
+  private ducked = false;
+  private close = false;
+  private hushed = false;
   private noise!: AudioBuffer;
   private timer = 0;
   private step = 0;
@@ -31,11 +36,12 @@ export class Sound {
     const squash = ctx.createDynamicsCompressor();
     squash.threshold.value = -16;
     squash.ratio.value = 5;
-    this.master.connect(squash).connect(ctx.destination);
+    this.out = ctx.createGain();
+    this.master.connect(squash).connect(this.out).connect(ctx.destination);
     this.sfx = ctx.createGain();
     this.sfx.gain.value = 0.9;
     this.music = ctx.createGain();
-    this.music.gain.value = 0.34;
+    this.music.gain.value = this.band;
     this.sfx.connect(this.master);
     this.music.connect(this.master);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -54,6 +60,7 @@ export class Sound {
     this.crowdGain.gain.value = 0.05;
     src.connect(f).connect(this.crowdGain).connect(this.master);
     src.start();
+    this.level(0.01);
   }
 
   setMuted(muted: boolean): void {
@@ -61,16 +68,38 @@ export class Sound {
     if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
   }
 
-  /** Quiet the band while someone is talking. */
-  duck(on: boolean): void {
-    if (this.ctx) this.music.gain.setTargetAtTime(on ? 0.09 : 0.34, this.ctx.currentTime, 0.12);
+  private get band(): number {
+    return this.ducked ? (this.close ? 0.04 : 0.09) : 0.34;
+  }
+
+  /**
+   * Quiet the band while a microphone is open. `close` means the speaker is right beside it, as in a phone. There the
+   * whole game gets quieter, because the phone hears its own fight louder than its owner.
+   */
+  duck(on: boolean, close = false): void {
+    this.ducked = on;
+    this.close = close;
+    this.hushed = false;
+    if (this.ctx) this.music.gain.setTargetAtTime(this.band, this.ctx.currentTime, 0.12);
+    this.level(0.12);
+  }
+
+  /** Somebody is speaking into a phone: nearly silent until they are done. */
+  hush(on: boolean): void {
+    if (!this.close || on === this.hushed) return;
+    this.hushed = on;
+    this.level(on ? 0.02 : 0.15);
+  }
+
+  private level(time: number): void {
+    if (this.ctx) this.out.gain.setTargetAtTime(!this.ducked || !this.close ? 1 : this.hushed ? 0.08 : 0.35, this.ctx.currentTime, time);
   }
 
   /** Everything holds its breath: band and crowd drop out, then come back. */
   silence(seconds: number): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    for (const [g, back] of [[this.music, 0.34], [this.crowdGain, 0.05]] as const) {
+    for (const [g, back] of [[this.music, this.band], [this.crowdGain, 0.05]] as const) {
       g.gain.setTargetAtTime(0.004, now, 0.03);
       g.gain.setTargetAtTime(back, now + seconds, 0.05);
     }

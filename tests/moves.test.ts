@@ -21,5 +21,5 @@ describe("real moves", () => {
     expect(read).toMatchObject({ ok: true, recipe: { move: "ball" } });
   });
   it("answers at once, without a model", () => expect(wordWeapon("uppercut")).toMatchObject({ move: "uppercut", atk: "swing" }));
-  it("fits the listening list of the microphone", () => expect(LISTEN.length).toBeLessThanOrEqual(40));
+  it("fits the listening list of the microphone", () => expect(LISTEN.length).toBeLessThanOrEqual(100));
 });

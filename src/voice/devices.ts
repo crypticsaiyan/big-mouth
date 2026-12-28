@@ -27,3 +27,6 @@ export async function ears(): Promise<Ear[]> {
   // Chrome lists the preferred one a second time, as "default" and "communications".
   return found.filter((d) => d.kind === "audioinput" && d.label && d.deviceId && !["default", "communications"].includes(d.deviceId)).map((d) => ({ id: d.deviceId, name: d.label }));
 }
+
+/** In a phone or tablet the speaker sits next to the microphone. */
+export const besideSpeaker = () => window.matchMedia("(pointer: coarse)").matches;

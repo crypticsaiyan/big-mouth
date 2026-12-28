@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LISTEN } from "../engine/duel/bot";
 import type { Game } from "../engine/game";
 import type { Voice } from "../voice/choice";
-import { ears, savedEar, saveEar, type Ear } from "../voice/devices";
+import { besideSpeaker, ears, savedEar, saveEar, type Ear } from "../voice/devices";
 import { Mic, type MicState } from "../voice/mic";
 
 interface Props {
@@ -62,6 +62,10 @@ export function MicCheck({ game, onChoice, onBack }: Props) {
   };
 
   useEffect(() => () => mic.stop(), [mic]);
+  useEffect(() => {
+    game.sound.duck(true, besideSpeaker());
+    return () => game.sound.duck(false);
+  }, [game]);
   useEffect(() => {
     if (!(document.activeElement instanceof HTMLSelectElement)) main.current?.focus();
   }, [stage]);

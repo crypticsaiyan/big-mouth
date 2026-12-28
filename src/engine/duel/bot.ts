@@ -17,14 +17,14 @@ const POWERS = ["dimension slash", "domain expansion", "black hole", "time stop"
 const DOMAINS = ["domain expansion", "infinite void", "shadow realm", "heavenly realm", "frozen realm", "nightmare realm"];
 /** What the crowd yells when a player goes quiet: real moves first. */
 export const IDEAS: readonly string[] = [...FIGHT_WORDS, ...POWERS];
-/** What the microphone listens for. The service takes 40 phrases, so easy ones stay out. */
-export const LISTEN: readonly string[] = [...FIGHT_WORDS.slice(0, 26), ...POWERS.slice(0, 4), ...BOOST_WORDS.slice(0, 10)];
 /** What comes to the bot's mind: only words that are an attack or a boost. */
 export const BOT_WORDS: readonly string[] = [
   ...FIGHT_WORDS, ...POWERS, ...DOMAINS, ...BOOST_WORDS,
   "left hook", "spinning kick", "shotgun", "katana", "bow and arrow", "ice punch", "water dragon", "acid spray", "lava", "dragon bite", "elbow drop", "throwing knives", "minigun", "blizzard",
   "wrecking ball", "monster truck", "bag of hammers", "angry goose", "frozen trout",
 ];
+/** Words the microphone should expect. The service takes a hundred. */
+export const LISTEN: readonly string[] = [...new Set([...FIGHT_WORDS.slice(0, 26), ...POWERS.slice(0, 4), ...BOOST_WORDS.slice(0, 10), ...BOT_WORDS])].slice(0, 100);
 /** Once in a long while it says something that is no attack and pays for it, like everybody. */
 export const SLIPS: readonly string[] = ["rabbit", "birthday cake", "homework", "fridge magnet"];
 

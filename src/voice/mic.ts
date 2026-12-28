@@ -48,7 +48,7 @@ const BACKLOG = RATE * 2;
 /** How often a line that dropped is opened again before we give up. Being understood once starts the count anew. */
 const TRIES = 3;
 
-const LOUD = 0.045;
+export const LOUD = 0.045;
 /** Pieces of sound kept from before somebody spoke, so the start of the first word is not lost, and the most that may wait. */
 const BEFORE = 8, KEPT = 60;
 
@@ -95,7 +95,8 @@ export class Mic {
         patient ? null : convex.action(api.voice.token, { me }),
       ]);
       if (turn !== this.turn) return;
-      const context = (this.context = new AudioContext());
+      // The smallest sound buffers tear when a phone is busy drawing, and a torn word is a wrong word.
+      const context = (this.context = new AudioContext({ latencyHint: "balanced" }));
       // Without a click on this page yet, the browser keeps the sound asleep until the first one.
       if (context.state === "suspended") for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, () => context.state === "suspended" && void context.resume(), { once: true });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
@@ -187,7 +188,7 @@ export class Mic {
       speech_model: "assemblyai-stt-3-7-realtime-agent",
       mode: "min_latency",
       language_codes: '["en"]',
-      keyterms_prompt: JSON.stringify(terms.slice(0, 40)),
+      keyterms_prompt: JSON.stringify(terms.slice(0, 100)),
     });
     const socket = (this.socket = new WebSocket(`wss://streaming.assemblyai.com/v3/ws?${query}`));
     socket.binaryType = "arraybuffer";
