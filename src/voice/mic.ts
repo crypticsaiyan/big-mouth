@@ -45,6 +45,9 @@ const WORKLET = `registerProcessor("ears", class extends AudioWorkletProcessor {
 /** One second of sound waiting to go out. Past this the connection is too slow, and old sound is worth less than new. */
 const BACKLOG = RATE * 2;
 
+/** How often a line that dropped is opened again before we give up. Being understood once starts the count anew. */
+const TRIES = 3;
+
 const LOUD = 0.045;
 /** Pieces of sound kept from before somebody spoke, so the start of the first word is not lost, and the most that may wait. */
 const BEFORE = 8, KEPT = 60;
@@ -64,6 +67,7 @@ export class Mic {
   private kept: ArrayBuffer[] = [];
   private loud = 0;
   private calling = false;
+  private tries = 0;
 
   constructor(private events: MicEvents) {}
 
@@ -74,6 +78,7 @@ export class Mic {
   async start(terms: string[], patient = false): Promise<void> {
     this.stop();
     const turn = ++this.turn;
+    this.tries = 0;
     this.events.onState("starting");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser has no microphone access. Typing works.");
@@ -108,7 +113,7 @@ export class Mic {
         else this.send(data.pcm);
       };
       context.createMediaStreamSource(stream).connect(ears);
-      if (token) this.connect(token, terms, turn);
+      if (token) this.connect(token, terms, turn, patient);
       else this.events.onState("ready");
     } catch (error) {
       if (turn === this.turn) this.refuse(error);
@@ -138,7 +143,7 @@ export class Mic {
     if (!this.calling && this.loud >= 2) {
       this.calling = true;
       const { turn } = this;
-      convex.action(api.voice.token, { me }).then((token) => turn === this.turn && this.calling && this.connect(token, terms, turn), (error: unknown) => turn === this.turn && this.refuse(error));
+      convex.action(api.voice.token, { me }).then((token) => turn === this.turn && this.calling && this.connect(token, terms, turn, true), (error: unknown) => turn === this.turn && this.refuse(error));
     }
     const most = this.calling ? KEPT : BEFORE;
     if (this.kept.length > most) this.kept.splice(0, this.kept.length - most);
@@ -160,7 +165,20 @@ export class Mic {
     if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < BACKLOG) socket.send(pcm);
   }
 
-  private connect(token: string, terms: string[], turn: number): void {
+  /** One lost connection, or the end of a long session, must not silence anybody for the rest of a match. */
+  private redial(terms: string[], turn: number, patient: boolean): void {
+    this.events.onPartial("");
+    if (++this.tries > TRIES) return this.fail("The microphone line dropped. Typing works.");
+    if (patient) return this.hangUp();
+    this.socket = null;
+    this.events.onState("starting");
+    setTimeout(() => {
+      if (turn !== this.turn) return;
+      convex.action(api.voice.token, { me }).then((token) => turn === this.turn && this.connect(token, terms, turn, false), (error: unknown) => turn === this.turn && this.refuse(error));
+    }, 400 * this.tries);
+  }
+
+  private connect(token: string, terms: string[], turn: number, patient: boolean): void {
     this.end(this.socket);
     const query = new URLSearchParams({
       token,
@@ -175,9 +193,8 @@ export class Mic {
     socket.binaryType = "arraybuffer";
     const mine = () => turn === this.turn && socket === this.socket;
     socket.onmessage = (e) => mine() && this.hear(JSON.parse(e.data as string) as Heard);
-    socket.onerror = () => mine() && this.fail("The microphone line dropped. Typing works.");
-    // A local stop has already retired this socket. Even a clean remote close needs a retry.
-    socket.onclose = () => mine() && this.fail("The microphone line dropped. Typing works.");
+    // A local stop has already retired this socket. Even a clean remote close needs a new line.
+    socket.onerror = socket.onclose = () => mine() && this.redial(terms, turn, patient);
   }
 
   private refuse(error: unknown): void {
@@ -209,6 +226,7 @@ export class Mic {
   private hear(message: Heard): void {
     if (message.type === "Begin") this.events.onState("on");
     if (message.type !== "Turn") return;
+    this.tries = 0;
     const text = message.transcript.trim();
     if (!message.end_of_turn) {
       this.events.onPartial(text);

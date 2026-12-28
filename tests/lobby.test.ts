@@ -40,6 +40,36 @@ it("turns off the microphone if the token fails", async () => {
   expect(stop).toHaveBeenCalledOnce();
 });
 
+it("opens a new line when one drops, and gives up only if none holds", async () => {
+  const { mic, onState } = microphone(), lines: Line[] = [];
+  class Line {
+    static OPEN = 1;
+    readyState = 1;
+    onmessage?: (e: { data: string }) => void;
+    onclose?: () => void;
+    constructor() { lines.push(this); }
+    send() {}
+    close() {}
+  }
+  vi.stubGlobal("WebSocket", Line);
+  vi.stubGlobal("AudioContext", class { state = "running"; audioWorklet = { addModule: () => Promise.resolve() }; createMediaStreamSource = () => ({ connect() {} }); close = () => Promise.resolve(); });
+  vi.stubGlobal("AudioWorkletNode", class { port = {}; });
+  vi.useFakeTimers();
+  action.mockResolvedValue("token");
+  await mic.start([]);
+  const drop = async () => { lines.at(-1)!.onclose!(); await vi.advanceTimersByTimeAsync(3000); };
+  await drop();
+  expect(lines).toHaveLength(2);
+  // It was understood in between, so the count starts anew.
+  lines.at(-1)!.onmessage!({ data: JSON.stringify({ type: "Turn", transcript: "fireball", end_of_turn: true }) });
+  await drop(); await drop(); await drop();
+  expect(lines).toHaveLength(5);
+  expect(onState).not.toHaveBeenCalledWith("unavailable", expect.anything());
+  await drop();
+  expect(lines).toHaveLength(5);
+  expect(onState).toHaveBeenLastCalledWith("unavailable", "The microphone line dropped. Typing works.");
+});
+
 it("turns off the microphone even while the token is pending", async () => {
   const { mic, stop } = microphone();
   action.mockReturnValue(new Promise(() => {}));
@@ -139,7 +169,9 @@ it("shows a pending rematch only to the rival, until cancel, timeout or acceptan
   await t.mutation(api.duels.leave, { duelId: first.duelId, me: bo.me });
   expect(await read(ana.me)).toMatchObject({ rematch: false });
   await ask();
-  vi.setSystemTime(Date.now() + WAITING_MS + 1000);
+  // Nobody asks again: the server itself takes the offer back.
+  await vi.advanceTimersByTimeAsync(WAITING_MS + 1000);
+  await t.finishInProgressScheduledFunctions();
   expect(await read(ana.me)).toMatchObject({ rematch: false });
   await ask();
   expect(await read(ana.me)).toMatchObject({ rematch: true });
