@@ -22,9 +22,11 @@ export function HowTo({ touch, keyName, onBack }: Props) {
     ? [
         ["Speak", "The microphone, or type in the line at the bottom"],
         ["Run and aim", "Left thumb runs, right thumb aims"],
-        ["Strike", "Hit"],
+        ["Strike", "The big red button"],
         ["Get away", "Roll or Jump"],
         ["Strike back", "Parry, when the blow glints"],
+        // iPhones do not let a page fill the screen, unless it starts from the home screen.
+        ...(document.fullscreenEnabled || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches ? [] : [["Full screen", "Share, then Add to Home Screen"] as [string, string]]),
       ]
     : [
         ["Speak", <>The microphone, or <kbd>Enter</kbd> to type</>],
@@ -38,17 +40,20 @@ export function HowTo({ touch, keyName, onBack }: Props) {
     <section className="card lobby howto" aria-labelledby="howto-title">
       <h2 id="howto-title">How to play</h2>
       <p className="card-sub">Your mouth is your weapon. First to two knockouts wins.</p>
-      <ol>
-        <li><b>Say any attack.</b> "Shark attack", "katana", "dragon wings". Whatever you say, it happens.</li>
-        <li><b>Only once.</b> A used idea is gone for both of you. Repeat it and it hurts you.</li>
-        <li><b>Leave the red.</b> The ground turns red where a blow will land.</li>
-        <li><b>Mind your mana.</b> Words cost mana. Time, punches and parries bring it back.</li>
-        <li><b>Earn your mega.</b> Fight well to fill the hype meter, then shout something huge, like "black hole".</li>
-      </ol>
-      <h3>Controls</h3>
-      <dl>
-        {controls.map(([what, how]) => <div key={what}><dt>{what}</dt><dd>{how}</dd></div>)}
-      </dl>
+      {/* On a low screen only this part scrolls, so "Got it" stays in sight. */}
+      <div className="card-body">
+        <ol>
+          <li><b>Say any attack.</b> "Shark attack", "katana", "dragon wings". Whatever you say, it happens.</li>
+          <li><b>Only once.</b> A used idea is gone for both of you. Repeat it and it hurts you.</li>
+          <li><b>Leave the red.</b> The ground turns red where a blow will land.</li>
+          <li><b>Mind your mana.</b> Words cost mana. Time, punches and parries bring it back.</li>
+          <li><b>Earn your mega.</b> Fight well to fill the hype meter, then shout something huge, like "black hole".</li>
+        </ol>
+        <h3>Controls</h3>
+        <dl>
+          {controls.map(([what, how]) => <div key={what}><dt>{what}</dt><dd>{how}</dd></div>)}
+        </dl>
+      </div>
       <button className="btn btn-main" ref={done} onClick={onBack}>Got it</button>
     </section>
   );

@@ -67,15 +67,18 @@ export function Closet({ game, onDone }: { game: Game; onDone(): void }) {
     <>
       <section className="closet" aria-label="Dressing room">
         <h2>Dressing room</h2>
-        {PARTS.map(({ part, label, dye }) => (
-          <div key={part}>
-            {look.sets && <Piece label={label} list={SETS} value={outfit[part]} onPick={(v) => wear({ ...outfit, [part]: v })} />}
-            <Swatches label={`${label} color`} name={look.sets ? "" : label} colors={DYES.map((_, i) => look.id === "blocks" ? dyedSwatch(outfit[part], part, i) : dyed(PAINTED[look.id]?.[part] ?? TOON[outfit[part]], i))} value={outfit[dye]} onPick={(i) => wear({ ...outfit, [dye]: i })} />
-          </div>
-        ))}
-        <Piece label="Hat" list={HATS} value={outfit.hat} onPick={(hat) => wear({ ...outfit, hat })} />
-        <Piece label="Back" list={BACKS} value={outfit.back} onPick={(back) => wear({ ...outfit, back })} />
-        {look.id !== "legend" && <Swatches label="Skin color" name="Skin" colors={TONES} value={outfit.tone} onPick={(tone) => wear({ ...outfit, tone })} />}
+        {/* On a phone only this part scrolls, so "Done" stays in sight. */}
+        <div className="closet-body">
+          {PARTS.map(({ part, label, dye }) => (
+            <div key={part}>
+              {look.sets && <Piece label={label} list={SETS} value={outfit[part]} onPick={(v) => wear({ ...outfit, [part]: v })} />}
+              <Swatches label={`${label} color`} name={look.sets ? "" : label} colors={DYES.map((_, i) => look.id === "blocks" ? dyedSwatch(outfit[part], part, i) : dyed(PAINTED[look.id]?.[part] ?? TOON[outfit[part]], i))} value={outfit[dye]} onPick={(i) => wear({ ...outfit, [dye]: i })} />
+            </div>
+          ))}
+          <Piece label="Hat" list={HATS} value={outfit.hat} onPick={(hat) => wear({ ...outfit, hat })} />
+          <Piece label="Back" list={BACKS} value={outfit.back} onPick={(back) => wear({ ...outfit, back })} />
+          {look.id !== "legend" && <Swatches label="Skin color" name="Skin" colors={TONES} value={outfit.tone} onPick={(tone) => wear({ ...outfit, tone })} />}
+        </div>
         <div className="row">
           <button className="btn btn-main" onClick={onDone}>Done</button>
           <button className="btn" onClick={() => wear(randomOutfit())}>Surprise me</button>
