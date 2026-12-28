@@ -1,57 +1,127 @@
 # Big Mouth
 
-**Play it: https://frugal-axolotl-455.convex.site**
+**A 3D fighting game in the browser where your mouth is the weapon. Say any attack and it happens, but every idea works only once, for both players.**
 
-A 3D fighting game in the browser where your mouth is your weapon. Say any attack and it happens, but each idea works only once, for both of you.
+**[Play it now](https://frugal-axolotl-455.convex.site)**: no login, no download, and typing works as well as talking. Made for Build Break with Convex, Firecrawl, AssemblyAI, Supermemory and Sentry.
 
-- **Mic check.** Before a match you say "fireball" once and see that the game hears you. You can pick another microphone there, which helps when a Bluetooth headset makes the game sound muffled. Or you type; everything works without a microphone.
-- **Player against player.** Press one button and fight whoever else is there, or send a friend a link. First to two knockouts wins, and there is no time limit. If nobody shows up within nine seconds, a practice bot steps in, and it says that it is one. You pick easy, normal or hard, and it gets careless when it is far ahead.
-- **Real moves, no waiting.** "Uppercut", "roundhouse kick", "fireball", "machine gun", "fire dragon", "ghost train", "falling piano", "grim reaper": 64 kinds of attack, each with its own body language and effects, reached by several hundred phrases. Twists work too: an ice punch freezes, a thunder punch strikes. Anything else goes to the AI forge.
-- **Say it, hold it.** "Katana", "shotgun" or "rocket launcher" falls into the arena. Whoever gets there first picks it up, even if the other one said it. Then aim and click: 34 weapons have a model of their own, swords break after a few swings, guns run empty, and a parried swing knocks the weapon out of the hand.
-- **Your aim counts.** A crosshair shows where you strike. Fireballs and beams go where you point, not where the rival is.
-- **Say it, wear it.** "Dragon wings", "iron armor", "energy drink", "health potion", "super saiyan", "invisibility cloak", "cactus suit": 15 kinds of boost change your own fighter for some seconds, and everybody can see it. New ideas like "bouncy castle shoes" work too.
-- **Skill decides.** Every blow glints just before it lands. Parry then, and part of it flies back. Roll at the last moment for a perfect dodge: breath back, and your next word hits 30% harder. Or fly over it.
-- **Flying is an attack.** From the air you shoot 30% harder, and you can dive: crash down where you point, up to three times per pair of wings.
-- **Every attack has its own reason.** Fire burns until you roll it out. Water soaks, and lightning hits wet skin half again as hard. A blade finds the gap in armor, a black hole swallows boosts and mana, light blinds, poison stops healing. There are 37 of these, all in `shared/reasons.ts`.
-- **Mana and a countdown.** Words cost mana, which comes back with time, punches, parries and perfect dodges. The big ones take almost half of the bar, and both players see "3, 2, 1" before they go off. Hurt the speaker in time and the attack breaks.
-- **A mega attack has to be earned.** Parries, late dodges, combos and good hits win over the crowd. A full hype meter unlocks one big attack, which is about one per match. The second is harder to earn, and there is no third.
-- **Big attacks can be dodged.** A giant fist, a meteor or a tsunami shows in red where it will land. Run out of it, roll at the last moment, or jump over what comes along the floor.
-- **Time stop stops time.** It does no damage. The rival and everything in the air stand still for four and a half seconds, and only you can move and strike.
-- **Domains are places.** "Domain expansion" takes over the arena for 14 seconds. It does no damage by itself. Inside, the words of its owner hit harder and cost half, and one of six laws applies: fire makes the owner's bare hands burn, deep water slows the guest, silence heals the owner. Hurt the owner enough and the world breaks like glass, or open your own domain and fight for the ring.
-- **Push of war.** When two big attacks meet, the arena is cut in two and both players push: hammer Space, or scream into the microphone. The border moves with every push, the element that beats the other starts ahead, and the clearer the win, the more it hurts.
-- **Clones and teleports that work.** Clones copy every step, trade places in smoke, and all carry your name tag, so nobody can tell who is real. A teleport puts you behind the rival with a stronger next word.
-- **Bare hands.** No word ready? Click for left, right, hook and kick. Punches hurt little but bring back mana.
-- **No repeats.** Say "sword", and "sword" and "big sword" are gone for you and for your rival. Say it anyway and it hurts you.
-- **The final word.** The winner may say one last new thing.
-- **Only attacks count.** "Rabbit", "lock" or "I am sorry" is no attack: nothing happens, and it costs you 15 mana. "Make me big" is fine, and does exactly that.
-- **Real footwork.** An attack goes where you were heading, so turn, roll or jump. Hide behind stacks of bricks and parked taxis, or jump on the low ones.
-- **Three bosses.** For playing alone: Sir Rustalot, The Soup Giant and The Champion. They stalk, leap and charge, and a charging boss can be tricked into running into things.
-- **Bosses remember you.** Come back another day and the boss has watched your earlier fights. It names your favorite attack and takes 40% less from your top three. "Forget me" on the title screen makes you a stranger again.
-- **Hot words.** Every day five words from the news hit harder, like "robot" or "storm". Each pays once per fight, for whoever says it first.
-- **Shout a power, see the power.** "Dimension slash", "domain expansion", "stop time" and "spirit bomb" are not objects, so they play as scenes with their own light and sound.
-- **Toy fighters in a world of bricks.** The arena and the crowd are bricks. The fighters are sculpted like designer toys: they blink, grin and shout with your voice.
-- **Your own fighter.** The dressing room has six heads, tops and legs to mix, eight hats, six things for the back, dyes and skin colors. The boss has opinions about your clothes.
+![A player runs through a brick arena, aims, and shouts attacks at a rival](docs/play.webp)
+
+Fighting games make you learn buttons. Here you only have to think of something: "uppercut", "ghost train", "falling piano". The no-repeat rule turns that into a duel of ideas: if both players shout "sword" in the same instant, one Convex transaction decides who gets it, and it is gone for the other one. You still have to run, aim, roll and parry like in any fighting game.
+
+| Measured | |
+|---|---|
+| From the last sound of a shout to a weapon the world knows | 0.7 to 1.2 s |
+| The same for a weapon the AI has to invent first | 1.7 to 2.2 s |
+| From a hit in one browser to the damage on the other screen | 0.45 s at most in 4 attacks. In another run the server once took 2.3 s to count a hit |
+| From the words to the weapon on the live site, as Sentry saw it | 0.38 s median, 0.49 s p95, 66 shouts, mostly our own tests |
+
+The first three were measured by scripts, with synthetic speech played into Chrome as its microphone. More numbers, and what was not measured, are in the [build log](hackathon.md).
+
+## The interesting part: two people shout the same word
+
+Both players share one list of spent words. If both shout "uppercut" in the same instant, exactly one of them may have it. `claim` in [`convex/duelWords.ts`](convex/duelWords.ts) reads the list, checks mana and marks the word as spent in **one Convex transaction**, so there is no lock, no queue and no tie. Both browsers subscribe to the same rows and play the same attack:
+
+![The same match in two browsers side by side: a tornado and a fireball appear in both at once](docs/two-browsers.webp)
+
+The same idea decides everything two people can reach for at once: the last free seat in a match, a sword on the floor ([`convex/duelItems.ts`](convex/duelItems.ts)), two mega attacks that meet ([`convex/duelClash.ts`](convex/duelClash.ts)), and who becomes the inventor of a new weapon ([`convex/armory.ts`](convex/armory.ts)). `tests/simulation.test.ts` plays 2,048 short random matches against the real server functions to look for a way around it.
+
+## Try it in 60 seconds
+
+1. Open the [game](https://frugal-axolotl-455.convex.site) and press **Fight a player**. If nobody else is there within nine seconds, a practice bot steps in and says that it is one.
+2. Allow the microphone and say "fireball", or skip that and press Enter to type.
+3. Say `katana`, run to it (W A S D), pick it up and click to swing.
+4. Say `katana` again. It is spent now, and repeating it hurts you.
+5. Turn your job, your lunch or your pet into an attack nobody has ever said, like `accountant kick` or `noodle whip`. The AI builds it in about two seconds and your nickname stays on it.
+6. Press **Fight a friend** and open the link in a private window next to this one. Now you see both sides of the same match.
+
+"How to play" on the title screen has the rules and the controls on one card.
+
+## What the partners do
+
+| Partner | What it does here | See it yourself | Code |
+|---|---|---|---|
+| **Convex** | The referee. Pairs players, decides who said a word first, owns health and rounds, hands out weapons on the floor, runs the clocks, and serves the site itself | Press "Fight a player" alone: the practice bot plays through the same server functions as a person. Or "Fight a friend", and open the link in a private window | [`duelWords.ts`](convex/duelWords.ts), [`duels.ts`](convex/duels.ts), [`duelBlows.ts`](convex/duelBlows.ts), [`schema.ts`](convex/schema.ts) |
+| **Firecrawl** | The news. Every night it searches the headlines of the day, and five words from them hit harder for everybody until the next night. The server adds that to the damage ([`arm.ts`](convex/lib/arm.ts)), and each pays once per match | The hot words on the title screen. Each links to the article it came from | [`hotWords.ts`](convex/hotWords.ts), [`firecrawl.ts`](convex/lib/firecrawl.ts) |
+| **AssemblyAI** | Two jobs. **The ears:** streaming speech turns a shout into text. **The forge:** a small model behind its LLM gateway designs weapons nobody has said before | Allow the microphone, then say an attack that cannot exist | [`mic.ts`](src/voice/mic.ts), [`voice.ts`](convex/voice.ts), [`design.ts`](convex/lib/design.ts) |
+| **Supermemory** | The memory of the bosses. They look up your earlier fights, name your favorite attack and take 40% less from your top three | "Fight a boss" twice and use the same attack in both. The second time the boss tells you | [`tapes.ts`](convex/tapes.ts), [`supermemory.ts`](convex/lib/supermemory.ts) |
+| **Sentry** | The alarm. Errors from browser and server, the time from every shout to its weapon, and a monitor on the nightly job | [What it recorded](docs/sentry.md): the times of 307 shouts and the monitor of the nightly job. It reported our first failed news search before we looked | [`watchdog.ts`](src/net/watchdog.ts), [`sentry.ts`](convex/lib/sentry.ts) |
+
+Convex also brings three components (rate limiter, presence and static hosting), scheduled functions that end countdowns and give back words the AI never answered, and crons for the hot words and for clearing old fights.
+
+When a partner is down or has no key, the game goes on without that part. [`hackathon.md`](hackathon.md) is the build log, with measured results and what went wrong.
+
+The title screen with the hot words of the day from Firecrawl:
+
+![Title screen. Under the buttons: Hot words from today's news hit harder, followed by five words](docs/title.jpg)
+
+This is Supermemory at work: the boss has seen this player four times and takes less from their favorite attack.
+
+![A boss with a lion's mane says: I watched 4 of your fights. Shark Attack? I trained for that.](docs/boss-remembers.jpg)
+
+## What the server trusts
+
+Movement and timing live in the browsers, everything else on the server. This is where the line runs:
+
+| Claim of a browser | What the server does with it |
+|---|---|
+| "I said this word" | Checks mana, hype, decency and repeats itself |
+| "It hurt this much" | Works out the damage itself. The browser of the victim only says which share arrived, and each part counts once |
+| "It missed me" | Believed. A cheater who never reports a hit cannot be hurt, but they gain no damage from it |
+| "I dodged at the last moment" or "I parried" | Believed, because it happens within a fraction of a second on one screen. It pays, so it is capped: once per attack, never while stunned, no parry against what fills the arena, like a tsunami, and both share one limit per player (`skillSeat` in [`convex/limits.ts`](convex/limits.ts)). Stopping bullets pays nothing and has no limit |
+| "I reached the katana" | Believed, but only the first to ask gets it |
+| "I pushed this hard" | Capped at what a hand or a voice can do ([`convex/duelClash.ts`](convex/duelClash.ts)) |
+| "I knocked the boss out" | Counts once per boss, and only after the words of this fight took a fifth of its health. The rest may be punches, which only the browser sees ([`convex/lib/fightLog.ts`](convex/lib/fightLog.ts)) |
+
+So a cheater can make themselves hard to beat. A real ranking would need a server that simulates the fight; this game has none and shows no leaderboard.
+
+## What is in the game
+
+**Words**
+
+- **Real moves, no waiting.** 64 kinds of attack, each with its own body language and effects, reached by several hundred phrases. Twists work too: an ice punch freezes, a thunder punch strikes. Anything else goes to the AI forge.
+- **Say it, hold it.** "Katana" or "rocket launcher" falls into the arena, and whoever gets there first picks it up. 34 weapons have a model of their own, swords break, guns run empty, and a parry knocks a blade out of the hand.
+- **Say it, wear it.** "Dragon wings", "iron armor", "super saiyan": 15 kinds of boost change your own fighter for some seconds.
+- **Every attack has its own reason.** Fire burns until you roll it out, lightning hits wet skin half again as hard, poison stops healing. There are 37 of these in `shared/reasons.ts`.
+- **Only attacks count.** "Rabbit" or "I am sorry" is no attack: nothing happens, and it costs you 15 mana.
 - **The world armory.** The first player ever to say a weapon invents it. It is saved with their nickname and loads at once for everybody after that.
+
+**Skill**
+
+- **Aim, roll, jump, parry, fly.** A crosshair shows where you strike. Every blow glints before it lands: parry then and part of it flies back, or roll at the last moment and your next word hits 30% harder. With wings you shoot harder and can dive.
+- **Mega attacks have to be earned.** Good play fills a hype meter, for about one mega in a match. It takes almost half of your mana and counts down "3, 2, 1". Where it will land glows red, so the rival can run, or hurt you in time and break it.
+- **Domains and time stop.** "Domain expansion" takes over the arena for 14 seconds with a law on the side of its owner. "Stop time" freezes the rival and everything in the air.
+- **Push of war.** When two mega attacks meet, both players hammer Space or scream into the microphone.
+
+**Modes**
+
+- **Player against player**, with strangers or by a link to a friend. First to two knockouts, no time limit. The practice bot has three levels.
+- **Fight a boss** is one minute against one boss. **Three boss show** is Sir Rustalot, The Soup Giant and The Champion in a row. They remember you.
 - **The crowd.** Friends join by link on a phone and shout weapons for the fighter to catch.
+- **Request a move.** Players vote for attacks they want animated by hand. [`docs/votes.md`](docs/votes.md) tells how votes are counted without a login.
+- **Your own fighter.** Six heads, tops and legs to mix, hats, things for the back, dyes and skin colors.
 
-There is no login anywhere, and typing works as well as talking. "Fight a boss" on the title screen is one boss for one player; after 60 seconds the boss is enraged.
+**Controls:** W A S D run, mouse aims and strikes, Shift rolls, Space jumps, F parries, Enter types. Phones have a thumb stick and buttons. The whole list is in [`docs/controls.md`](docs/controls.md).
 
-## Controls
+## How it works inside
 
-| | Keyboard and mouse | Phone |
+- **A match.** Convex pairs the players and owns words, health, rounds and weapons. Movement goes straight from browser to browser over WebRTC, with Convex as the handshake and the backup path. Each browser decides whether its own fighter was hit.
+- **A word.** Known moves start at once, without AI. Anything else is looked up in the armory, and a small model designs what is not there yet. It chooses looks and behavior; damage comes from a fixed power budget on the server.
+- **When the AI is slow or down,** the word itself flies as a weapon in 3D letters.
+- **Limits.** AI, voice and memory are limited per player, per internet connection and for the whole world ([`limits.ts`](convex/limits.ts), [`network.ts`](convex/lib/network.ts)).
+
+Step by step, with the files: [`docs/how-it-works.md`](docs/how-it-works.md).
+
+## What the game remembers
+
+| What | Where | How long |
 |---|---|---|
-| Speak | Enter, type, Enter, or the microphone | The line at the bottom, or the microphone |
-| Run | W A S D or arrows. Arrows also work while typing | Left thumb |
-| Aim | Click the arena once, then move the mouse. Esc lets the mouse go | Right thumb |
-| Punch, strike, shoot or dive | Left mouse button, or R | Hit |
-| Swap for a weapon on the ground, or dive | E | Walk over it with empty hands |
-| Roll | Shift | Roll |
-| Parry | F or the right mouse button | Parry |
-| Jump, or climb while flying | Space | Jump |
-| Push when two big attacks meet | Any key, or scream | Any button, or scream |
-| Crosshair, or camera locked on the rival | Q | Always locked on |
+| Weapons you invented, with your nickname | Convex | For good, that is the point |
+| Fights, words and scores | Convex | One day |
+| Which attacks you used in your fights | Supermemory, in a space named by a hash of a random key in your browser | Until you press "Forget me" |
+| Your votes for new moves, and that you have finished a match | Convex | For good, so nobody votes twice |
+| Errors and timings, never words or nicknames | Sentry | As set in Sentry. No session recording |
 
-The ground burns where a blow will land. Against a boss, time slows while you type, until your breath runs out, and getting hit while a weapon charges halves it. If a boss knocks you down you can get up, but it gets a fifth of its strength back, and less each time after that.
+"Forget me" on the title screen deletes the Supermemory space and your boss fights at once. Your voice goes from the browser straight to AssemblyAI, and the game keeps no recording. In a match the two browsers learn each other's network address, as in any video call.
 
 ## Run it
 
@@ -61,11 +131,12 @@ npx convex dev      # creates a dev deployment and writes .env.local
 npm run dev         # http://localhost:5199
 ```
 
-The game runs without any partner key. What each key adds:
+What each key adds:
 
 | Name | Where | Without it |
 |---|---|---|
 | `ASSEMBLYAI_API_KEY` | `npx convex env set` | Typing only. New words fly as 3D letters. |
+| `FORGE_MODEL` | `npx convex env set` | New weapons come from `qwen3.5-4b-32k-fast`. |
 | `FIRECRAWL_API_KEY` | `npx convex env set` | No hot words. They also need the AssemblyAI key. |
 | `SUPERMEMORY_API_KEY` | `npx convex env set` | Bosses remember nobody. |
 | `SENTRY_DSN` | `npx convex env set` | Failures of the backend are only in its own log. |
@@ -73,81 +144,23 @@ The game runs without any partner key. What each key adds:
 
 `npx convex run hotWords:pick` fetches the hot words at once instead of waiting for the night.
 
-To watch scripts play against `npm run dev`: `node scripts/duel.mjs <folder>` fights the practice bot, `node scripts/pair.mjs <folder>` makes two browsers find and fight each other, `node scripts/skill.mjs <folder>` parries, dodges and flies on cue, `node scripts/items.mjs <folder>` picks up, aims, disarms and dives, `node scripts/solo-items.mjs <folder>` does it against a boss, `node scripts/clash.mjs <folder>` opens domains, stops time and lets attacks collide, `node scripts/clash-pair.mjs <folder> <rays|domains|stop|fist>` does it between two browsers, `node scripts/solo-realm.mjs <folder>` against a boss, `node scripts/tricks.mjs <folder>` checks clones and teleports, `node scripts/mana.mjs <folder>` the countdown, `node scripts/mega.mjs <folder> "giant fist,tsunami" me run` lets big attacks fall on somebody who runs, `node scripts/mic.mjs <folder>` checks the microphone step, `node scripts/full.mjs` plays the three-boss show, and `node scripts/moves.mjs <folder> <look> "fireball"` films one move frame by frame. Checks: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`.
+413 tests cover the rules, the server functions and the screens. `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` check everything, also on every push (`.github/workflows/checks.yml`). The server tests drive the real Convex functions with `convex-test`. [`docs/running.md`](docs/running.md) has the scripts that play the real game in Chrome, how to put it online, and how fast it runs.
 
-## Put it online
+## Where things are
 
-```sh
-npx convex env set --prod ASSEMBLYAI_API_KEY   # asks for the value, same for the other keys
-npm run deploy                                 # backend and game, served from <deployment>.convex.site
-```
+| Folder | What is in it |
+|---|---|
+| `convex/` | The server: matches, words, items, armory, crowd, votes, partners |
+| `shared/` | The rules as plain functions. Server and browser run the same files |
+| `src/engine/` | The 3D game: fighters, bosses, weapons, effects, camera, sound |
+| `src/net/`, `src/voice/`, `src/ui/` | Connection, microphone, and everything in React |
+| `tests/`, `scripts/` | Tests of rules and server, and browsers that play by themselves |
 
-`npm run deploy` sends the source maps to Sentry and needs its CLI (`sentry auth login`). Without Sentry use `npx @convex-dev/static-hosting deploy`. Set `SENTRY_ENVIRONMENT` to `production` there to turn on the alarm for the daily job.
-
-## Speed
-
-Measured on a laptop with an RTX 4050 at 1920x1080: about 2.5 ms GPU and 1.3 ms CPU per frame in a fight, and no attack froze the picture for more than 39 ms when used for the first time. On a simulated 10 Mbit/s line the title can be clicked after 1.3 s. Integrated graphics were not measured. The game lowers its own quality when frames run late (`src/engine/gfx/pace.ts`). `node scripts/perf.mjs` measures the frame time without the 60 fps cap.
-
-## How a match works
-
-1. **Finding each other.** `convex/duels.ts` pairs two waiting players in one transaction, so nobody is matched twice. A link carries a five-letter code instead.
-2. **Words, health, rounds.** The server owns them. `convex/duelWords.ts` claims an idea for the match in one transaction, so if both shout "uppercut" at once, one gets it. `convex/duelBlows.ts` settles what a blow, a parry or a perfect dodge is worth, boosts included. Both browsers watch the same rows and play the same attack.
-3. **Movement.** It goes straight from browser to browser over WebRTC. Convex carries the handshake (`convex/signals.ts`), and also the movement itself when no direct connection is possible (`convex/moves.ts`).
-4. **Hits.** Each browser decides whether its own fighter was hit, because that is where the dodge happened. The server decides what a hit is worth. A cheater could claim to have dodged, but cannot deal extra damage.
-5. **Things to hold.** A weapon on the ground is a row in Convex. `convex/duelItems.ts` gives it to one player in one transaction and counts its swings and shots, so a broken sword is broken for both. `shared/items.ts` says what can be held and how it handles.
-6. **Big attacks.** The server names the moment one goes off, so both browsers count down together (`convex/lib/bigOnes.ts`). It also keeps the hype meters (`shared/hype.ts`) and says who stands still when time does (`shared/halt.ts`). When two meet, `convex/duelClash.ts` adds up the pushes of both players, with a limit no hand can beat, and decides once who broke through. What sticks to a player and what a domain does each second is counted by a scheduled function (`convex/duelAils.ts`).
-7. **Looking away.** A hidden or covered tab is not drawn, but its fight goes on (`src/net/pulse.ts`), so nobody is safe behind another window.
-8. **Leaving.** A player who is silent for twelve seconds loses the match.
-
-A direct connection means that the two browsers learn each other's network address, as in any video call. The public STUN servers of Cloudflare and Google help to set it up.
-
-## How any word becomes a weapon
-
-1. `shared/sense.ts` turns away what is no attack, and only asks the AI when it is unsure. `shared/wish.ts` understands "make me big". `shared/idea.ts` reduces the rest to an idea key and compares it with the ideas already spent.
-2. `shared/moves.ts` knows the real fighting moves. They need no AI, so the attack starts at once (`src/engine/weapons/moves/`).
-3. `convex/forge.ts` looks for anything else in the armory. A known weapon returns straight away.
-4. For a new one, a small model returns a plan in plain words, like `bell top-left round 2 yellow`, plus an attack type, an element and tags. `shared/readRecipe.ts` repairs or rejects it and `shared/blueprint.ts` turns the words into placed 3D parts.
-5. The browser builds the parts, gives them their material, and animates the attack.
-6. `shared/temper.ts` decides that the word points at the rival. `shared/boosts.ts` holds what makes you stronger.
-7. `shared/power.ts` sets the damage from a fixed power budget, and `shared/duel.ts` scales it to a person. The model never decides damage, and the server recomputes it.
-
-If the model is slow or fails, the word itself becomes the weapon in 3D letters. That result is not saved to the armory.
-
-## Requesting a move
-
-"Request a move" on the title screen and after a match collects moves that players want animated by hand. `npx convex run requests:tally` lists the most wanted ones. Once a move exists in `shared/moves.ts`, it leaves the list by itself.
-
-There is no login, so `convex/requests.ts` decides on the server what counts:
-
-- Only players who finished a real match can vote: at least 40 seconds, with four words of their own.
-- One vote for each move, three a day.
-- At most three votes for a move from one internet connection. The server sees the address itself and stores only a salted hash.
-- The same wish in other words is one request, and the page can never send a number.
-
-Somebody with many connections and a lot of patience can still cheat, so the tally also shows how many connections and how much time are behind the votes.
-
-## What the game remembers
-
-After a fight, `convex/lib/reel.ts` writes a short note: who it was against, who won, and the attacks that hit. `convex/tapes.ts` stores it at Supermemory in a space of its own for each player. The name of that space is a hash of the random key in the player's browser. No nickname and no voice goes there. Before the next boss fight the notes are searched, and `shared/tapes.ts` counts the favorites.
-
-Sentry gets errors and timings, never words or nicknames, and there is no session recording.
-
-## How the art is made
-
-No character is a downloaded 3D model. The game plays in the Blocks look (`src/engine/looks/blocks/`). The town is built in code, brick by brick. The six outfits are sculpted in code too, from rings and curves (`figure/`), so any head goes with any top and any legs. The bosses (`bosses/`) follow the same toy style. The Champion is carved from blended shapes by `art/figures/bake.ts` and stored as one file.
-
-Three earlier looks, Toon, Anime and Legend, are still in the code but not offered to players. In development, `?look=toon` opens one. Their bosses, heroes and crowd started as flat paintings. `art/split.py` cuts a painted sheet into body parts, `art/paint.py` gives each part a depth, and `art/bake.ts` turns the parts into a jointed 3D model. The results are committed in `public/looks`, so the game does not need the `art/` folder to run.
-
-A look is one entry in `src/engine/looks/look.ts` plus a kit with a world, a hero and three bosses. Only the chosen one is downloaded. A look never touches the rules.
-
-Nobody is animated by a recording. Feet are planted in the world and the legs bend to reach them (`src/engine/actors/legs.ts`), joints fold softly (`src/engine/gfx/skin.ts`), and coats and capes are simulated cloth (`src/engine/actors/cloth.ts`). Attack poses are short lists of angles with springs on top.
-
-There are three ways to shade: soft sculpted paint, flat drawn cels with an ink line, and measured materials (`src/engine/gfx/shading/`). Attack effects are drawn by shaders that change twelve times a second, like hand-drawn animation (`src/engine/fx/sheets.ts`).
+No character is a downloaded 3D model and nobody is animated by a recording. [`docs/art.md`](docs/art.md) tells how the art is made.
 
 ## Credits
 
-- Paintings were generated with GPT Astra 6.3 for this project.
-- Legend uses surface scans, a sky photograph and one statue from Poly Haven (CC0).
+- The paintings behind three earlier looks, which players no longer see, were generated with GPT Astra 6.3 ([`docs/art.md`](docs/art.md)).
 - Every sound effect and the music are synthesized in the browser with Web Audio.
 - Fonts: Lilita One, Rubik, Dela Gothic One, Chakra Petch, Cormorant Garamond and EB Garamond, all under the SIL Open Font License.
 - Libraries: Three.js (MIT), postprocessing (Zlib), React (MIT), Convex and its components (Apache-2.0), Sentry browser SDK (MIT).
