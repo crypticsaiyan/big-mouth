@@ -3,6 +3,8 @@ import "./ui/styles.css";
 import "./ui/themes/toon.css";
 import "./ui/themes/blocks.css";
 import "./ui/themes/legend.css";
+import "./ui/phone.css";
+import "./ui/phone-menus.css";
 import { createRoot } from "react-dom/client";
 import { look } from "./engine/looks/look";
 import { crashHandler, SafetyNet } from "./net/watchdog";

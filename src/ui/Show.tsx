@@ -28,6 +28,7 @@ import { useControls, useKeyNames } from "./useControls";
 import { useCrowd } from "./useCrowd";
 import { useDuel } from "./useDuel";
 import { useGame } from "./useGame";
+import { useAwake, useFullScreen, useKeyboardRoom } from "./usePhone";
 import { DuelCard } from "./Versus";
 
 const NO_WORDS: HotWord[] = [];
@@ -47,6 +48,9 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const [gate, setGate] = useState<{ go(): void; from: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const touch = useMemo(() => window.matchMedia("(pointer: coarse)").matches, []);
+  const screen = useFullScreen(touch);
+  const fill = screen.enter;
+  useKeyboardRoom(touch);
   const run = useRun();
   // The still title that vite.config.ts puts on the page has done its work.
   useLayoutEffect(() => document.getElementById("shell")?.remove(), []);
@@ -66,7 +70,9 @@ export default function Show({ invited }: { /** The code in a link from a friend
   // It opens a moment before the bell, so the first word counts, and stays open while somebody lies on the floor.
   const mic = useMic(game, fighting || hud.phase === "intro" || (hud.phase === "ko" && duel?.won === null), (text) => game?.shout(text));
   const crowd = useCrowd(hud, nickname, match.duelId);
-  useControls(game, fighting, ["intro", "fight", "final", "ko"].includes(hud.phase), input);
+  const playing = ["intro", "fight", "final", "ko"].includes(hud.phase);
+  useControls(game, fighting, playing, input);
+  useAwake(touch && playing);
   const key = useKeyNames();
   const closeHowTo = useCallback(() => (setLearning(false), void focusOn("howto")), []);
 
@@ -93,9 +99,10 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const duelNow = useCallback(
     (kind: "find" | "host" | "join" | "again", code?: string) => {
       setCurtain(false);
+      fill();
       void match.begin(kind, code);
     },
-    [match],
+    [match, fill],
   );
   const { voice, choose } = mic;
   const first = useCallback(
@@ -118,6 +125,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
     (mode: Mode) => {
       if (!game) return;
       setCurtain(false);
+      fill();
       game.sound.unlock();
       run.begin(mode, nickname);
       game.remark = jab(shownOutfit());
@@ -125,7 +133,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
       game.begin(mode);
       void run.study().then((tapes) => game.hud.get().mode === mode && game.study(tapes));
     },
-    [game, run, nickname],
+    [game, run, nickname, fill],
   );
 
   const last = hud.mode === "trial" || hud.bossIndex >= BOSS_ORDER.length - 1;
@@ -169,7 +177,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {asking && (hud.phase === "title" || hud.phase === "recap") && !match.lobby && <Requests onBack={() => (setAsking(false), focusOn("ask"))} />}
       {hud.phase === "title" && learning && !match.lobby && <HowTo touch={touch} keyName={key} onBack={closeHowTo} />}
       {hud.phase === "title" && !dressing && !gate && !asking && !learning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} />}
-      <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} />
+      <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} touch={touch} />
       <Cut cut={hud.cut} face={hud.face} />
       {fighting && !touch && (
         <div className="keys-corner">
@@ -184,7 +192,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
         </div>
       )}
       {duel && fighting && !touch && hud.locked && !hud.held && <div className="held held-hint">Click the arena to aim and strike</div>}
-      {fighting && touch && game && <ThumbPad game={game} />}
+      {fighting && touch && game && <ThumbPad game={game} hud={hud} />}
+      {touch && hud.phase === "intro" && <p className="turn-phone">Turn your phone sideways to see more</p>}
       {fighting && game && (
         <Mouthpiece
           hud={hud} input={input} hints={hints} hot={hot} touch={touch} mic={mic} shouts={crowd.shouts}
@@ -214,6 +223,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
         <CrowdBadge code={crowd.code} people={crowd.people} invite={crowd.invite} />
         {/* A click leaves no focus behind, or Enter and Space would press it again instead of speaking and jumping. */}
         <button className="chip" onPointerDown={(e) => e.preventDefault()} onClick={() => setMuted((m) => !m)} aria-pressed={muted}>{muted ? "Sound off" : "Sound on"}</button>
+        {screen.can && <button className="chip chip-full" onPointerDown={(e) => e.preventDefault()} onClick={screen.toggle} aria-pressed={screen.on}>{screen.on ? "Exit full screen" : "Full screen"}</button>}
       </div>
     </div>
   );

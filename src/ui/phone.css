@@ -1,0 +1,119 @@
+/* Fight screen on phones: thumbs, health, speech line, both ways up. Loaded last, so it wins over styles.css and the themes. */
+:root {
+  --keys: 0px;
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+}
+.turn-phone { display: none; }
+
+@media (pointer: coarse) {
+  html { -webkit-text-size-adjust: 100%; }
+  .show { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+
+  /* The big button lies under the thumb, the others in a ring around it. */
+  .thumb { top: 0; }
+  .thumb-run { width: 42%; }
+  .thumb-look { width: 58%; }
+  .moves { --hit: 88px; --by: 64px; right: calc(16px + var(--safe-r)); bottom: calc(16px + var(--safe-b)); display: block; width: 184px; height: 184px; pointer-events: none; }
+  .moves button { position: absolute; width: var(--by); height: var(--by); padding: 0; border-width: 3px; font-size: 0.86rem; background: color-mix(in srgb, var(--ink) 78%, transparent); color: var(--cream); pointer-events: auto; user-select: none; -webkit-user-select: none; }
+  .moves button:active { background: var(--orange); color: var(--ink); scale: 0.94; }
+  .moves .move-hit { right: 0; bottom: 0; width: var(--hit); height: var(--hit); font-size: 1.05rem; background: color-mix(in srgb, var(--lip) 88%, transparent); }
+  .moves .move-jump { right: calc(var(--hit) + 12px); bottom: 0; }
+  .moves .move-roll { right: calc(var(--hit) - 4px); bottom: calc(var(--hit) - 14px); }
+  .moves .move-parry { right: 4px; bottom: calc(var(--hit) + 12px); }
+  .moves .move-swap { right: 0; bottom: calc(100% + 8px); width: max-content; max-width: 210px; height: 44px; padding: 0 16px; border-radius: var(--round); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--teal); color: var(--ink); }
+
+  /* What the hand holds stands over the button that uses it. */
+  .held, .show:has(.plate-boss) .held { left: auto; right: calc(16px + var(--safe-r)); translate: 0 0; bottom: calc(190px + var(--safe-b)); padding: 5px 12px 6px; gap: 8px; }
+  .show:has(.move-swap) .held { bottom: calc(256px + var(--safe-b)); }
+  .held b { font-size: 0.95rem; max-width: 120px; }
+  .held-pic { width: 40px; height: 40px; margin: -6px -2px -7px -6px; }
+  .pips i { width: 6px; height: 15px; }
+  .held kbd { display: none; }
+
+  /* The speech line. Its ideas share one row, so nothing piles up over the fight. */
+  .mouthpiece { bottom: calc(max(14px + var(--safe-b), var(--keys) + 6px)); gap: 7px; }
+  .bubble { padding: 4px; }
+  .bubble input { font-size: 1.06rem; padding: 8px 6px; }
+  .say { min-height: 44px; padding: 0 16px; font-size: 0.92rem; }
+  .mouthpiece:has(.hints) .hot, .hints > span, .hot > span { display: none; }
+  .hot, .hints { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; justify-content: safe center; touch-action: pan-x; }
+  .hot-title { flex-wrap: wrap; }
+  .hot-title > span { display: revert; }
+  .mouthpiece :is(.hot, .hints) button { flex: none; min-height: 40px; padding: 0 13px; font-size: 0.95rem; white-space: nowrap; }
+  .crowd-shouts { position: static; flex-flow: row; width: auto; }
+  /* While the keyboard is up there is only room for the line itself. */
+  .show:has(.bubble input:focus) :is(.moves, .held, .spent, .mouthpiece .hot, .mouthpiece .hints) { visibility: hidden; }
+
+  .jump-hint { pointer-events: none; }
+  .chip { min-height: 40px; }
+  .show:has(.closet) .chip-crowd { display: none; }
+  /* The last line fades, so everybody sees that there is more to scroll. */
+  .card-body, .closet-body { padding-bottom: 16px; mask: linear-gradient(#000 calc(100% - 26px), transparent); }
+  .phase-fight .corner, .phase-final .corner, .phase-intro .corner { display: none; }
+}
+
+/* Sideways: health in the two upper corners, the ring in the middle stays free. */
+@media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) {
+  .plate-you, .plate-rival, .plate-boss { top: calc(8px + var(--safe-t)); bottom: auto; width: min(250px, 30vw); }
+  .plate-you { left: calc(12px + var(--safe-l)); }
+  .plate-boss, .plate-rival { left: auto; right: calc(12px + var(--safe-r)); translate: none; }
+  .plate-you:has(.plate-face), .show:has(.plate-rival) .plate-you:has(.plate-face) { padding-left: 54px; }
+  .plate-rival { padding-right: 0; } .plate-rival:has(.plate-face) { padding-right: 54px; }
+  .plate-face, .plate-rival .plate-face, .show:has(.plate-rival) .plate-you .plate-face { display: block; width: 48px; height: 48px; }
+  .plate-name, .plate-boss .plate-name { max-width: 100%; font-size: 0.8rem; padding: 4px 12px 5px; gap: 8px; white-space: nowrap; overflow: hidden; }
+  .plate-boss .plate-name { margin-left: auto; }
+  .bar, .bar-boss { height: 18px; border-width: 3px; }
+  .breath { height: 5px; margin-top: 5px; }
+  .mana { height: 14px; margin-top: 5px; } .mana b { font-size: 11px; line-height: 14px; }
+  .hype { height: 14px; margin-top: 5px; } .hype b { font-size: 11px; line-height: 14px; }
+  .kos i { width: 10px; height: 10px; }
+  .guards { top: auto; bottom: -28px; right: 0; max-width: 100%; font-size: 0.8rem; }
+  .boosts { margin-top: 8px; } .boosts li { font-size: 0.8rem; padding: 3px 8px 7px; } .boosts .ail { padding: 3px 8px 4px; } .ail small { display: none; }
+  .clock, .show:has(.plate-rival) .clock { left: 50%; right: auto; translate: -50% 0; top: calc(8px + var(--safe-t)); padding: 5px 18px 6px; font-size: 1.35rem; }
+  .spent, .show:has(.plate-rival) .spent { left: calc(12px + var(--safe-l)); top: calc(112px + var(--safe-t)); max-width: 170px; }
+  .show:has(.plate-you .boosts) .spent { top: calc(140px + var(--safe-t)); }
+  .spent h2, .spent p, .spent li:nth-child(n + 4) { display: none; }
+  .spent li { font-size: 0.82rem; padding: 2px 9px 3px; }
+
+  .mouthpiece { width: min(400px, calc(100vw - 2 * (200px + max(var(--safe-l), var(--safe-r))))); padding: 0; }
+  .show:has(.bubble input:focus) .mouthpiece { width: min(600px, 90vw); }
+  .mic { width: 40px; height: 40px; } .say { min-height: 40px; padding: 0 12px; }
+
+  .banner { top: 24%; }
+  .banner strong { font-size: 1.7rem !important; }
+  .banner-top, .banner-sub { font-size: 0.86rem; padding: 3px 12px 4px; max-width: 46vw; }
+  .banner-quiet { left: calc(12px + var(--safe-l)); top: 52%; bottom: auto; width: 30vw; }
+  .banner-quiet strong { font-size: 1.15rem !important; }
+  .boss-line, .show:has(.clock) .boss-line { top: calc(52px + var(--safe-t)); max-width: 36vw; font-size: 0.92rem; padding: 7px 16px 8px; }
+  .jump-hint { top: 34%; font-size: 1.9rem; }
+  :is(.charge, .stopped, .realm) { top: calc(50px + var(--safe-t)); scale: 0.78; transform-origin: top; width: max-content; max-width: calc(51vw - 51px); }
+  /* No room for both. The button is there for a moment, and names the other weapon. */
+  .show:has(.move-swap) .held { visibility: hidden; }
+  .show:has(.realm) .banner:not(.banner-quiet), .show:has(.charge) .banner:not(.banner-quiet) { top: 40%; }
+  .struggle { width: min(460px, calc(100vw - 420px)); bottom: calc(18px + var(--safe-b)); }
+  .struggle p { font-size: 1.6rem; margin-bottom: 8px; } .struggle span { font-size: 0.84rem; margin-top: 6px; }
+  .tug { height: 34px; } .tug b { font-size: 0.86rem; padding: 0 9px; }
+  .speechless { bottom: calc(72px + var(--safe-b)); font-size: 1rem; }
+}
+
+/* A small phone on its side. */
+@media (pointer: coarse) and (max-height: 370px) and (orientation: landscape) {
+  .moves { --hit: 78px; --by: 58px; width: 166px; height: 166px; }
+  .held, .show:has(.plate-boss) .held { bottom: calc(168px + var(--safe-b)); }
+  .mouthpiece { width: min(400px, calc(100vw - 2 * (182px + max(var(--safe-l), var(--safe-r))))); }
+}
+
+/* Upright: the speech line has the whole width, so the buttons stand over it. */
+@media (pointer: coarse) and (max-width: 760px) and (orientation: portrait) {
+  .turn-phone { display: block; position: absolute; left: 50%; translate: -50% 0; bottom: calc(28px + var(--safe-b)); width: max-content; max-width: 92vw; background: var(--ink); padding: 9px 18px 10px; border-radius: var(--round); }
+  .moves { bottom: calc(136px + var(--safe-b)); }
+  .held, .show:has(.plate-boss) .held { bottom: calc(328px + var(--safe-b)); }
+  .show:has(.move-swap) .held { bottom: calc(380px + var(--safe-b)); }
+  .plate-you, .plate-rival, .corner { margin-top: var(--safe-t); }
+  .jump-hint { top: 44%; }
+  .struggle { bottom: calc(340px + var(--safe-b)); width: 92vw; }
+  :is(.charge, .stopped, .realm) { top: calc(200px + var(--safe-t)); width: max-content; max-width: 92vw; }
+  .banner-top, .banner-sub { max-width: 92vw; }
+}

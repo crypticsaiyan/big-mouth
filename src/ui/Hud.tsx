@@ -72,11 +72,12 @@ export function Boosts({ chips, edge, ails = [], mine }: { chips: readonly Chip[
 }
 
 /** Two big attacks push against each other. The bar is the border between them, and every push is felt. */
-function Struggle({ struggle, voice }: { struggle: NonNullable<HudState["struggle"]>; voice: boolean }) {
+function Struggle({ struggle, voice, touch }: { struggle: NonNullable<HudState["struggle"]>; voice: boolean; touch: boolean }) {
   const { mine, theirs, pos, why, left, pushes } = struggle;
+  const how = touch ? "tap fast" : <>hammer <kbd>Space</kbd></>;
   return (
     <div className="struggle" role="alert">
-      <p key={pushes}>{voice ? <>Scream! And hammer <kbd>Space</kbd></> : <>Hammer <kbd>Space</kbd></>}</p>
+      <p key={pushes}>{voice ? <>Scream! And {how}</> : touch ? "Tap fast" : <>Hammer <kbd>Space</kbd></>}</p>
       <div className="tug">
         <i style={{ width: `${8 + pos * 84}%` }} />
         <b>{mine}</b>
@@ -99,7 +100,7 @@ function Realm({ realm }: { realm: NonNullable<HudState["realm"]> }) {
   );
 }
 
-export function Hud({ hud, nickname, voice = false }: { hud: HudState; nickname: string; voice?: boolean }) {
+export function Hud({ hud, nickname, voice = false, touch = false }: { hud: HudState; nickname: string; voice?: boolean; touch?: boolean }) {
   const boss = BOSSES[hud.bossId];
   const live = hud.phase === "fight" || hud.phase === "final";
   return (
@@ -142,7 +143,7 @@ export function Hud({ hud, nickname, voice = false }: { hud: HudState; nickname:
       )}
       {live && !hud.locked && <i key={hud.hit} className={`cross ${hud.duel ? "" : "cross-low"} ${hud.hit ? "cross-hit" : ""}`} aria-hidden="true" />}
       {hud.charge && hud.phase === "fight" && <Countdown charge={hud.charge} solo={!hud.duel} answer={hud.hype.ready} />}
-      {hud.struggle && live && <Struggle struggle={hud.struggle} voice={voice} />}
+      {hud.struggle && live && <Struggle struggle={hud.struggle} voice={voice} touch={touch} />}
       {hud.stopped && live && (
         <div className={`stopped ${hud.stopped.mine ? "" : "stopped-out"}`} role="alert">
           <b key={hud.stopped.left}>{hud.stopped.left}</b>
@@ -157,7 +158,7 @@ export function Hud({ hud, nickname, voice = false }: { hud: HudState; nickname:
           <HeldPicture name={hud.held.name} />
           <b>{hud.held.name}</b>
           {hud.held.uses > 12 ? <span>{hud.held.left}</span> : <span className="pips">{Array.from({ length: hud.held.uses }, (_, i) => <i key={i} className={i < hud.held!.left ? "on" : ""} />)}</span>}
-          {hud.near && <em>Swap for {hud.near} <kbd>E</kbd></em>}
+          {hud.near && !touch && <em>Swap for {hud.near} <kbd>E</kbd></em>}
         </div>
       )}
       <Banner banner={hud.banner} hidden={hud.phase === "title" || hud.phase === "recap" || hud.phase === "lost"} />

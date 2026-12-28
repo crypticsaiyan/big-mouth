@@ -1,65 +1,98 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Game } from "../engine/game";
+import type { Hud } from "../engine/state";
 
 const REACH = 52;
+type Touch = React.PointerEvent<HTMLElement>;
 
-/** Phones: the left thumb runs, the right thumb looks around, three buttons roll, parry and jump. */
-export function ThumbPad({ game }: { game: Game }) {
-  const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
-  const eye = useRef<{ x: number; y: number } | null>(null);
-  const run = (dx: number, dy: number) => {
-    const far = Math.max(1, Math.hypot(dx, dy) / REACH);
-    setStick((s) => s && { ...s, dx: dx / far, dy: dy / far });
-    game.steer(dx / far / REACH, -dy / far / REACH);
-  };
+/**
+ * Phones: the left thumb runs, the right thumb looks around and presses the buttons. Every finger is followed on its own,
+ * so a third one on the glass changes nothing. The stick is moved by hand, because React has enough to do in a fight.
+ */
+export function ThumbPad({ game, hud }: { game: Game; hud: Hud }) {
+  const stick = useRef<HTMLElement>(null);
+  const foot = useRef<{ id: number; x: number; y: number } | null>(null);
+  const eye = useRef<{ id: number; x: number; y: number } | null>(null);
+
   const stop = () => {
-    setStick(null);
+    foot.current = null;
+    if (stick.current) stick.current.hidden = true;
     game.steer(0, 0);
   };
+  const run = (e: Touch) => {
+    const from = foot.current, i = stick.current;
+    if (!from || from.id !== e.pointerId || !i) return;
+    const dx = e.clientX - from.x, dy = e.clientY - from.y, far = Math.max(1, Math.hypot(dx, dy) / REACH) * REACH;
+    (i.firstChild as HTMLElement).style.translate = `${(dx / far) * REACH}px ${(dy / far) * REACH}px`;
+    game.steer(dx / far, -dy / far);
+  };
+  const open = (e: Touch) => {
+    if (eye.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    eye.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  };
+  const turn = (e: Touch) => {
+    const from = eye.current;
+    if (from?.id !== e.pointerId) return;
+    game.look((e.clientX - from.x) * 0.006, (e.clientY - from.y) * 0.004);
+    from.x = e.clientX;
+    from.y = e.clientY;
+  };
+  const shut = (e: Touch) => {
+    if (eye.current?.id === e.pointerId) eye.current = null;
+  };
+  // The bell or a knockout takes the buttons away while thumbs are still on them.
+  useEffect(
+    () => () => {
+      game.steer(0, 0);
+      game.attack(false);
+      game.climb(false);
+    },
+    [game],
+  );
+
+  const { held, near } = hud, flying = held?.grip === "wings" || hud.boosts.some((b) => b.kind === "fly");
+  const rest = { onPointerMove: turn, onLostPointerCapture: shut };
   return (
     <>
       <div
         className="thumb thumb-run"
         onPointerDown={(e) => {
+          // While two attacks push, a tap anywhere is a push.
+          if (game.duel?.mash() || foot.current || !stick.current) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
+          foot.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          Object.assign(stick.current.style, { left: `${e.clientX}px`, top: `${e.clientY}px` });
+          (stick.current.firstChild as HTMLElement).style.translate = "none";
+          stick.current.hidden = false;
         }}
-        onPointerMove={(e) => stick && run(e.clientX - stick.x, e.clientY - stick.y)}
-        onPointerUp={stop}
-        onPointerCancel={stop}
+        onPointerMove={run}
+        onLostPointerCapture={(e) => foot.current?.id === e.pointerId && stop()}
       />
-      <div
-        className="thumb thumb-look"
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          eye.current = { x: e.clientX, y: e.clientY };
-        }}
-        onPointerMove={(e) => {
-          if (!eye.current) return;
-          game.look((e.clientX - eye.current.x) * 0.006, (e.clientY - eye.current.y) * 0.004);
-          eye.current = { x: e.clientX, y: e.clientY };
-        }}
-        onPointerUp={() => (eye.current = null)}
-        onPointerCancel={() => (eye.current = null)}
-      />
-      {stick && (
-        <i className="stick" style={{ left: stick.x, top: stick.y }} aria-hidden="true">
-          <i style={{ translate: `${stick.dx}px ${stick.dy}px` }} />
-        </i>
-      )}
+      <div className="thumb thumb-look" onPointerDown={(e) => void (game.duel?.mash() || open(e))} {...rest} />
+      <i ref={stick} className="stick" hidden aria-hidden="true"><i /></i>
       <div className="moves">
-        <button type="button" onPointerDown={() => game.attack(true)} onPointerUp={() => game.attack(false)} onPointerCancel={() => game.attack(false)}>Hit</button>
-        <button type="button" onPointerDown={() => game.roll()}>Roll</button>
-        <button type="button" onPointerDown={() => game.parry()}>Parry</button>
+        {/* The thumb that strikes can also slide to look around. */}
         <button
-          type="button"
+          type="button" className="move-hit"
+          onPointerDown={(e) => {
+            game.attack(true);
+            open(e);
+          }}
+          onPointerUp={() => game.attack(false)} onPointerCancel={() => game.attack(false)} {...rest}
+        >{held?.grip === "wings" ? "Dive" : held ? held.grip === "melee" ? "Swing" : "Shoot" : "Punch"}</button>
+        <button type="button" className="move-roll" onPointerDown={() => game.roll()}>Roll</button>
+        <button type="button" className="move-parry" onPointerDown={() => game.parry()}>Parry</button>
+        <button
+          type="button" className="move-jump"
           onPointerDown={() => {
             game.jump();
             game.climb(true);
           }}
           onPointerUp={() => game.climb(false)}
           onPointerCancel={() => game.climb(false)}
-        >Jump</button>
+        >{flying ? "Climb" : "Jump"}</button>
+        {held && near && <button type="button" className="move-swap" onPointerDown={() => game.grab()}>Swap for {near}</button>}
       </div>
     </>
   );
