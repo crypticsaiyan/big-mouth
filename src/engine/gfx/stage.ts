@@ -158,7 +158,7 @@ class GradeEffect extends Effect {
 /** Beyond this nobody sees another pixel, but the graphics card draws them all. A little more than 2560 by 1440. */
 const MOST_PIXELS = 4.4e6;
 /** For small screens and tablets, whose chips have a tenth of the power. */
-const PHONE_PIXELS = 1.1e6;
+const PHONE_PIXELS = 1.6e6;
 
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -262,10 +262,11 @@ export class Stage {
     if (this.lost) return;
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    const level = LEVELS[this.speed.level]!, full = Math.min(window.devicePixelRatio || 1, 1.5);
     const { phone } = this.speed;
+    const level = LEVELS[this.speed.level]!, full = Math.min(window.devicePixelRatio || 1, phone ? 2 : 1.5);
     const dpr = Math.min(full, Math.sqrt((phone ? PHONE_PIXELS : MOST_PIXELS) / (w * h))) * (phone ? level.phone : level.scale);
-    this.smooth.enabled = this.speed.level < 2;
+    // A phone shows fewer pixels than it has, so every hard edge would be a staircase.
+    this.smooth.enabled = this.speed.level < (phone ? 4 : 2);
     this.copy.enabled = !this.smooth.enabled;
     this.light.enabled = this.speed.level < 3;
     this.plain.enabled = !this.light.enabled;

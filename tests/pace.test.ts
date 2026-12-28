@@ -23,11 +23,13 @@ afterEach(() => vi.unstubAllGlobals());
 describe("picture quality", () => {
   it("distinguishes touch screens from Macs even when both say Apple GPU", () => {
     vi.stubGlobal("localStorage", { getItem: () => "0|Apple GPU" });
-    expect(screen().pace.level).toBe(2);
+    expect(screen().pace.level).toBe(1);
     expect(screen(false).pace.level).toBe(0);
     expect(screen(false, "Intel Iris").pace.level).toBe(1);
     expect(screen(true, "SwiftShader").pace.level).toBe(4);
   });
+
+  it("starts a new phone in the middle", () => expect(screen().pace.level).toBe(2));
 
   it("draws evenly at 90 and 120 Hz", () => {
     for (const [hz, frames] of [[90, 90], [120, 60]] as const) {
@@ -77,8 +79,10 @@ describe("picture quality", () => {
   it("recovers after a hot spell and backs off after a failed upgrade", () => {
     const { play, pace } = screen();
     play(12000, 1000 / 60);
-    expect(pace.level).toBe(2);
+    expect(pace.level).toBe(1);
     play(24, 24);
+    expect(pace.level).toBe(2);
+    play(48, 24);
     expect(pace.level).toBe(3);
     play(660, 1000 / 60);
     expect(pace.level).toBe(2);

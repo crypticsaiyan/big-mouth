@@ -2,11 +2,12 @@
 export const LEVELS = [
   { scale: 1, phone: 1, taps: 12, shadows: 1, map: 2048, mirror: 1 },
   { scale: 0.85, phone: 1, taps: 8, shadows: 2, map: 1536, mirror: 2 },
-  { scale: 0.72, phone: 1, taps: 0, shadows: 3, map: 1024, mirror: 3 },
-  { scale: 0.6, phone: 0.8, taps: 0, shadows: 3, map: 768, mirror: 0 },
-  { scale: 0.5, phone: 0.64, taps: 0, shadows: 4, map: 512, mirror: 0 },
+  { scale: 0.72, phone: 0.85, taps: 0, shadows: 3, map: 1024, mirror: 3 },
+  { scale: 0.6, phone: 0.68, taps: 0, shadows: 3, map: 768, mirror: 0 },
+  { scale: 0.5, phone: 0.5, taps: 0, shadows: 4, map: 512, mirror: 0 },
 ] as const;
-const LAST = LEVELS.length - 1, PHONE = 2;
+/** Phones begin at `PHONE` and may earn one better, `BEST`. */
+const LAST = LEVELS.length - 1, PHONE = 2, BEST = 1;
 
 /** Frames that are judged together, and the ones after a change that say nothing yet. */
 const WINDOW = 24, REST = 12;
@@ -16,7 +17,7 @@ const PATIENCE = [10, 45, 120, 600];
 
 const SMALL = /intel|uhd|iris|mali|adreno|powervr|radeon\(tm\) graphics|radeon graphics|vega \d/i, NONE = /swiftshader|llvmpipe|software|basic render/i;
 
-const KEY = "pace";
+const KEY = "pace2";
 function remembered(name: string): number | null {
   try {
     const [level, chip] = (localStorage.getItem(KEY) ?? "").split("|");
@@ -52,7 +53,7 @@ export class Pace {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     this.chip = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).replace(/\|/g, " ");
     const start = NONE.test(this.chip) ? LAST : SMALL.test(this.chip) ? 1 : 0;
-    this.level = Math.max(phone ? PHONE : 0, remembered(this.chip) ?? start);
+    this.level = phone ? Math.max(BEST, remembered(this.chip) ?? Math.max(PHONE, start)) : (remembered(this.chip) ?? start);
   }
 
   /** At 120 Hz draw on alternate refreshes. At 90 Hz keep a regular rhythm. */
@@ -124,7 +125,7 @@ export class Pace {
     }
     this.smooth = mean < FINE && busy < 13 ? this.smooth + seconds : 0;
     if (this.trying && this.smooth > 5) this.trying = false;
-    if (this.level > (this.phone ? PHONE : 0) && this.smooth > PATIENCE[Math.min(this.failed, PATIENCE.length - 1)]!) {
+    if (this.level > (this.phone ? BEST : 0) && this.smooth > PATIENCE[Math.min(this.failed, PATIENCE.length - 1)]!) {
       this.go(this.level - 1);
       return (this.trying = true);
     }
