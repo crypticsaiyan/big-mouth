@@ -30,7 +30,7 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 | What | Result |
 |---|---|
 | From the words to the weapon on the live site, timed by Sentry, mostly our own tests (`docs/sentry.md`) | 0.38 s median, 0.49 s p95, 66 shouts in matches |
-| Automated tests | 420 pass, one plays 2,048 short random matches |
+| Automated tests | 421 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
 | Hit in one browser until the attacker sees the damage, 4 attacks | 0.45 s at most in this run, before 1.2 s for a laser beam |
@@ -91,3 +91,5 @@ Added "How to play" to the title screen (`src/ui/HowTo.tsx`), then let an AI rev
 Phones were an afterthought: held sideways, the Hit button lay outside the screen. The fight screen got new thumb controls (`src/ui/ThumbPad.tsx`), every menu fits both ways up, and a fight fills the screen by itself (`src/ui/usePhone.ts`). Phones draw 123 instead of 164 things per picture, and 629 thousand instead of 962 thousand triangles (simulated phone, no real one measured).
 
 What went wrong: a phone that saves power and a phone that is too slow both show exactly 30 pictures a second, so the first version left the slow one alone. The game now tries its plainest picture once, and only the slow one gets faster by it (`src/engine/gfx/pace.ts`).
+
+The first real phone then showed two more faults. It misheard attacks: its speaker plays the fight right beside its microphone. With 16 synthetic shouts over recorded fight sound the speech service got 12 right in quiet, 8 when the fight was as loud as the voice, and 5 when it was twice as loud. On phones the game now plays at a third while the microphone is open and almost stops while somebody speaks (`src/engine/audio/sound.ts`), and the service gets 100 expected phrases instead of 40. And the picture had hard, jagged edges, because phones drew few pixels without smoothing. They now draw up to 1.8 times as many and smooth them (`src/engine/gfx/pace.ts`).
