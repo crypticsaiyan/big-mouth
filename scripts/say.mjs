@@ -1,4 +1,4 @@
-// says each word in one fight, pictures while it flies, prints side and effect: node scripts/_say.mjs out "a,b,c"
+// says each word in one fight, pictures while it flies, prints side and effect: node scripts/say.mjs out "a,b,c"
 import { chromium } from "playwright-core";
 const [out, list, url = "http://localhost:5198/"] = process.argv.slice(2);
 const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=vulkan","--enable-features=Vulkan","--ignore-gpu-blocklist","--enable-gpu"] });

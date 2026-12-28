@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A 3D boss-fight show where your mouth is your weapon. Say anything and fight with it, but only once.",
+  "description": "A 3D fighting game where your mouth is your weapon. Say any attack and it happens, but only once.",
   "scripts": {
     "dev": "vite",
     "dev:backend": "convex dev",
@@ -14,7 +14,7 @@
     "test": "vitest run",
     "sculpt": "node art/bake.ts",
     "bench": "esbuild scripts/forge-bench.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/forge-bench.mjs --log-level=error && node node_modules/.cache/forge-bench.mjs",
-    "build:release": "npm run build -- --sourcemap hidden && sentry sourcemap upload rj-ce/big-mouth dist --release $VITE_RELEASE && find dist -name '*.map' -delete",
+    "build:release": "npm run build -- --sourcemap hidden && sentry sourcemap upload $SENTRY_PROJECT dist --release $VITE_RELEASE && find dist -name '*.map' -delete",
     "deploy": "sh scripts/deploy.sh"
   },
   "dependencies": {
