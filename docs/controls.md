@@ -5,13 +5,15 @@
 |---|---|---|
 | Speak | Enter, type, Enter, or the microphone | The line at the bottom, or the microphone |
 | Run | W A S D or arrows. Arrows also work while typing | Left thumb |
-| Aim | Click the arena once, then move the mouse. Esc lets the mouse go | Right thumb |
-| Punch, strike, shoot or dive | Left mouse button, or R | Hit |
-| Swap for a weapon on the ground, or dive | E | Walk over it with empty hands |
+| Aim | Click the arena once, then move the mouse. Esc lets the mouse go | Right thumb. Also while it holds the big button |
+| Punch, strike, shoot or dive | Left mouse button, or R | The big button. It says Punch, Swing, Shoot or Dive |
+| Swap for a weapon on the ground, or dive | E | Walk over it with empty hands, or the Swap button |
 | Roll | Shift | Roll |
 | Parry | F or the right mouse button | Parry |
 | Jump, or climb while flying | Space | Jump |
-| Push when two big attacks meet | Any key, or scream | Any button, or scream |
+| Push when two big attacks meet | Any key, or scream | Tap anywhere, or scream |
 | Crosshair, or camera locked on the rival | Q | Always locked on |
+
+A fight fills the screen by itself, on a phone with the first button. "Exit full screen" in the corner turns that off for good, Esc only for now. iPhones do not let a page fill the screen: open the game in Safari, choose Share, then Add to Home Screen, and start it from there. Phones are best held sideways.
 
 The ground burns where a blow will land. Against a boss, time slows while you type, until your breath runs out, and getting hit while a weapon charges halves it. If a boss knocks you down you can get up, but it gets a fifth of its strength back, and less each time after that.

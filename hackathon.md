@@ -30,7 +30,7 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 | What | Result |
 |---|---|
 | From the words to the weapon on the live site, timed by Sentry, mostly our own tests (`docs/sentry.md`) | 0.38 s median, 0.49 s p95, 66 shouts in matches |
-| Automated tests | 413 pass, one plays 2,048 short random matches |
+| Automated tests | 420 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
 | Hit in one browser until the attacker sees the damage, 4 attacks | 0.45 s at most in this run, before 1.2 s for a laser beam |
@@ -86,3 +86,8 @@ Players asked for three changes: no time limit, the same health bar for both, an
 Added "How to play" to the title screen (`src/ui/HowTo.tsx`), then let an AI reviewer read the code cold and fixed what it found. A page could claim a boss knockout after one word, or a parry for everything, so the server now caps both (`convex/lib/fightLog.ts`, `convex/duelBlows.ts`). AI, voice and memory limits also count per internet connection (`convex/limits.ts`). Perfect dodges had no limit at all until the fourth review; now they share one with parries, and nobody stunned can claim one. The microphone gave up for the whole match when its line dropped once. It now opens a new one (`src/voice/mic.ts`).
 
 "Forget me" deleted the notes at Supermemory but not the fights in our own tables, and those tables grew forever. Now it deletes both, and a cron sweeps fights after a day (`convex/tapes.ts`, `convex/sweep.ts`). A word whose AI answer never comes is given back by a scheduled function (`convex/runs.ts`), an open rematch closes itself instead of a query asking for the time (`convex/duels.ts`), and heartbeats have rows of their own, so they no longer send the whole match to both browsers (`convex/lib/alive.ts`). Somebody who got up after a knockout was counted as two fights by the boss. Notes now carry a number (`shared/tapes.ts`).
+
+### 2026-12-28, evening, after week 2 closed
+Phones were an afterthought: held sideways, the Hit button lay outside the screen. The fight screen got new thumb controls (`src/ui/ThumbPad.tsx`), every menu fits both ways up, and a fight fills the screen by itself (`src/ui/usePhone.ts`). Phones draw 123 instead of 164 things per picture, and 629 thousand instead of 962 thousand triangles (simulated phone, no real one measured).
+
+What went wrong: a phone that saves power and a phone that is too slow both show exactly 30 pictures a second, so the first version left the slow one alone. The game now tries its plainest picture once, and only the slow one gets faster by it (`src/engine/gfx/pace.ts`).
