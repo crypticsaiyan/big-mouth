@@ -164,3 +164,7 @@ No character is a downloaded 3D model and nobody is animated by a recording. [`d
 - Every sound effect and the music are synthesized in the browser with Web Audio.
 - Fonts: Lilita One, Rubik, Dela Gothic One, Chakra Petch, Cormorant Garamond and EB Garamond, all under the SIL Open Font License.
 - Libraries: Three.js (MIT), postprocessing (Zlib), React (MIT), Convex and its components (Apache-2.0), Sentry browser SDK (MIT).
+
+## License
+
+[MIT](LICENSE) for the code. The fonts and libraries above keep their own licenses.
