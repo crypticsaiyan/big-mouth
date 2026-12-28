@@ -1,4 +1,4 @@
-import { Color, Group, MathUtils, Mesh, Object3D, Quaternion, Vector2, Vector3, type Material } from "three";
+import { Color, Group, MathUtils, Mesh, Object3D, Vector2, Vector3, type Material } from "three";
 import { clone as cloneBody } from "three/addons/utils/SkeletonUtils.js";
 import { BOSSES, BOSS_ORDER, type BossId, type BossSpec } from "../../shared/bosses";
 import { cleanShout, findRepeat, ideaKey, titleOf } from "../../shared/idea";
@@ -33,10 +33,12 @@ import { Particles } from "./fx/particles";
 import { Popups, wordMesh, type WordMesh } from "./fx/popups";
 import { warmUp } from "./fx/warm";
 import { ELEMENT_COLOR, P } from "./gfx/palette";
+import { LEVELS } from "./gfx/pace";
 import { Stage } from "./gfx/stage";
 import { HudStore, type Escape, type ForgeSource, type Mode, type UsedEntry } from "./state";
 import { SoloHands } from "./soloHands";
 import { SoloRealm } from "./soloRealm";
+import { releasePhotos } from "./weapons/armory-photo";
 import { performAttack, type ActWorld } from "./weapons/attacks";
 import { buildWeapon, type BuiltWeapon } from "./weapons/builder";
 import { Forging } from "./weapons/forging";
@@ -181,8 +183,10 @@ export class Game {
     this.title();
     this.stage.renderer.setAnimationLoop((now) => {
       const began = performance.now();
-      this.advance(now, true);
-      this.stage.tick(now, performance.now() - began);
+      // Even between pictures, judge hits and move both fighters on every tick.
+      const draw = this.stage.draw(now);
+      this.advance(now, draw);
+      if (draw) this.stage.tick(now, performance.now() - began);
     });
     // Every browser judges the hits on its own fighter. In a hidden tab nothing is drawn, but a match must go on, or
     // whoever looks away could not be hurt.
@@ -190,7 +194,16 @@ export class Game {
       const now = performance.now();
       if (this.duel && now - this.last > 90) this.advance(now, false);
     });
-    void warmUp(this.stage, () => this.disposed);
+    let run = 0;
+    this.stage.onRestore = () => {
+      const id = ++run;
+      // Each warm-up sample needs one real drawing before it disappears.
+      this.stage.warming = true;
+      void warmUp(this.stage, () => this.disposed || this.stage.lost || run !== id).finally(() => {
+        if (run === id) this.stage.warming = false;
+      });
+    };
+    this.stage.onRestore();
   }
 
   private last = performance.now();
@@ -297,6 +310,9 @@ export class Game {
     this.sound.stopMusic();
     this.stage.renderer.setAnimationLoop(null);
     this.stopPulse();
+    this.clearFight();
+    releasePhotos(this.stage.renderer);
+    this.arena.dispose();
     this.stage.dispose();
   }
 
@@ -343,6 +359,7 @@ export class Game {
     this.popups.clear();
     this.outro?.weapon.dispose();
     this.outro = null;
+    this.act?.weapon.dispose();
     this.weapons.clear();
     this.omen?.end();
     this.omen = null;
@@ -455,6 +472,7 @@ export class Game {
   }
 
   begin(mode: Mode, bossIndex = 0): void {
+    if (mode === "full") this.cast.bringRest();
     this.closet = false;
     this.clearFight();
     const id = BOSS_ORDER[bossIndex]!;
@@ -1331,9 +1349,7 @@ export class Game {
     this.arena.carry(this.hero.root.position, this.stage.camera.position, this.live, real);
     this.cam.update(real, this.time);
     this.finish(real, canSlow);
-    this.arena.resize(this.stage.camera.aspect);
-    this.arena.reflect(this.stage.renderer, this.stage.scene, this.stage.camera, this.stage.pace);
-    this.stage.render(real, this.time);
+    if (!this.blind) this.draw(real);
   }
 
   /** A match: two people, no slow motion while thinking, because the other one does not wait. */
@@ -1359,7 +1375,7 @@ export class Game {
     this.arena.screen.plain = tall;
     this.popups.update(dt || real * 0.2, camera);
     this.marks.update(dt, this.time);
-    const [a, b] = [duel.me.runner.at, duel.rival.boosts.middle];
+    const a = duel.me.runner.at, b = duel.rival.boosts.center(this.focus);
     this.arena.stand(0, duel.rival.hero.root.position, 1.9, 0.4);
     this.arena.stand(1, this.hero.root.position, 1.9, 0.4);
     if (!duel.still) this.stoodAt = this.time;
@@ -1368,18 +1384,24 @@ export class Game {
     const doubles = duel.me.boosts.has("clones");
     this.cam.wide = doubles ? 2.6 : 0;
     this.cam.bulk = duel.me.boosts.size;
-    if (this.live || phase === "intro") this.cam.follow((doubles ? duel.me.boosts.middle.clone().setY(a.y) : a.clone()).addScaledVector(duel.me.offset, 0.55), b, 1.9, 9, real);
+    if (this.live || phase === "intro") this.cam.follow((doubles ? duel.me.boosts.center(this.gaze).setY(a.y) : this.gaze.copy(a)).addScaledVector(duel.me.offset, 0.55), b, 1.9, 9, real);
     this.arena.center(a, b);
     this.arena.carry(this.hero.root.position, camera.position, this.live, real);
     this.cam.update(real, this.time);
     this.finish(real, false);
-    this.arena.resize(camera.aspect);
-    if (this.blind) return;
-    this.arena.reflect(this.stage.renderer, this.stage.scene, camera, this.stage.pace);
+    if (!this.blind) this.draw(real);
+  }
+
+  private draw(real: number): void {
+    const { camera, renderer, scene, level } = this.stage;
+    this.arena.prepare(camera, level);
+    this.arena.reflect(renderer, scene, camera, LEVELS[level]!.mirror);
     this.stage.render(real, this.time);
   }
 
   private linesNow = 0;
+  private focus = new Vector3();
+  private gaze = new Vector3();
   private spot = new Vector2();
   private finish(real: number, slow: boolean): void {
     this.impactFor = Math.max(0, this.impactFor - real);
@@ -1387,7 +1409,7 @@ export class Game {
     // Two drawings: the negative first, then the positive. Each stays for about a twelfth of a second.
     const negative = this.flip && this.impactFor > 0.075;
     cinema.ink(this.impactFor > 0 ? 1 : 0, negative ? "#07030f" : "#ffffff", negative ? "#ffffff" : "#07030f");
-    this.stage.onScreen(this.duel ? this.duel.focus(new Vector3()) : this.bossAim(new Vector3()), this.spot);
+    this.stage.onScreen(this.duel ? this.duel.focus(this.focus) : this.bossAim(this.focus), this.spot);
     cinema.focus(this.spot.x / this.stage.camera.aspect + 0.5, this.spot.y + 0.5);
     this.white *= Math.exp(-real * 13);
     cinema.flash = this.white < 0.02 ? 0 : this.white;
@@ -1465,7 +1487,7 @@ export class Game {
     this.replay(dt);
     this.runner.floor = phase === "fight" ? this.arena.cover.floor(this.runner.at) : 0;
     if (this.runner.update(dt, this.cam.yaw, this.cam.locked ? Math.atan2(-f.x, -f.z) : this.cam.yaw, this.live && !LEAPS.has(this.pose) && !this.staged, slow, busy)) this.puff(5);
-    this.hero.look = phase === "title" ? null : this.boss.root.position.clone().setY(this.boss.root.position.y + this.boss.height * 0.8);
+    this.hero.look = phase === "title" ? null : this.gaze.copy(this.boss.root.position).setY(this.boss.root.position.y + this.boss.height * 0.8);
     this.boss.look = this.live || phase === "intro" ? this.hero.root.position : null;
     if (phase === "fight") this.arena.cover.block(this.runner.at, 0.45);
     this.poseTime += dt;
@@ -1485,7 +1507,7 @@ export class Game {
     this.hero.mouth = Math.max(shouting, this.loudness * 0.9, sing);
     root.visible = root.visible && !(this.safe > 0.35 && this.safe < 0.95 && Math.floor(this.time * 14) % 2 === 0 && phase === "fight");
     this.hero.update(dt, this.time);
-    this.boosts?.focus.copy(this.bossAim(new Vector3()));
+    if (this.boosts) this.bossAim(this.boosts.focus);
     this.boosts?.update(phase === "fight" || phase === "final" ? dt : 0, this.time);
     this.act?.weapon.carry?.(this.hero.rig, this.bossAim(new Vector3()));
     this.hands.update(dt, this.time);
@@ -1501,7 +1523,7 @@ export class Game {
       }
       return;
     }
-    const weapon = f.anim.update(Math.max(dt, 0.004), new Quaternion().copy(this.stage.camera.quaternion));
+    const weapon = f.anim.update(Math.max(dt, 0.004), this.stage.camera.quaternion);
     if (!weapon || !f.answer) return;
     const { recipe, inventor, worldFirst, source } = f.answer;
     const final = this.hud.get().phase === "final";

@@ -48,7 +48,7 @@ function brickAt(i: number, k: number): string {
 }
 
 /** The baseplate. Close to the fight its studs are real, farther out they are drawn. */
-export function baseplate(radius: number): { root: Group; /** Call when the lens has moved. */ watch(lens: Vector3): void } {
+export function baseplate(radius: number): { root: Group; /** Call when the lens has moved. */ watch(lens: Vector3, level: number): void } {
   const data = new Uint8Array(CELLS * CELLS * 4), c = new Color();
   for (let k = 0; k < CELLS; k++) for (let i = 0; i < CELLS; i++) {
     const { r, g, b } = c.set(brickAt(i - CELLS / 2, k - CELLS / 2)).convertLinearToSRGB();
@@ -59,22 +59,23 @@ export function baseplate(radius: number): { root: Group; /** Call when the lens
   map.magFilter = map.minFilter = NearestFilter;
   map.needsUpdate = true;
 
+  const reach = { value: REAL };
   const paint = (studs: boolean) => {
     const m = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.4 });
     m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, standing, matterGlobals, daylight, { uBricks: { value: map } });
+      Object.assign(shader.uniforms, standing, matterGlobals, daylight, { uBricks: { value: map }, uReach: reach });
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vWorld; varying vec2 vCell;")
         .replace("#include <begin_vertex>", studs ? "#include <begin_vertex>\nvWorld = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz; vCell = instanceMatrix[3].xz;" : "#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.)).xyz; vCell = vWorld.xz;");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>
-          varying vec3 vWorld; varying vec2 vCell; uniform vec4 uStand[2]; uniform sampler2D uBricks; uniform vec3 uSkyTint; uniform vec3 uSunTint; float gUnder; float gShine; ${NOISE}`)
+          varying vec3 vWorld; varying vec2 vCell; uniform vec4 uStand[2]; uniform sampler2D uBricks; uniform float uReach; uniform vec3 uSkyTint; uniform vec3 uSunTint; float gUnder; float gShine; ${NOISE}`)
         .replace("#include <color_fragment>", /* glsl */ `
           vec2 at = (floor(vCell / ${CELL}) + .5) / ${CELLS}. + .5; float far = max(abs(vCell.x), abs(vCell.y)) / ${(CELL * CELLS) / 2}.;
           vec3 brick = far < .998 ? texture2D(uBricks, at).rgb : mix(vec3(.12,.53,.07), vec3(.1,.47,.06), step(.5, gh(floor(vCell / 2.)))); gUnder = 1.; gShine = 0.;
           brick *= .96 + .08 * gh(floor(vCell / ${CELL}));
           ${studs ? "gShine = 1.;" : /* glsl */ `
-          vec2 p = fract(vWorld.xz / ${CELL}) - .5; float blur = fwidth(vWorld.x) / ${CELL} + fwidth(vWorld.z) / ${CELL}; float clear = smoothstep(1.1, .3, blur), real = step(length(vWorld.xz), ${REAL}); float d = length(p);
+          vec2 p = fract(vWorld.xz / ${CELL}) - .5; float blur = fwidth(vWorld.x) / ${CELL} + fwidth(vWorld.z) / ${CELL}; float clear = smoothstep(1.1, .3, blur), real = step(length(vWorld.xz), uReach); float d = length(p);
           vec2 seam = abs(fract(vWorld.xz / 2.) - .5); float edge = smoothstep(.5 - .012 - blur * .12, .5, max(seam.x, seam.y));
           // A drawn stud: lit top edge toward the sun, its own little shadow on the other side.
           float ring = smoothstep(.33 + blur, .33, d), side = dot(normalize(p + 1e-4), normalize(vec2(.62, .78)));
@@ -114,8 +115,15 @@ export function baseplate(radius: number): { root: Group; /** Call when the lens
   });
   return {
     root,
-    watch(lens) {
-      for (const { at, mesh } of laid) mesh.geometry = Math.hypot(at.x - lens.x, at.z - lens.z, lens.y) < TILE * 1.6 ? near : far;
+    watch(lens, level) {
+      // Phones get the studs with fewer corners everywhere. Only the plainest pictures have to live with painted ones.
+      const flat = level > 2;
+      if (flat && reach.value === 0) return;
+      reach.value = flat ? 0 : REAL;
+      for (const { at, mesh } of laid) {
+        mesh.visible = !flat;
+        if (!flat) mesh.geometry = level < 2 && at.distanceToSquared(lens) < (TILE * 1.6) ** 2 ? near : far;
+      }
     },
   };
 }

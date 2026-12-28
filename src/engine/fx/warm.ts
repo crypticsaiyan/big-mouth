@@ -56,7 +56,7 @@ function samples(): Object3D[] {
 }
 
 /** Shaders that are built stay built as long as somebody holds them. */
-let kept: Object3D[] | null = null;
+const samplesByStage = new WeakMap<Stage, Object3D[]>();
 
 /**
  * Builds every shader an attack can need while the title is on the screen, so the first use of an attack does not stop
@@ -68,7 +68,8 @@ export async function warmUp(stage: Stage, gone: () => boolean): Promise<void> {
   for (let i = 0; i < 3; i++) await frame();
   if (gone()) return;
   const rack = new Group();
-  kept = samples();
+  const kept = samplesByStage.get(stage) ?? samples();
+  samplesByStage.set(stage, kept);
   for (const mesh of kept) {
     mesh.visible = false;
     mesh.frustumCulled = false;
@@ -80,13 +81,14 @@ export async function warmUp(stage: Stage, gone: () => boolean): Promise<void> {
   for (let i = 0; i < kept.length; i += 6) {
     for (const mesh of kept.slice(i, i + 6)) stage.warm(mesh);
     await frame();
-    if (gone()) return;
+    if (gone()) return void rack.removeFromParent();
   }
   await stage.warmed();
+  if (gone()) return void rack.removeFromParent();
   for (const mesh of kept) {
     mesh.visible = true;
     await frame();
-    if (gone()) return;
+    if (gone()) return void rack.removeFromParent();
     mesh.visible = false;
   }
   rack.removeFromParent();

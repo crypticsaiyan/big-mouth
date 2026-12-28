@@ -157,6 +157,8 @@ class GradeEffect extends Effect {
 
 /** Beyond this nobody sees another pixel, but the graphics card draws them all. A little more than 2560 by 1440. */
 const MOST_PIXELS = 4.4e6;
+/** For small screens and tablets, whose chips have a tenth of the power. */
+const PHONE_PIXELS = 1.1e6;
 
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -171,8 +173,16 @@ export class Stage {
   private ink = look.ink ? new InkEffect() : null;
   private contact = look.contact ? new ContactEffect(look.contact) : null;
   private bloom: BloomEffect;
+  private light: EffectPass;
+  private plain: EffectPass;
+  private smooth: EffectPass;
+  private copy = new CopyPass();
+  private point = new Vector3();
+  lost = false;
+  onRestore?: () => void;
+  warming = false;
   /** Holds the frame that a breaking world falls out of. */
-  private still = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
+  private still = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false });
   private camcorder = new CopyPass(this.still);
   /** Steps the picture down on machines that cannot keep up, and back when they can. */
   private speed: Pace;
@@ -198,17 +208,35 @@ export class Stage {
     const bright = this.bloom.luminancePass.fullscreenMaterial as ShaderMaterial;
     bright.fragmentShader = bright.fragmentShader.replace("void main(){", `${SOUND_PIXEL}void main(){`).replace("texture2D(inputBuffer,vUv);", "texture2D(inputBuffer,vUv);texel.rgb=sound(texel.rgb);");
     // One pass for all three: on a small graphics chip every pass over the whole picture costs memory traffic.
-    this.composer.addPass(new EffectPass(this.camera, ...(this.contact ? [this.contact] : []), this.bloom, this.grade));
+    this.light = new EffectPass(this.camera, ...(this.contact ? [this.contact] : []), this.bloom, this.grade);
+    this.plain = new EffectPass(this.camera, this.grade);
+    this.composer.addPass(this.light);
+    this.composer.addPass(this.plain);
     this.camcorder.enabled = false;
     this.composer.addPass(this.camcorder);
     this.cinemaPass = new EffectPass(this.camera, this.cinema);
     this.composer.addPass(this.cinemaPass);
     this.cinema.snap = this.still.texture;
-    this.composer.addPass(new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+    this.composer.addPass(this.copy);
+    this.smooth = new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
+    this.composer.addPass(this.smooth);
+    this.copy.renderToScreen = true;
     this.resize();
-    // Laptops drop the GPU context on sleep or when switching graphics cards.
-    canvas.addEventListener("webglcontextrestored", () => this.resize());
+    canvas.addEventListener("webglcontextlost", this.pause);
+    canvas.addEventListener("webglcontextrestored", this.resume);
   }
+
+  private pause = (event: Event) => {
+    event.preventDefault();
+    this.lost = true;
+  };
+
+  private resume = () => {
+    this.lost = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.resize();
+    this.onRestore?.();
+  };
 
   private u(name: string) {
     return this.grade.uniforms.get(name)!;
@@ -226,39 +254,48 @@ export class Stage {
 
   /** Where a point of the world is on the screen, in screen heights from the middle. */
   onScreen(at: { x: number; y: number; z: number }, out: Vector2): Vector2 {
-    const v = this.camera.position.clone().set(at.x, at.y, at.z).project(this.camera);
+    const v = this.point.set(at.x, at.y, at.z).project(this.camera);
     return out.set((v.x / 2) * this.camera.aspect, v.y / 2);
   }
 
   resize(): void {
+    if (this.lost) return;
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     const level = LEVELS[this.speed.level]!, full = Math.min(window.devicePixelRatio || 1, 1.5);
-    const dpr = Math.min(full, Math.sqrt(MOST_PIXELS / (w * h))) * level.scale;
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w, h, false);
+    const { phone } = this.speed;
+    const dpr = Math.min(full, Math.sqrt((phone ? PHONE_PIXELS : MOST_PIXELS) / (w * h))) * (phone ? level.phone : level.scale);
+    this.smooth.enabled = this.speed.level < 2;
+    this.copy.enabled = !this.smooth.enabled;
+    this.light.enabled = this.speed.level < 3;
+    this.plain.enabled = !this.light.enabled;
+    this.renderer.setDrawingBufferSize(w, h, dpr);
     this.composer.setSize(w, h, false);
     view.uView.value = [w * dpr, h * dpr];
     if (this.ink) this.ink.uniforms.get("uWidth")!.value = Math.max(1, (h * dpr) / 720);
     if (this.contact) this.contact.taps = level.taps;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.count = 0;
     this.stale = false;
   }
 
-  /** How many frames one reflection has to last on this machine. */
-  get pace(): number {
-    return this.speed.level < 1 ? 1 : this.speed.level < 3 ? 2 : 3;
+  get level(): number {
+    return this.speed.level;
+  }
+
+  draw(now: number): boolean {
+    return !this.lost && (this.warming || this.speed.draw(now));
   }
 
   render(dt: number, t: number): void {
     if (this.stale) this.resize();
-    // Shadows on every second frame are hard to notice, and cost a third of all draw calls.
+    // Shadows cost about a third of all draw calls.
     const { shadowMap } = this.renderer;
     const every = LEVELS[this.speed.level]!.shadows;
     shadowMap.autoUpdate = every === 1;
     shadowMap.needsUpdate = every > 1 && (shadowMap.needsUpdate || this.count++ % every === 0);
-    this.contact?.lens(this.camera);
+    if (this.contact && LEVELS[this.level]!.taps) this.contact.lens(this.camera);
     // Drawn films move on twos: lines and impact frames change twelve times a second, not sixty.
     this.cinema.seed = Math.floor(t * 14) % 97;
     this.cinemaPass.enabled = this.cinema.busy || this.rehearse;
@@ -278,6 +315,7 @@ export class Stage {
    * its own, and three.js makes other shaders for that than for the screen, so the buffer has to be in place.
    */
   warm(root: Object3D): void {
+    if (this.lost) return;
     const before = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.composer.inputBuffer);
     this.renderer.compile(root, this.camera, this.scene);
@@ -307,6 +345,7 @@ export class Stage {
 
   /** Draws one frame aside and returns its middle square without the green behind it. */
   cutout(t: number): string | null {
+    if (this.lost) return null;
     this.cinema.reset();
     this.render(0.016, t);
     const size = 512, side = Math.min(this.canvas.width, this.canvas.height);
@@ -331,6 +370,8 @@ export class Stage {
   }
 
   dispose(): void {
+    this.canvas.removeEventListener("webglcontextlost", this.pause);
+    this.canvas.removeEventListener("webglcontextrestored", this.resume);
     this.composer.dispose();
     this.renderer.dispose();
   }

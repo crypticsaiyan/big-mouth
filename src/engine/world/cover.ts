@@ -34,6 +34,7 @@ export class Cover {
   readonly root = new Group();
   /** In another world there are no carts to hide behind. */
   gone = false;
+  private nearest = new Vector3();
   private stones: { mesh: Mesh; at: Vector3; along: Vector3; wide: number; top: number; up: boolean; sink: number }[] = [];
 
   constructor(blocks: Block[]) {
@@ -61,7 +62,7 @@ export class Cover {
   private heart(s: (typeof this.stones)[number], x: number, z: number): Vector3 {
     const long = s.along.lengthSq();
     const k = long ? MathUtils.clamp(((x - s.at.x) * s.along.x + (z - s.at.z) * s.along.z) / long, -1, 1) : 0;
-    return s.at.clone().addScaledVector(s.along, k);
+    return this.nearest.copy(s.at).addScaledVector(s.along, k);
   }
 
   /** How high the ground is under these feet: the top of a low piece when they are above it, or the floor. */

@@ -1,4 +1,5 @@
 import { DirectionalLight, Group, PointLight, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
+import { LEVELS } from "../gfx/pace";
 import { matterGlobals } from "../gfx/matter";
 import type { Cover } from "./cover";
 import type { Fans } from "./crowd";
@@ -79,14 +80,28 @@ export abstract class World {
     this.cover.clear(lens, hero, dt);
   }
 
+  prepare(camera: PerspectiveCamera, level: number): void {
+    this.resize(camera.aspect);
+    const shadow = this.sun.shadow, side = LEVELS[level]!.map;
+    if (shadow.mapSize.x === side) return;
+    shadow.mapSize.set(side, side);
+    shadow.map?.dispose();
+    shadow.map = null;
+  }
+
+  dispose(): void {
+    this.mirror.dispose();
+    this.sun.shadow.dispose();
+  }
+
   resize(aspect: number): void {
     this.mirror.resize(aspect);
   }
 
   /** Call right before the picture is drawn. `ink` are things that must not appear in a wet floor. */
-  reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, pace: number, ink: Object3D[] = []): void {
+  reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, pace: number, ink?: Object3D[]): void {
     if (!this.wet.length && this.veil <= 0) return;
-    this.mirror.render(renderer, scene, camera, [...this.wet, ...ink], pace);
+    this.mirror.render(renderer, scene, camera, ink ? [...this.wet, ...ink] : this.wet, pace);
   }
 
   /** What only this place does on every frame. */

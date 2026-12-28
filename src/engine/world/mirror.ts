@@ -16,9 +16,15 @@ export class Mirror {
   private eye = new Vector3();
   private look = new Vector3();
   private count = 0;
+  private seen: boolean[] = [];
 
   constructor() {
     reflection.uMirror.value = this.target.texture;
+  }
+
+  dispose(): void {
+    this.target.dispose();
+    if (reflection.uMirror.value === this.target.texture) reflection.uMirror.value = null;
   }
 
   resize(aspect: number): void {
@@ -28,7 +34,12 @@ export class Mirror {
 
   /** `pace` 1 draws it on every frame, 2 on every second one. */
   render(renderer: WebGLRenderer, scene: Scene, camera: Camera & PerspectiveCamera, hide: Object3D[], pace: number): void {
-    if (this.count++ % pace) return;
+    if (!pace) {
+      reflection.uMirror.value = null;
+      return;
+    }
+    if (reflection.uMirror.value && this.count++ % pace) return;
+    reflection.uMirror.value = this.target.texture;
     const { lens, eye, look } = this;
     camera.updateMatrixWorld();
     eye.setFromMatrixPosition(camera.matrixWorld);
@@ -43,8 +54,10 @@ export class Mirror {
     lens.projectionMatrix.copy(camera.projectionMatrix);
     lens.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     reflection.uMirrorAt.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(lens.projectionMatrix).multiply(lens.matrixWorldInverse);
-    const seen = hide.map((o) => o.visible);
-    for (const o of hide) o.visible = false;
+    for (let i = 0; i < hide.length; i++) {
+      this.seen[i] = hide[i]!.visible;
+      hide[i]!.visible = false;
+    }
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     const before = renderer.getRenderTarget();
@@ -53,6 +66,6 @@ export class Mirror {
     renderer.render(scene, lens);
     renderer.setRenderTarget(before);
     renderer.shadowMap.autoUpdate = shadows;
-    hide.forEach((o, i) => (o.visible = seen[i]!));
+    for (let i = 0; i < hide.length; i++) hide[i]!.visible = this.seen[i]!;
   }
 }

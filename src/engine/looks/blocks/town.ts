@@ -1,4 +1,4 @@
-import { BackSide, Color, Fog, Group, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry, Vector3, type BufferGeometry, type Scene } from "three";
+import { BackSide, Color, Fog, Frustum, Group, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry, Vector3, type BufferGeometry, type PerspectiveCamera, type Scene, type Sphere } from "three";
 import { matter } from "../../gfx/matter";
 import { daylight } from "../../gfx/shading/soft";
 import { G, matrixOf, Sculpt, bevel, stud, trim, type V3 } from "../../gfx/sculpt";
@@ -279,6 +279,9 @@ export class BrickTown extends World {
   readonly cover: Cover;
   private clouds: InstancedMesh[] = [];
   private floor = baseplate(300);
+  private view = new Frustum();
+  private projection = new Matrix4();
+  private streets: { mesh: InstancedMesh; at: Matrix4[]; bounds: Sphere[]; shown: number[] }[] = [];
 
   constructor(scene: Scene) {
     super(scene, { color: "#fff1d6", power: 2.1, from: SUN, softness: 2 });
@@ -336,13 +339,35 @@ export class BrickTown extends World {
     at.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.frustumCulled = false;
     mesh.renderOrder = order;
+    // One batch can surround the whole ring. Test its stationary pieces separately.
+    if (order !== LAST) {
+      const bounds = at.map((m) => mesh.geometry.boundingSphere!.clone().applyMatrix4(m));
+      this.streets.push({ mesh, at, bounds, shown: at.map((_, i) => i) });
+    }
     this.root.add(mesh);
     return mesh;
   }
 
-  carry(hero: Vector3, lens: Vector3, fighting: boolean, dt: number): void {
-    super.carry(hero, lens, fighting, dt);
-    this.floor.watch(lens);
+  override prepare(camera: PerspectiveCamera, level: number): void {
+    super.prepare(camera, level);
+    this.floor.watch(camera.position, level);
+    camera.updateMatrixWorld();
+    this.view.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { mesh, at, bounds, shown } of this.streets) {
+      let count = 0, changed = false;
+      for (let i = 0; i < at.length; i++) {
+        if (!this.view.intersectsSphere(bounds[i]!)) continue;
+        if (shown[count] !== i) {
+          shown[count] = i;
+          mesh.setMatrixAt(count, at[i]!);
+          changed = true;
+        }
+        count++;
+      }
+      mesh.count = count;
+      mesh.visible = count > 0;
+      if (changed) mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   protected live(_dt: number, t: number): void {
