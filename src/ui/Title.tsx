@@ -20,25 +20,26 @@ interface Props {
   onCloset(): void;
   onMic(): void;
   onAsk(): void;
+  onHowTo(): void;
 }
 
 /** Bosses remember earlier fights. Whoever does not like that is a stranger again after one click. */
 function Forget() {
-  const [state, setState] = useState<"known" | "busy" | "gone">("known");
+  const [state, setState] = useState<"known" | "busy" | "gone" | "failed">("known");
   const forget = () => {
     setState("busy");
-    void convex.action(api.tapes.forget, { me }).then((ok) => setState(ok ? "gone" : "known"), () => setState("known"));
+    void convex.action(api.tapes.forget, { me }).then((ok) => setState(ok ? "gone" : "failed"), () => setState("failed"));
   };
   return (
     <p className="remembered" role="status">
-      {state === "gone" ? "The bosses have forgotten you." : <>Bosses remember your attacks, not your name. <button onClick={forget} disabled={state === "busy"}>Forget me</button></>}
+      {state === "gone" ? "The bosses have forgotten you." : <>{state === "failed" ? "That did not work. Please try again. " : "Bosses remember your attacks, not your name. "}<button onClick={forget} disabled={state === "busy"}>Forget me</button></>}
     </p>
   );
 }
 
-export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset, onMic, onAsk }: Props) {
+export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset, onMic, onAsk, onHowTo }: Props) {
   const armory = useQuery(api.armory.showcase);
-  const latest = armory?.newest[0];
+  const latest = armory?.latest;
   return (
     <main className="title">
       <h1 aria-label="Big Mouth">
@@ -71,6 +72,7 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
           <input value={nickname} onChange={(e) => onNickname(e.target.value.slice(0, 18))} spellCheck={false} maxLength={18} aria-label="Nickname" />
         </label>
         <nav>
+          <button data-go="howto" onClick={onHowTo}>How to play</button>
           <button data-go="show" onClick={() => onStart("full")} disabled={!ready}>Three boss show</button>
           <button data-go="ask" onClick={onAsk}>Request a move</button>
           <a href="/crowd">Join a crowd</a>
@@ -87,7 +89,7 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
       {remembered() && <Forget />}
       {latest && (
         <p className="ticker" key={latest.name}>
-          <b>{armory.count.toLocaleString("en")}</b> {armory.count === 1 ? "weapon" : "weapons"} invented by players. Latest: <b>{latest.name}</b> by {latest.inventor}
+          <b>{armory.count.toLocaleString("en")}</b> {armory.count === 1 ? "weapon" : "weapons"} invented so far. Latest: <b>{latest.name}</b> by {latest.inventor}. <b>{armory.knockouts.toLocaleString("en")}</b> knockouts so far
         </p>
       )}
     </main>

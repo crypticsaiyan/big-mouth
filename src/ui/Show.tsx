@@ -23,6 +23,7 @@ import { Lost, Recap } from "./Recap";
 import { Requests } from "./Requests";
 import { ThumbPad } from "./ThumbPad";
 import { Title } from "./Title";
+import { HowTo } from "./HowTo";
 import { useControls, useKeyNames } from "./useControls";
 import { useCrowd } from "./useCrowd";
 import { useDuel } from "./useDuel";
@@ -41,6 +42,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const [curtain, setCurtain] = useState(false);
   const [dressing, setDressing] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [learning, setLearning] = useState(false);
   /** What starts once the player has chosen between the microphone and typing, and the button that led here. */
   const [gate, setGate] = useState<{ go(): void; from: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -66,6 +68,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const crowd = useCrowd(hud, nickname, match.duelId);
   useControls(game, fighting, ["intro", "fight", "final", "ko"].includes(hud.phase), input);
   const key = useKeyNames();
+  const closeHowTo = useCallback(() => (setLearning(false), void focusOn("howto")), []);
 
   const hot = useQuery(api.hotWords.today) ?? NO_WORDS;
   useEffect(() => {
@@ -164,7 +167,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
       )}
       {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onNext={() => duelNow("find")} onCancel={match.leave} />}
       {asking && (hud.phase === "title" || hud.phase === "recap") && !match.lobby && <Requests onBack={() => (setAsking(false), focusOn("ask"))} />}
-      {hud.phase === "title" && !dressing && !gate && !asking && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} onAsk={() => setAsking(true)} />}
+      {hud.phase === "title" && learning && !match.lobby && <HowTo touch={touch} keyName={key} onBack={closeHowTo} />}
+      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} />}
       <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} />
       <Cut cut={hud.cut} face={hud.face} />
       {fighting && !touch && (
