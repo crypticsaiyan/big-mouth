@@ -27,7 +27,7 @@ const early = (backend: string): Plugin => ({
         wanted.add(name);
         file.imports.forEach(take);
       };
-      for (const f of files) if (f.type === "chunk" && /\/(ui\/Show\.tsx|looks\/blocks\/kit\.ts)$/.test(f.facadeModuleId ?? "")) take(f.fileName);
+      for (const f of files) if (f.type === "chunk" && /\/(ui\/Show\.tsx|looks\/blocks\/(kit|bosses\/rustalot)\.ts)$/.test(f.facadeModuleId ?? "")) take(f.fileName);
       const links = [...[...wanted].map((f) => ["modulepreload", `/${f}`, ""]), ["preload", "/fonts/rubik.woff2", "font"], ["preload", "/fonts/rubik-800.json", "fetch"], ...(backend ? [["preconnect", backend, ""]] : [])];
       const script = `if(/^\\/(duel\\/|$)/.test(location.pathname)){document.documentElement.dataset.look="blocks";for(const[r,h,a]of ${JSON.stringify(links)}){const l=document.createElement("link");l.rel=r;if(a)l.as=a;l.crossOrigin="";l.href=h;document.head.append(l)}document.write(${JSON.stringify(SHELL).replaceAll("</", "<\\/")})}`;
       return html.replace('<div id="root">', `<script>${script}</script>\n    <div id="root">`);
