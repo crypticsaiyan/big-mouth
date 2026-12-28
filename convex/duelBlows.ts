@@ -1,20 +1,30 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
-import { share as part } from "../shared/boosts";
+import { boostShare } from "../shared/boosts";
 import { RIPOSTE } from "../shared/duel";
 import { HYPE } from "../shared/hype";
 import { MANA } from "../shared/mana";
 import { itemOf } from "../shared/items";
 import type { Recipe } from "../shared/recipe";
 import { aftermath } from "./lib/aftermath";
-import { boostsOf, changeHealth, editPlayer, fighting, frozen, gain, parry, seated, share as bitten } from "./lib/match";
+import { boostsOf, changeHealth, editPlayer, fighting, frozen, gain, nimble, parry, quick, seated, damageShare } from "./lib/match";
+
+interface Blow {
+  duel: Doc<"duels">;
+  cast: Doc<"casts">;
+  worth: NonNullable<Doc<"casts">["worth"]>;
+  /** The seat it struck. */
+  target: number;
+}
 
 /** The word that struck and the seat it struck, if this browser may speak for that seat. */
-async function blow(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; castId: Id<"casts"> }): Promise<{ duel: Doc<"duels">; cast: Doc<"casts">; worth: NonNullable<Doc<"casts">["worth"]>; target: number } | null> {
+async function blow(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; castId: Id<"casts"> }): Promise<Blow | null> {
   const { duel, seat } = await seated(ctx, args.duelId, args.me);
   const cast = await ctx.db.get("casts", args.castId);
-  if (!cast?.worth || cast.duelId !== duel._id || !fighting(duel, Date.now()) || cast.round !== duel.round || frozen(duel, cast.seat) || cast.outcome === "broken" || cast.clash || Date.now() < (cast.goesAt ?? 0)) return null;
+  if (!cast?.worth || cast.duelId !== duel._id || cast.round !== duel.round || !fighting(duel, Date.now())) return null;
+  // Stopped in time, broken, pushing against another one, or still counting down.
+  if (frozen(duel, cast.seat) || cast.outcome === "broken" || cast.clash || Date.now() < (cast.goesAt ?? 0)) return null;
   // A thing to hold counts swing by swing, see duelItems.ts.
   if (!cast.recipe?.boost && itemOf(cast.recipe as Recipe, cast.worth.amount)) return null;
   const { side, heals } = cast.worth;
@@ -35,20 +45,27 @@ export const land = mutation({
   handler: async (ctx, args) => {
     const hit = await blow(ctx, args);
     if (!hit) return;
-    const { duel, cast, worth, target } = hit, { side, amount, feeds, stings, heals } = worth, boost = cast.recipe?.boost;
+    const { duel, cast, worth, target } = hit,
+      { side, amount, feeds, stings, heals } = worth,
+      boost = cast.recipe?.boost;
     // A power can hit several zones. Dodging one does not dodge them all.
     if (!Number.isFinite(args.share) || args.share <= 0 || (cast.outcome && cast.recipe?.atk !== "power")) return;
     if (boost) {
       if (cast.outcome) return;
       const until = Date.now() + (worth.seconds ?? 0) * 1000;
       await ctx.db.patch("casts", cast._id, { outcome: "taken", landed: heals });
-      const stronger = await editPlayer(ctx, duel, target, { boosts: [...boostsOf(duel, target).filter((b) => b.kind !== boost), { kind: boost, until }], ...(boost === "blink" && { edge: true }) });
+      const stronger = await editPlayer(ctx, duel, target, {
+        boosts: [...boostsOf(duel, target).filter((b) => b.kind !== boost), { kind: boost, until }],
+        ...(boost === "blink" && { edge: true }),
+      });
       if (heals) await changeHealth(ctx, stronger, target, heals);
       return;
     }
     const attack = side === "foe" && heals === 0;
-    const mine = boostsOf(duel, target).map((b) => b.kind), theirs = boostsOf(duel, 1 - target).map((b) => b.kind);
-    const whole = side === "self" ? -stings : side === "gift" ? feeds : heals > 0 ? heals : -amount * bitten(duel, target, cast.recipe as Recipe);
+    const mine = boostsOf(duel, target).map((b) => b.kind),
+      theirs = boostsOf(duel, 1 - target).map((b) => b.kind);
+    const whole =
+      side === "self" ? -stings : side === "gift" ? feeds : heals > 0 ? heals : -amount * damageShare(duel, target, cast.recipe as Recipe);
     // Reports are cumulative. Apply today's armor only to the part that just arrived.
     const reported = Math.min(1, args.share);
     if (reported <= (cast.reported ?? 0)) return;
@@ -58,22 +75,42 @@ export const land = mutation({
     if (!step) return;
     if (!attack) return changeHealth(ctx, duel, target, step);
     const { after, left } = await aftermath(ctx, duel, target, cast.recipe as Recipe, { first: cast.landed === 0, spot: args.spot });
-    await changeHealth(ctx, left, target, step, Math.round(-step * (part(theirs, "drinks") - part(mine, "stings") + (after.feeds ?? 0) - (after.self ?? 0))), after.strain);
+    await changeHealth(
+      ctx,
+      left,
+      target,
+      step,
+      Math.round(-step * (boostShare(theirs, "drinks") - boostShare(mine, "stings") + (after.feeds ?? 0) - (after.self ?? 0))),
+      after.strain,
+    );
   },
 });
 
-/** Skill, reported by the browser of whoever showed it, once per attack: a perfect dodge sharpens the next word, a parry sends part of the attack back. */
+/**
+ * Skill, reported by the browser of whoever showed it: a perfect dodge sharpens the next word, a parry sends part of the
+ * attack back. Timing happens on that screen, so the server cannot check it. It caps it: once per attack, never a parry
+ * against what fills the arena, never by somebody stunned, and no more often than a hand can.
+ */
 export const outplay = mutation({
   args: { duelId: v.id("duels"), me: v.string(), castId: v.id("casts"), how: v.union(v.literal("dodge"), v.literal("parry")) },
   handler: async (ctx, args) => {
     const hit = await blow(ctx, args);
-    if (!hit || hit.cast.outcome || hit.cast.final || hit.worth.side !== "foe" || hit.worth.amount === 0 || hit.worth.heals || frozen(hit.duel, hit.target)) return;
+    if (
+      !hit ||
+      hit.cast.outcome ||
+      hit.cast.final ||
+      hit.worth.side !== "foe" ||
+      hit.worth.amount === 0 ||
+      hit.worth.heals ||
+      frozen(hit.duel, hit.target)
+    )
+      return;
     if (hit.cast.reported === 1 || (hit.cast.landed && hit.cast.recipe?.atk !== "power" && args.how === "dodge")) return;
-    // Nobody slaps a meteor back. It has to be dodged.
+    // What fills the arena, like a tsunami, cannot be slapped back. It has to be dodged.
     if (args.how === "parry" && hit.cast.recipe?.atk === "power") return;
     const { cast, worth, target } = hit;
-    const prize = args.how === "dodge" ? { edge: true } : parry(hit.duel, target);
-    if (!prize) return;
+    const prize = args.how === "parry" ? parry(hit.duel, target) : nimble(hit.duel, target) ? { edge: true } : null;
+    if (!prize || !(await quick(ctx, hit.duel, target))) return;
     const duel = await editPlayer(ctx, hit.duel, target, { ...gain(hit.duel, target, MANA.skill, HYPE.skill), ...prize });
     await ctx.db.patch("casts", cast._id, { outcome: args.how });
     if (args.how === "parry") await changeHealth(ctx, duel, 1 - target, -Math.round(worth.amount * RIPOSTE));

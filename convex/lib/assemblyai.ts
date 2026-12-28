@@ -1,3 +1,5 @@
+import { refusal } from "./refusal";
+
 /** Everything we ask AssemblyAI for: live speech tokens and quick language model answers. */
 
 const apiKey = () => {
@@ -20,7 +22,7 @@ export async function mintSpeechToken(): Promise<string> {
       access: { tts: { enabled: false }, speech_to_speech: { enabled: false }, llm_gateway: { enabled: false } },
     }),
   });
-  if (!res.ok) throw new Error(`AssemblyAI token: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw await refusal("AssemblyAI token", res);
   return ((await res.json()) as { token: string }).token;
 }
 
@@ -39,9 +41,17 @@ export async function ask({ model, system, user, maxTokens, temperature, timeout
     method: "POST",
     headers: { Authorization: apiKey(), "Content-Type": "application/json" },
     signal: AbortSignal.timeout(timeoutMs),
-    body: JSON.stringify({ model, temperature, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+    body: JSON.stringify({
+      model,
+      temperature,
+      max_tokens: maxTokens,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    }),
   });
-  if (!res.ok) throw new Error(`AssemblyAI gateway: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw await refusal("AssemblyAI gateway", res);
   const data = (await res.json()) as { choices: { message: { content: string } }[] };
   return data.choices[0]?.message.content ?? "";
 }

@@ -134,7 +134,8 @@ export const product = (on: Iterable<Boost>, what: "deals" | "takes" | "run" | "
   for (const b of on) all *= BOOST[b][what] ?? 1;
   return all;
 };
-export const share = (on: Iterable<Boost>, what: "drinks" | "stings"): number => {
+/** What part of a blow thorns send back or vampire teeth drink. */
+export const boostShare = (on: Iterable<Boost>, what: "drinks" | "stings"): number => {
   let all = 0;
   for (const b of on) all += BOOST[b][what] ?? 0;
   return all;

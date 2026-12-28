@@ -3,21 +3,25 @@ import type { Doc } from "./_generated/dataModel";
 import { internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { isDecent } from "../shared/decency";
 import { cleanShout, ideaKey, titleOf } from "../shared/idea";
-import { hasOwnMove, networkOf, PER_NETWORK, sameRequest } from "../shared/requests";
+import { hasOwnMove, PER_NETWORK, sameRequest } from "../shared/requests";
 import { senseOf } from "../shared/sense";
+import { network } from "./lib/network";
 import { limits } from "./limits";
 
-type Answer = { status: "counted" | "already" | "known" | "crowded"; name: string } | { status: "refused" | "nonsense" | "play first" | "enough" };
+type Answer =
+  | { status: "counted" | "already" | "known" | "crowded"; name: string }
+  | { status: "refused" | "nonsense" | "play first" | "enough" };
 
-const played = async (ctx: Pick<QueryCtx, "db">, me: string) => (await ctx.db.query("regulars").withIndex("by_player", (q) => q.eq("playerKey", me)).first()) !== null;
-const ballotOf = (ctx: Pick<QueryCtx, "db">, request: Doc<"requests">, me: string) => ctx.db.query("ballots").withIndex("by_voter", (q) => q.eq("requestId", request._id).eq("playerKey", me)).first();
-
-/** The connection a call came from, as the server sees it. Hashed with a secret of the request, so no address is stored. */
-async function network(ctx: MutationCtx, salt: string): Promise<string> {
-  const { ip } = await ctx.meta.getRequestMetadata();
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt} ${ip ? networkOf(ip) : "unknown"}`));
-  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
-}
+const played = async (ctx: Pick<QueryCtx, "db">, me: string) =>
+  (await ctx.db
+    .query("regulars")
+    .withIndex("by_player", (q) => q.eq("playerKey", me))
+    .first()) !== null;
+const ballotOf = (ctx: Pick<QueryCtx, "db">, request: Doc<"requests">, me: string) =>
+  ctx.db
+    .query("ballots")
+    .withIndex("by_voter", (q) => q.eq("requestId", request._id).eq("playerKey", me))
+    .first();
 
 /**
  * Counts one vote. There is no login, so a key alone proves nothing: whoever votes has finished a real match, votes once
@@ -28,7 +32,10 @@ async function count(ctx: MutationCtx, request: Doc<"requests">, me: string): Pr
   const { name } = request;
   if (await ballotOf(ctx, request, me)) return { status: "already", name };
   const from = await network(ctx, request.salt);
-  const near = await ctx.db.query("ballots").withIndex("by_network", (q) => q.eq("requestId", request._id).eq("network", from)).take(PER_NETWORK);
+  const near = await ctx.db
+    .query("ballots")
+    .withIndex("by_network", (q) => q.eq("requestId", request._id).eq("network", from))
+    .take(PER_NETWORK);
   if (near.length >= PER_NETWORK) return { status: "crowded", name };
   if (!(await limits.limit(ctx, "votePlayer", { key: me })).ok) return { status: "enough" };
   await ctx.db.insert("ballots", { requestId: request._id, playerKey: me, network: from });
@@ -45,16 +52,26 @@ export const ask = mutation({
   args: { me: v.string(), text: v.string() },
   handler: async (ctx, { me, text }): Promise<Answer> => {
     check(me);
-    const said = text.slice(0, 80), idea = cleanShout(said), key = ideaKey(idea);
+    const said = text.slice(0, 80),
+      idea = cleanShout(said),
+      key = ideaKey(idea);
     if (key.length < 2 || !isDecent(said)) return { status: "refused" };
     if (senseOf(said) === "nonsense") return { status: "nonsense" };
     if (hasOwnMove(idea)) return { status: "known", name: titleOf(idea) };
     if (!(await played(ctx, me))) return { status: "play first" };
-    const known = (await ctx.db.query("requests").withIndex("by_key", (q) => q.eq("key", key)).first())
-      ?? (await ctx.db.query("requests").withIndex("by_votes").order("desc").take(200)).find((r) => sameRequest(r.key, key));
+    const known =
+      (await ctx.db
+        .query("requests")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .first()) ?? (await ctx.db.query("requests").withIndex("by_votes").order("desc").take(200)).find((r) => sameRequest(r.key, key));
     if (known) return count(ctx, known, me);
     if (!(await limits.check(ctx, "votePlayer", { key: me })).ok) return { status: "enough" };
-    const id = await ctx.db.insert("requests", { key, name: titleOf(idea), votes: 0, salt: Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join("") });
+    const id = await ctx.db.insert("requests", {
+      key,
+      name: titleOf(idea),
+      votes: 0,
+      salt: Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join(""),
+    });
     return count(ctx, (await ctx.db.get("requests", id))!, me);
   },
 });
@@ -78,8 +95,13 @@ export const board = query({
     const wanted = all.filter((r) => !hasOwnMove(r.name)).slice(0, 6);
     return {
       played: await played(ctx, me),
-      wanted: await Promise.all(wanted.map(async (r) => ({ id: r._id, name: r.name, votes: r.votes, mine: (await ballotOf(ctx, r, me)) !== null }))),
-      built: all.filter((r) => hasOwnMove(r.name)).slice(0, 4).map((r) => r.name),
+      wanted: await Promise.all(
+        wanted.map(async (r) => ({ id: r._id, name: r.name, votes: r.votes, mine: (await ballotOf(ctx, r, me)) !== null })),
+      ),
+      built: all
+        .filter((r) => hasOwnMove(r.name))
+        .slice(0, 4)
+        .map((r) => r.name),
     };
   },
 });
@@ -91,11 +113,24 @@ export const board = query({
 export const tally = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const wanted = (await ctx.db.query("requests").withIndex("by_votes").order("desc").take(60)).filter((r) => !hasOwnMove(r.name)).slice(0, 20);
-    return Promise.all(wanted.map(async ({ _id, name, votes }) => {
-      const ballots = await ctx.db.query("ballots").withIndex("by_voter", (q) => q.eq("requestId", _id)).take(400);
-      const times = ballots.map((b) => b._creationTime).sort((a, b) => a - b);
-      return { name, votes, networks: new Set(ballots.map((b) => b.network)).size, first: new Date(times[0] ?? 0).toISOString(), last: new Date(times.at(-1) ?? 0).toISOString() };
-    }));
+    const wanted = (await ctx.db.query("requests").withIndex("by_votes").order("desc").take(60))
+      .filter((r) => !hasOwnMove(r.name))
+      .slice(0, 20);
+    return Promise.all(
+      wanted.map(async ({ _id, name, votes }) => {
+        const ballots = await ctx.db
+          .query("ballots")
+          .withIndex("by_voter", (q) => q.eq("requestId", _id))
+          .take(400);
+        const times = ballots.map((b) => b._creationTime).sort((a, b) => a - b);
+        return {
+          name,
+          votes,
+          networks: new Set(ballots.map((b) => b.network)).size,
+          first: new Date(times[0] ?? 0).toISOString(),
+          last: new Date(times.at(-1) ?? 0).toISOString(),
+        };
+      }),
+    );
   },
 });

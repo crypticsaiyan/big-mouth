@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { seated, seatOf } from "./lib/match";
+import { seated, seatFor } from "./lib/match";
 
 /**
  * Two browsers introduce themselves here, then movement flows directly between them. Convex keeps everything that has
@@ -11,7 +11,10 @@ export const send = mutation({
   handler: async (ctx, { duelId, me, data }) => {
     const { seat } = await seated(ctx, duelId, me);
     if (data.length > 9000) return;
-    const earlier = await ctx.db.query("signals").withIndex("by_duel", (q) => q.eq("duelId", duelId)).take(60);
+    const earlier = await ctx.db
+      .query("signals")
+      .withIndex("by_duel", (q) => q.eq("duelId", duelId))
+      .take(60);
     if (earlier.length < 60) await ctx.db.insert("signals", { duelId, from: seat, data });
   },
 });
@@ -19,10 +22,12 @@ export const send = mutation({
 export const inbox = query({
   args: { duelId: v.id("duels"), me: v.string() },
   handler: async (ctx, { duelId, me }) => {
-    const duel = await ctx.db.get("duels", duelId);
-    const seat = seatOf(duel, me);
+    const seat = await seatFor(ctx, duelId, me);
     if (seat < 0) return [];
-    const letters = await ctx.db.query("signals").withIndex("by_duel", (q) => q.eq("duelId", duelId)).take(60);
+    const letters = await ctx.db
+      .query("signals")
+      .withIndex("by_duel", (q) => q.eq("duelId", duelId))
+      .take(60);
     return letters.filter((s) => s.from !== seat).map((s) => ({ id: s._id, data: s.data }));
   },
 });

@@ -1,5 +1,5 @@
 import { Group, type Object3D, Vector3 } from "three";
-import { BOOST, product, share, type Boost } from "../../../shared/boosts";
+import { BOOST, product, boostShare, type Boost } from "../../../shared/boosts";
 import type { Recipe } from "../../../shared/recipe";
 import { COSTUMES, type Costume } from "../fx/costumes";
 import type { Particles } from "../fx/particles";
@@ -57,10 +57,10 @@ export class Boosted {
     return product(this.on.keys(), "takes");
   }
   get drinks(): number {
-    return share(this.on.keys(), "drinks");
+    return boostShare(this.on.keys(), "drinks");
   }
   get stings(): number {
-    return share(this.on.keys(), "stings");
+    return boostShare(this.on.keys(), "stings");
   }
   get run(): number {
     return product(this.on.keys(), "run");

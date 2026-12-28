@@ -35,7 +35,7 @@ async function match() {
     await t.run((ctx) => ctx.db.patch("duels", duelId, values));
   };
   const say = (me: string, shout: string) => t.action(api.duelWords.say, { duelId, me, shout, bot: false });
-  const words = () => t.query(api.duelWords.recent, { duelId });
+  const words = () => t.query(api.duelWords.recent, { duelId, me: ana });
   const take = (me: string, castId: Id<"casts">) => t.mutation(api.duelItems.take, { duelId, me, castId, bot: false });
   const land = (me: string, castId: Id<"casts">, share = 1) => t.mutation(api.duelBlows.land, { duelId, me, castId, share });
   const punch = (me: string) => t.mutation(api.duelItems.punch, { duelId, me, bot: false, step: 0 });

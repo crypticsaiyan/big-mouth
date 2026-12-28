@@ -1,4 +1,5 @@
 import type { Headline } from "../../shared/hotWords";
+import { refusal } from "./refusal";
 
 export const hasFirecrawl = () => Boolean(process.env.FIRECRAWL_API_KEY);
 
@@ -10,7 +11,7 @@ export async function headlines(topic: string, limit: number): Promise<Headline[
     signal: AbortSignal.timeout(40_000),
     body: JSON.stringify({ query: topic, limit, sources: ["news"], tbs: "qdr:d", highlights: false }),
   });
-  if (!res.ok) throw new Error(`Firecrawl search: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw await refusal("Firecrawl search", res);
   const { data } = (await res.json()) as { data?: { news?: Partial<Headline>[] } };
   return (data?.news ?? []).flatMap(({ title, url }) => (title && url ? [{ title, url }] : []));
 }

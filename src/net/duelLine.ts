@@ -25,9 +25,8 @@ export class DuelLine implements Line {
 
   private constructor(readonly duelId: Id<"duels">, readonly code: string) {
     const score = convex.watchQuery(api.duels.watch, { duelId, me });
-    const words = convex.watchQuery(api.duelWords.recent, { duelId });
+    const words = convex.watchQuery(api.duelWords.recent, { duelId, me });
     let waitingForClock = false;
-    let refresh: ReturnType<typeof setTimeout> | undefined;
     const readScore = () => {
       const s = score.localQueryResult();
       if (!s) return;
@@ -39,12 +38,6 @@ export class DuelLine implements Line {
       if (began) void this.beat();
       if (s.state === "over") {
         stopBeat();
-        // A crashed requester stops writing. Ask the server again while the notice is up.
-        clearTimeout(refresh);
-        if (s.rematch) refresh = setTimeout(() => {
-          unwatch();
-          unwatch = score.onUpdate(readScore);
-        }, BEAT_MS);
         this.peer?.close();
         this.peer = null;
       } else if (s.state !== "waiting" && !s.bot) this.peer ??= new Peer(duelId, s.seat, (sample) => this.onSample(sample));
@@ -60,10 +53,9 @@ export class DuelLine implements Line {
       if (waitingForClock && this.bestTrip !== Infinity) readScore();
     };
     const stopBeat = pulse(BEAT_MS, () => void tick());
-    let unwatch = score.onUpdate(readScore);
+    const unwatch = score.onUpdate(readScore);
     this.off.push(() => {
       waitingForClock = false;
-      clearTimeout(refresh);
       unwatch();
       stopBeat();
     });

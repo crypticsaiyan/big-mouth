@@ -19,34 +19,67 @@ export type Locked = { status: "locked"; name: string; filled: number; spent: bo
 
 /** Variety uses the last four words. Only one older match is needed for the stale penalty. */
 async function earlier(ctx: MutationCtx, duel: Doc<"duels">, seat: number, recipe: Recipe) {
-  const mine = () => ctx.db.query("casts").withIndex("by_duel", (q) => q.eq("duelId", duel._id))
-    .filter((q) => q.and(q.eq(q.field("seat"), seat), q.eq(q.field("state"), "ready")));
-  const recent = recipe.boost ? [] : await mine().order("desc").take(4);
+  const casts = () => ctx.db.query("casts");
+  const recent = recipe.boost
+    ? []
+    : await casts()
+        .withIndex("by_speaker", (q) => q.eq("duelId", duel._id).eq("seat", seat).eq("state", "ready"))
+        .order("desc")
+        .take(4);
   if (recipe.boost || (recent.length === 4 && !recent.some((c) => c.recipe?.base === recipe.base))) {
-    const same = await mine().filter((q) => recipe.boost ? q.eq(q.field("recipe.boost"), recipe.boost) : q.eq(q.field("recipe.base"), recipe.base)).first();
+    const same = await (
+      recipe.boost
+        ? casts().withIndex("by_boost", (q) =>
+            q.eq("duelId", duel._id).eq("seat", seat).eq("state", "ready").eq("recipe.boost", recipe.boost),
+          )
+        : casts().withIndex("by_base", (q) => q.eq("duelId", duel._id).eq("seat", seat).eq("state", "ready").eq("recipe.base", recipe.base))
+    ).first();
     if (same) recent.push(same);
   }
-  return recent.reverse().flatMap((c) => c.recipe ? [{ key: c.key, name: c.recipe.name, recipe: c.recipe as Recipe }] : []);
+  return recent.reverse().flatMap((c) => (c.recipe ? [{ key: c.key, name: c.recipe.name, recipe: c.recipe as Recipe }] : []));
 }
 
 /** Records belong to people. What the practice bot thinks up counts for the house. */
 export const byBot = (duel: Doc<"duels">, seat: number) => duel.bot && seat === 1;
 
-export const mayBig = (duel: Doc<"duels">, seat: number) => unlocked(duel.players[seat]!.hype ?? CALM, (duel.players[1 - seat]!.charge?.at ?? 0) > Date.now());
+export const mayBig = (duel: Doc<"duels">, seat: number) =>
+  unlocked(duel.players[seat]!.hype ?? CALM, (duel.players[1 - seat]!.charge?.at ?? 0) > Date.now());
 export const locked = (duel: Doc<"duels">, seat: number, name: string): Locked => {
   const hype = duel.players[seat]!.hype ?? CALM;
   return { status: "locked", name, filled: filled(hype), spent: hype.used >= HYPE.most };
 };
 
 /** It was no attack. The word stays free, but the breath is gone. */
-export const waste = async (ctx: MutationCtx, duel: Doc<"duels">, seat: number): Promise<Doc<"duels">> => (duel.state === "live" ? editPlayer(ctx, duel, seat, gain(duel, seat, -MANA.waste)) : duel);
+export const waste = async (ctx: MutationCtx, duel: Doc<"duels">, seat: number): Promise<Doc<"duels">> =>
+  duel.state === "live" ? editPlayer(ctx, duel, seat, gain(duel, seat, -MANA.waste)) : duel;
 
 /** The weapon is known. From here on both browsers see it and play it. */
-export async function arm(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"casts">, made: { recipe: Recipe; source: "starter" | "armory" | "forged" | "word"; inventor: string; worldFirst: boolean }) {
+export async function arm(
+  ctx: MutationCtx,
+  duel: Doc<"duels">,
+  cast: Doc<"casts">,
+  made: { recipe: Recipe; source: "starter" | "armory" | "forged" | "word"; inventor: string; worldFirst: boolean },
+) {
   const speaker = duel.players[cast.seat]!;
-  const now = Date.now(), { realm } = speaker, place = stands(realm, now) ? (LAWS[realm.world]!.deals ?? REALM.deals) : 1;
-  const hot = hotIn(cast.key, (await latest(ctx)).map((h) => h.word), duel.usedKeys) !== null;
-  const worth = duelHit(made.recipe, await earlier(ctx, duel, cast.seat, made.recipe), product(boostsOf(duel, cast.seat).map((b) => b.kind), "deals") * (speaker.edge ? EDGE : 1) * place * (hot ? HOT.duel : 1) * despair(made.recipe, speaker.hp));
+  const now = Date.now(),
+    { realm } = speaker,
+    place = stands(realm, now) ? (LAWS[realm.world]!.deals ?? REALM.deals) : 1;
+  const hot =
+    hotIn(
+      cast.key,
+      (await latest(ctx)).map((h) => h.word),
+      duel.usedKeys,
+    ) !== null;
+  const power =
+    product(
+      boostsOf(duel, cast.seat).map((b) => b.kind),
+      "deals",
+    ) *
+    (speaker.edge ? EDGE : 1) *
+    place *
+    (hot ? HOT.duel : 1) *
+    despair(made.recipe, speaker.hp);
+  const worth = duelHit(made.recipe, await earlier(ctx, duel, cast.seat, made.recipe), power);
   if (hot && worth.amount > 0) worth.hot = true;
   worth.cost = priceIn(worth.cost, realm, duel.players[1 - cast.seat]!.realm, now);
   if (speaker.edge && worth.amount > 0) duel = await editPlayer(ctx, duel, cast.seat, { edge: false });
@@ -57,12 +90,26 @@ export async function arm(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"casts
     duel = await editPlayer(ctx, duel, cast.seat, gain(duel, cast.seat, -worth.cost, worth.variety > 2 ? HYPE.varied : 0));
     if (worth.big) duel = await editPlayer(ctx, duel, cast.seat, { hype: spendHype(duel.players[cast.seat]!.hype ?? CALM) });
   }
-  await ctx.db.patch("casts", cast._id, { state: "ready", round: duel.round, worth, ...made, worldFirst: made.worldFirst && !byBot(duel, cast.seat), recipe: made.recipe as never, ...(made.recipe.boost === "fly" && { holder: cast.seat }) });
-  if (worth.big && !cast.final && duel.state === "live") duel = await countdown(ctx, duel, { ...cast, worth, recipe: made.recipe as never });
+  await ctx.db.patch("casts", cast._id, {
+    state: "ready",
+    round: duel.round,
+    worth,
+    ...made,
+    worldFirst: made.worldFirst && !byBot(duel, cast.seat),
+    recipe: made.recipe as never,
+    ...(made.recipe.boost === "fly" && { holder: cast.seat }),
+  });
+  if (worth.big && !cast.final && duel.state === "live")
+    duel = await countdown(ctx, duel, { ...cast, worth, recipe: made.recipe as never });
   const { nickname } = speaker;
   for (const p of duel.players) {
-    const room = await ctx.db.query("rooms").withIndex("by_player", (q) => q.eq("playerKey", p.key)).order("desc").first();
-    if (room?.duelId === duel._id) await postEvent(ctx, room._id, { kind: cast.final ? "ko" : "said", text: made.recipe.name, by: nickname });
+    const room = await ctx.db
+      .query("rooms")
+      .withIndex("by_player", (q) => q.eq("playerKey", p.key))
+      .order("desc")
+      .first();
+    if (room?.duelId === duel._id)
+      await postEvent(ctx, room._id, { kind: cast.final ? "ko" : "said", text: made.recipe.name, by: nickname });
   }
   if (cast.final && duel.state === "final") await over(ctx, duel, cast.seat, { lastWord: made.recipe.name });
 }

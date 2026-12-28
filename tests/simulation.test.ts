@@ -37,7 +37,11 @@ it("keeps both fighters in bounds through 2048 short matches", async () => {
         key, nickname: "Player", outfit: FIRST_OUTFIT, hp: random(FULL) + 1, kos: random(2), seenAt: Date.now(),
         mana: { at: Date.now(), left: MANA.full }, hype: { used: 0, points: HYPE.full },
       }));
-      const duelId = await t.run((ctx) => ctx.db.insert("duels", { code: "TESTS", open: false, state: "live", bot: false, round: 1, since: Date.now(), players, usedKeys: [] }));
+      const duelId = await t.run(async (ctx) => {
+        const id = await ctx.db.insert("duels", { code: "TESTS", open: false, state: "live", bot: false, round: 1, since: Date.now(), players, usedKeys: [] });
+        for (const [seat, { key }] of players.entries()) await ctx.db.insert("seats", { duelId: id, key, seat });
+        return id;
+      });
       const spent: string[] = [];
       const watch = () => t.query(api.duels.watch, { duelId, me: players[0]!.key });
       for (let turn = 0; turn < 3; turn++) {
@@ -49,7 +53,7 @@ it("keeps both fighters in bounds through 2048 short matches", async () => {
         if (planned && reply.status !== "said") throw Error(`${pair.shouts.join(" + ")}: ${reply.status}`);
         let repeat: (() => Promise<unknown>) | undefined;
         if (reply.status === "said") {
-          const cast = (await t.query(api.duelWords.recent, { duelId })).at(-1)!;
+          const cast = (await t.query(api.duelWords.recent, { duelId, me })).at(-1)!;
           const recipe = cast.recipe as Recipe, worth = cast.worth!, item = itemOf(recipe, worth.amount);
           spent.push(cast.key);
           played.add(shout);

@@ -33,7 +33,7 @@ async function match(t: World) {
 }
 /** The victim's browser says that the newest word hit completely. */
 async function hit(t: World, duelId: Id<"duels">, victim: string, share = 1) {
-  const cast = (await t.query(api.duelWords.recent, { duelId })).at(-1)!;
+  const cast = (await t.query(api.duelWords.recent, { duelId, me: ANA })).at(-1)!;
   await t.mutation(api.duelBlows.land, { duelId, me: victim, castId: cast.id, share });
   return cast;
 }
@@ -106,7 +106,7 @@ describe("words in a match", () => {
 describe("boosts and skill", () => {
   const hp = async (t: World, duelId: Id<"duels">) => (await watch(t, duelId)).players.map((p) => p.hp);
   const outplay = async (t: World, duelId: Id<"duels">, me: string, how: "dodge" | "parry") =>
-    t.mutation(api.duelBlows.outplay, { duelId, me, castId: (await t.query(api.duelWords.recent, { duelId })).at(-1)!.id, how });
+    t.mutation(api.duelBlows.outplay, { duelId, me, castId: (await t.query(api.duelWords.recent, { duelId, me: ANA })).at(-1)!.id, how });
 
   it("armor halves what the server takes away, until it runs out", async () => {
     const t = world();
@@ -146,6 +146,18 @@ describe("boosts and skill", () => {
     expect((await hp(t, duelId))[1]).toBeGreaterThan(bo! - 12);
   });
 
+  it("counts no more parries than a hand can do, however many a page claims", async () => {
+    const t = world();
+    const duelId = await match(t);
+    const recipe = moveRecipe("uppercut")!, worth = { ...duelHit(recipe, []), amount: 1 };
+    for (let i = 0; i < 12; i++) {
+      const castId = await t.run((ctx) => ctx.db.insert("casts", { duelId, seat: 0, round: 1, key: `jab ${i}`, shout: "jab", state: "ready", final: false, landed: 0, recipe, worth }));
+      await t.mutation(api.duelBlows.outplay, { duelId, me: BO, castId, how: "parry" });
+    }
+    const parried = await t.run(async (ctx) => (await ctx.db.query("casts").collect()).filter((c) => c.outcome === "parry").length);
+    expect(parried).toBe(5);
+  });
+
   it("a parry sends part of it back, once, and a perfect dodge sharpens the next word", async () => {
     const t = world();
     const duelId = await match(t);
@@ -154,18 +166,18 @@ describe("boosts and skill", () => {
     expect(await hp(t, duelId)).toEqual([FULL, FULL]);
     await outplay(t, duelId, BO, "parry");
     await outplay(t, duelId, BO, "parry");
-    const { worth } = (await t.query(api.duelWords.recent, { duelId })).at(-1)!;
+    const { worth } = (await t.query(api.duelWords.recent, { duelId, me: ANA })).at(-1)!;
     expect(await hp(t, duelId)).toEqual([FULL - Math.round(worth!.amount * RIPOSTE), FULL]);
     await say(t, duelId, ANA, "fireball");
     await outplay(t, duelId, BO, "dodge");
     const plain = duelHit(moveRecipe("roundhouse kick")!, []).amount;
     await say(t, duelId, BO, "roundhouse kick");
-    expect((await t.query(api.duelWords.recent, { duelId })).at(-1)!.worth!.amount).toBe(Math.round(plain * EDGE));
+    expect((await t.query(api.duelWords.recent, { duelId, me: ANA })).at(-1)!.worth!.amount).toBe(Math.round(plain * EDGE));
   });
 });
 
 describe("things in the hand", () => {
-  const newest = async (t: World, duelId: Id<"duels">) => (await t.query(api.duelWords.recent, { duelId })).at(-1)!;
+  const newest = async (t: World, duelId: Id<"duels">) => (await t.query(api.duelWords.recent, { duelId, me: ANA })).at(-1)!;
   const hp = async (t: World, duelId: Id<"duels">) => (await watch(t, duelId)).players.map((p) => p.hp);
 
   it("belong to whoever grabs them first, and hurt swing by swing", async () => {

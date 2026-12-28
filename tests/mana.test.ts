@@ -48,7 +48,7 @@ describe("big attacks in a match", () => {
     vi.setSystemTime(Date.now() + READY_MS + 10);
     const later = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
     const say = (me: string, shout: string) => t.action(api.duelWords.say, { duelId, me, shout, bot: false });
-    const words = () => t.query(api.duelWords.recent, { duelId });
+    const words = () => t.query(api.duelWords.recent, { duelId, me: ANA });
     const score = async () => (await t.query(api.duels.watch, { duelId, me: ANA }))!;
     const mana = async (seat: number) => {
       const s = await score();

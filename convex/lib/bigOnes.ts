@@ -13,12 +13,19 @@ import { editPlayer, struggling, unstop } from "./match";
 
 const sideOf = (cast: Doc<"casts">) => {
   const recipe = cast.recipe as Recipe;
-  return { cast: cast._id, name: recipe.name, el: recipe.el, amount: isQuiet(recipe) ? STRUGGLE.quiet : cast.worth!.amount, world: isDomain(recipe) ? worldOf(recipe) : null };
+  return {
+    cast: cast._id,
+    name: recipe.name,
+    el: recipe.el,
+    amount: isQuiet(recipe) ? STRUGGLE.quiet : cast.worth!.amount,
+    world: isDomain(recipe) ? worldOf(recipe) : null,
+  };
 };
 
 /** Two attacks will meet at `at`. From then on both players push. The server closes it, whatever the browsers do. */
 async function meet(ctx: MutationCtx, duel: Doc<"duels">, a: Doc<"casts">, b: Doc<"casts">, at: number): Promise<Doc<"duels">> {
-  const sides = (a.seat === 0 ? [a, b] : [b, a]).map(sideOf), [x, y] = sides as [(typeof sides)[0], (typeof sides)[0]];
+  const sides = (a.seat === 0 ? [a, b] : [b, a]).map(sideOf),
+    [x, y] = sides as [(typeof sides)[0], (typeof sides)[0]];
   const struggle = { at, sides, start: headStart(x, y), why: matchup(x.el, y.el).why, force: [0, 0] };
   await ctx.db.patch("duels", duel._id, { struggle });
   await ctx.scheduler.runAt(at + STRUGGLE.ms + STRUGGLE.late, internal.duelClash.close, { duelId: duel._id, at });
@@ -31,23 +38,31 @@ async function meet(ctx: MutationCtx, duel: Doc<"duels">, a: Doc<"casts">, b: Do
  * domain inside the domain of the rival has to fight for the place.
  */
 export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"casts">): Promise<Doc<"duels">> {
-  const now = Date.now(), other = 1 - cast.seat, theirs = duel.players[other]!.charge, domain = isDomain(cast.recipe as Recipe);
+  const now = Date.now(),
+    other = 1 - cast.seat,
+    theirs = duel.players[other]!.charge,
+    domain = isDomain(cast.recipe as Recipe);
   const answered = theirs && theirs.at > now ? await ctx.db.get("casts", theirs.cast) : null;
   if (theirs && answered?.worth) {
-    const goesAt = Math.max(theirs.at, now + MEET_MS), waits = unstop(duel, answered._id);
+    const goesAt = Math.max(theirs.at, now + MEET_MS),
+      waits = unstop(duel, answered._id);
     await ctx.db.patch("casts", cast._id, { goesAt, clash: answered._id });
     await ctx.db.patch("casts", answered._id, { goesAt, clash: cast._id });
     // A domain that has to fight does not stand yet.
     const { realm } = duel.players[other]!;
     await ctx.db.patch("duels", duel._id, waits);
-    duel = await editPlayer(ctx, { ...duel, ...waits }, other, { charge: undefined, ...(realm?.cast === answered._id && { realm: undefined }) });
+    duel = await editPlayer(ctx, { ...duel, ...waits }, other, {
+      charge: undefined,
+      ...(realm?.cast === answered._id && { realm: undefined }),
+    });
     return meet(ctx, duel, cast, answered, goesAt);
   }
   // Nobody has to look at two things at once, so the clock waits until the last big one is over.
   const free = theirs ? theirs.at + (theirs.lull ?? 0) : struggling(duel, now) ? duel.struggle!.at + STRUGGLE.ms + 1200 : 0;
   // Nothing big happens while time stands still: whoever is frozen could not get away from it.
   const goesAt = Math.max(now, free, duel.halt?.until ?? 0) + COUNTDOWN_MS;
-  const standing = duel.players[other]!.realm, owner = domain && stands(standing, goesAt) ? await ctx.db.get("casts", standing.cast) : null;
+  const standing = duel.players[other]!.realm,
+    owner = domain && stands(standing, goesAt) ? await ctx.db.get("casts", standing.cast) : null;
   await ctx.db.patch("casts", cast._id, { goesAt, ...(owner && { clash: owner._id }) });
   duel = await editPlayer(ctx, duel, cast.seat, {
     charge: { cast: cast._id, at: goesAt, hurt: 0, lull: owner ? 0 : lullOf(cast.recipe as Recipe) },
@@ -65,7 +80,8 @@ export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<
 
 /** From `at` on only the speaker moves. The clock of the round makes up for it. */
 export async function stopTime(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"casts">, at: number): Promise<Doc<"duels">> {
-  const from = at + STOP_INTRO_MS, stop = { halt: { by: cast.seat, cast: cast._id, from, until: from + STOP_MS }, idle: (duel.idle ?? 0) + STOP_MS };
+  const from = at + STOP_INTRO_MS,
+    stop = { halt: { by: cast.seat, cast: cast._id, from, until: from + STOP_MS }, idle: (duel.idle ?? 0) + STOP_MS };
   await ctx.db.patch("duels", duel._id, stop);
   await ctx.scheduler.runAt(from, internal.duelAils.pause, { duelId: duel._id, castId: cast._id });
   return { ...duel, ...stop };
@@ -73,5 +89,10 @@ export async function stopTime(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"
 
 /** A domain, from the moment it opens. */
 export const openRealm = (cast: Doc<"casts">, from: number, scene: number) => ({
-  cast: cast._id, world: worldOf(cast.recipe as Recipe), name: cast.recipe!.name, from, until: from + scene + REALM.seconds * 1000, hurt: 0,
+  cast: cast._id,
+  world: worldOf(cast.recipe as Recipe),
+  name: cast.recipe!.name,
+  from,
+  until: from + scene + REALM.seconds * 1000,
+  hurt: 0,
 });

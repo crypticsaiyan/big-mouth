@@ -52,12 +52,14 @@ describe("hot words", () => {
   });
   it("leaves sad news alone", () => {
     expect(NEWS.every(cheerful)).toBe(true);
-    for (const title of ["Three dead after storm", "Missile strikes city", "Shark attack victim named"]) expect(cheerful({ title, url: "https://a.b" }), title).toBe(false);
+    for (const title of ["Three dead after storm", "Missile strikes city", "Shark attack victim named", "Whale washed ashore in Norfolk", "Stranded dolphins return to sea"]) expect(cheerful({ title, url: "https://a.b" }), title).toBe(false);
     expect(cheerful({ title: "Shark swims", url: "javascript:alert(1)" })).toBe(false);
   });
   it("pays once per fight, whoever is first", () => {
     expect(hotIn("shark bite", ["shark"], ["shark bite", "fire punch"])).toBe("shark");
     expect(hotIn("shark slam", ["shark"], ["shark bite", "shark slam"])).toBeNull();
+    // The first one is still being made when the second one is said. It keeps the bonus.
+    expect(hotIn("shark bite", ["shark"], ["shark bite", "shark slam"])).toBe("shark");
     expect(hotIn("sharknado", ["shark"], [])).toBeNull();
     expect(hotLeft([{ word: "shark", attack: "shark bite", headline: "", url: "" }], ["shark slam"])).toEqual([]);
   });
@@ -98,16 +100,20 @@ describe("hot words", () => {
     vi.advanceTimersByTime(5000);
     await t.action(api.duelWords.say, { duelId, me: ME, shout: "fire punch", bot: false });
     await t.action(api.duelWords.say, { duelId, me: OTHER, shout: "ice punch", bot: false });
-    expect((await t.query(api.duelWords.recent, { duelId })).map((c) => c.worth?.hot ?? false)).toEqual([true, false]);
+    expect((await t.query(api.duelWords.recent, { duelId, me: ME })).map((c) => c.worth?.hot ?? false)).toEqual([true, false]);
   });
 });
 
 describe("bosses remember", () => {
   it("finds the favorites in the notes", () => {
-    const notes = [noteOf("Sir Rustalot", true, ["fire punch", "piano"]), noteOf("The Champion", false, ["laser", "fire punch"]), "The user won a fight."];
+    const notes = [noteOf("Sir Rustalot", true, ["fire punch", "piano"], "a1"), noteOf("The Champion", false, ["laser", "fire punch"], "b2"), "The user won a fight."];
     expect(readTapes(notes)).toEqual({ fights: 2, favorites: ["fire punch", "piano", "laser"] });
+    // Got up after a knockout: one fight, however often it was filed.
+    expect(readTapes([noteOf("The Champion", false, ["laser"], "b2"), noteOf("The Champion", true, ["laser", "piano"], "b2")])).toEqual({ fights: 1, favorites: ["laser", "piano"] });
+    // Notes from before the numbers.
+    expect(readTapes(["user: I fought Sir Rustalot and won. My attacks: laser.", "user: I fought Sir Rustalot and lost. My attacks: laser."]).fights).toBe(2);
     expect(readTapes([])).toEqual({ fights: 0, favorites: [] });
-    expect(tapesLine(readTapes(notes))).toBe("I watched your last 2 fights. Fire Punch? I trained for that.");
+    expect(tapesLine(readTapes(notes))).toBe("I watched 2 of your fights. Fire Punch? I trained for that.");
   });
   it("weakens what the boss has trained for", () => {
     const recipe = wordWeapon("cannon ball"), plain = resolveHit(recipe, BOSSES.champion, []).amount;
@@ -126,7 +132,7 @@ describe("bosses remember", () => {
     await t.action(api.forge.say, { runId: first, me: ME, shout: "fire punch", final: false });
     await t.mutation(api.runs.advance, { runId: first, me: ME, to: "lost" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(notes).toEqual(["user: I fought Sir Rustalot and lost. My attacks: fire punch."]);
+    expect(notes).toEqual([expect.stringMatching(/^user: I fought Sir Rustalot and lost\. My attacks: fire punch\. Tape [a-z0-9]+\.$/)]);
 
     const second = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", mode: "trial" });
     expect(await t.action(api.tapes.study, { runId: second, me: ME })).toEqual({ fights: 1, favorites: ["fire punch"] });
@@ -143,6 +149,19 @@ describe("bosses remember", () => {
     expect(await t.action(api.tapes.forget, { me: ME })).toBe(true);
     expect(calls).toMatchObject([{ method: "DELETE" }]);
   });
+  it("forgets the fights in our own database too, and only those of this player", async () => {
+    const t = world();
+    internet({ "/ns/": { results: [] } });
+    for (const me of [ME, ME, OTHER]) {
+      const runId = await t.mutation(api.runs.start, { me, nickname: "Priya", mode: "trial" });
+      await t.action(api.forge.say, { runId, me, shout: "fire punch", final: false });
+    }
+    await t.action(api.tapes.forget, { me: ME });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const left = await t.run(async (ctx) => ({ runs: await ctx.db.query("runs").collect(), shots: await ctx.db.query("shots").collect() }));
+    expect(left.runs.map((r) => r.playerKey)).toEqual([OTHER]);
+    expect(left.shots.map((s) => s.runId)).toEqual([left.runs[0]!._id]);
+  });
   it("fights on when the memory is away or has no key", async () => {
     const t = world();
     internet({});
@@ -150,11 +169,29 @@ describe("bosses remember", () => {
     expect(await t.action(api.tapes.study, { runId, me: ME })).toBeNull();
     vi.stubEnv("SUPERMEMORY_API_KEY", "");
     expect(await t.action(api.tapes.study, { runId, me: ME })).toBeNull();
-    expect(await t.action(api.tapes.forget, { me: ME })).toBe(false);
+    // Our own rows go either way.
+    expect(await t.action(api.tapes.forget, { me: ME })).toBe(true);
   });
 });
 
 describe("reports", () => {
+  it("notices when Sentry refuses, without picking the hot words twice", async () => {
+    const t = world();
+    vi.stubEnv("SENTRY_DSN", "https://abc@sentry.example/42");
+    vi.stubEnv("SENTRY_ENVIRONMENT", "production");
+    const plan = "1 | shark | shark bite\n2 | robot | robot punch\n3 | storm | storm surge";
+    let searches = 0;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      if (url.includes("sentry")) return new Response("over quota", { status: 429 });
+      if (url.includes("firecrawl")) return searches++, new Response(JSON.stringify({ success: true, data: { news: NEWS } }));
+      const asked = String(init.body);
+      return new Response(JSON.stringify(chat(asked.includes("numbered news") ? plan : weapon("Thing"))));
+    });
+    expect(await t.action(internal.hotWords.pick, {})).toHaveLength(3);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("hotWords").collect())).toHaveLength(1);
+    expect(searches).toBe(4);
+  });
   it("sends our own error text to Sentry in the background, and nothing without a key", async () => {
     const t = world(), calls = internet({ "sentry.example": {} });
     await t.action(internal.reports.send, { part: "forge", message: "Error: 500" });

@@ -52,7 +52,7 @@ describe("nonsense in a match", () => {
       const s = await score();
       return Math.round(manaNow(s.players[0]!.mana, s.since, Date.now()));
     };
-    return { t, duelId, score, say, mana, words: () => t.query(api.duelWords.recent, { duelId }) };
+    return { t, duelId, score, say, mana, words: () => t.query(api.duelWords.recent, { duelId, me: ANA }) };
   }
 
   it("costs mana, never less than nothing, and leaves no trace", async () => {
@@ -119,12 +119,12 @@ describe("the old armory", () => {
   it("keeps silly inventions, but nobody sees or gets them", async () => {
     const t = world();
     const recipe = { ...wordWeapon("sock cannon"), parts: [] };
-    const add = (name: string) => t.run((ctx) => ctx.db.insert("weapons", { key: name.toLowerCase(), recipe: { ...recipe, name }, inventor: "Old", uses: 9, forgeMs: 1, model: "m", kit: 3 }));
+    const add = (name: string) => t.run((ctx) => ctx.db.insert("weapons", { key: name.toLowerCase(), recipe: { ...recipe, name }, inventor: "Old", forgeMs: 1, model: "m", kit: 3 }));
     for (const w of ["Lets Click On It", "Wet Sock", "Sock Cannon"]) await add(w);
-    const { newest, favorites } = await t.query(api.armory.showcase);
-    expect([newest, favorites].map((l) => l.map((w) => w.name))).toEqual([["Sock Cannon"], ["Sock Cannon"]]);
+    await add("Fine");
+    expect((await t.query(api.armory.showcase)).latest).toEqual({ name: "Sock Cannon", inventor: "Old" });
     const runId = await t.mutation(api.runs.start, { me: ANA, nickname: "Ana", mode: "full" });
     expect(await t.action(api.forge.say, { runId, me: ANA, shout: "wet sock", final: false })).toEqual({ status: "nonsense" });
-    expect(await t.run((ctx) => ctx.db.query("weapons").take(9))).toHaveLength(3);
+    expect(await t.run((ctx) => ctx.db.query("weapons").take(9))).toHaveLength(4);
   });
 });

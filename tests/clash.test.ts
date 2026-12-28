@@ -74,7 +74,7 @@ describe("domains, struggles and fists in a match", () => {
     });
     await thrill();
     const say = (me: string, shout: string) => t.action(api.duelWords.say, { duelId, me, shout, bot: false });
-    const words = () => t.query(api.duelWords.recent, { duelId });
+    const words = () => t.query(api.duelWords.recent, { duelId, me: ANA });
     const score = async () => (await t.query(api.duels.watch, { duelId, me: ANA }))!;
     const push = (me: string, force: number) => t.mutation(api.duelClash.push, { duelId, me, bot: false, force });
     const close = async () => t.mutation(internal.duelClash.close, { duelId, at: (await score()).struggle!.at });

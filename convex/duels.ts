@@ -7,9 +7,10 @@ import { BOT_NAMES, FULL, GONE_MS, LAST_WORD_MS, READY_MS, WAITING_MS } from "..
 import { CALM } from "../shared/hype";
 import { MANA } from "../shared/mana";
 import { randomOutfit, type Outfit } from "../shared/outfit";
-import { lastCall, seated, seatOf } from "./lib/match";
+import { alive, seen } from "./lib/alive";
+import { editPlayer, lastCall, seated, seatOf } from "./lib/match";
+import { guest } from "./lib/network";
 import { over } from "./lib/verdict";
-import { bump } from "./lib/totals";
 import { outfitValidator } from "./lib/validators";
 import { limits } from "./limits";
 
@@ -20,28 +21,55 @@ const LETTERS = "BCDFGHJKMNPQRTVWXZ";
 // A rematch has no public invitation. Reserve a prefix outside the friend alphabet.
 const REMATCH = "S";
 
-const player = (p: { me: string; nickname: string; outfit: Outfit }) => ({ key: p.me, nickname: safeNickname(p.nickname), outfit: p.outfit, hp: FULL, kos: 0, seenAt: Date.now() });
+const player = (p: { me: string; nickname: string; outfit: Outfit }) => ({
+  key: p.me,
+  nickname: safeNickname(p.nickname),
+  outfit: p.outfit,
+  hp: FULL,
+  kos: 0,
+  seenAt: Date.now(),
+});
 
-async function wait(ctx: MutationCtx, p: { me: string; nickname: string; outfit: Outfit }, kind: "find" | "host" | "again"): Promise<{ duelId: Id<"duels">; code: string }> {
+async function wait(
+  ctx: MutationCtx,
+  p: { me: string; nickname: string; outfit: Outfit },
+  kind: "find" | "host" | "again",
+): Promise<{ duelId: Id<"duels">; code: string }> {
   let code = "";
   const prefix = kind === "again" ? REMATCH : "";
   do code = prefix + Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join("");
-  while (await ctx.db.query("duels").withIndex("by_code", (q) => q.eq("code", code)).first());
-  const duelId = await ctx.db.insert("duels", { code, open: kind === "find", state: "waiting", bot: false, players: [player(p)], usedKeys: [], round: 1, since: Date.now() });
+  while (
+    await ctx.db
+      .query("duels")
+      .withIndex("by_code", (q) => q.eq("code", code))
+      .first()
+  );
+  const duelId = await ctx.db.insert("duels", {
+    code,
+    open: kind === "find",
+    state: "waiting",
+    bot: false,
+    players: [player(p)],
+    usedKeys: [],
+    round: 1,
+    since: Date.now(),
+  });
+  await ctx.db.insert("seats", { duelId, key: p.me, seat: 0 });
+  if (kind === "again") await ctx.scheduler.runAfter(WAITING_MS + 1, internal.duels.unanswered, { duelId });
   return { duelId, code };
 }
 
 async function check(ctx: MutationCtx, me: string): Promise<void> {
-  if (me.length < 20) throw new ConvexError("Bad player key.");
+  await guest(ctx, me);
   await limits.limit(ctx, "duelPlayer", { key: me, throws: true });
 }
 
-const goneAt = (players: Doc<"duels">["players"]) => Math.min(...players.map((p) => p.seenAt)) + GONE_MS + 1;
+const goneAt = (seenAt: number[]) => Math.min(...seenAt) + GONE_MS + 1;
 
 async function start(ctx: MutationCtx, duelId: Id<"duels">, players: Doc<"duels">["players"], bot = false) {
   await ctx.db.patch("duels", duelId, { open: false, bot, state: "live", players, since: Date.now() + READY_MS });
-  await ctx.scheduler.runAt(goneAt(players), internal.duels.clock, { duelId });
-  if (!bot) await bump(ctx, "duels");
+  if (!bot) await ctx.db.insert("seats", { duelId, key: players[1]!.key, seat: 1 });
+  await ctx.scheduler.runAt(goneAt(players.map((p) => p.seenAt)), internal.duels.clock, { duelId });
 }
 
 /** Takes the longest waiting player as the rival, or waits to be found. One transaction, so nobody is ever matched twice. */
@@ -52,15 +80,20 @@ export const find = mutation({
     // If the whole front of the queue is stale, try fresh arrivals without sweeping the table.
     const batch = 10;
     for (const order of ["asc", "desc"] as const) {
-      const waiting = await ctx.db.query("duels").withIndex("by_open", (q) => q.eq("open", true)).order(order).take(batch);
+      const waiting = await ctx.db
+        .query("duels")
+        .withIndex("by_open", (q) => q.eq("open", true))
+        .order(order)
+        .take(batch);
       if (order === "desc") waiting.reverse();
       for (const duel of waiting) {
-        const host = duel.players[0]!;
-        if (host.key === p.me || host.seenAt < Date.now() - WAITING_MS) {
+        const host = duel.players[0]!,
+          [seenAt = 0] = await seen(ctx, duel);
+        if (host.key === p.me || seenAt < Date.now() - WAITING_MS) {
           await ctx.db.patch("duels", duel._id, { open: false, state: "over" });
           continue;
         }
-        await start(ctx, duel._id, [host, player(p)]);
+        await start(ctx, duel._id, [{ ...host, seenAt }, player(p)]);
         return { duelId: duel._id, code: duel.code };
       }
       if (waiting.length < batch) break;
@@ -81,7 +114,10 @@ export const host = mutation({
 export const join = mutation({
   args: { ...who, code: v.string() },
   handler: async (ctx, { code, ...p }) => {
-    const duel = await ctx.db.query("duels").withIndex("by_code", (q) => q.eq("code", code.trim().toUpperCase())).first();
+    const duel = await ctx.db
+      .query("duels")
+      .withIndex("by_code", (q) => q.eq("code", code.trim().toUpperCase()))
+      .first();
     // Coming back to the same seat does not cost another match.
     if (duel && seatOf(duel, p.me) >= 0) return duel.state === "over" ? null : { duelId: duel._id, code: duel.code };
     await check(ctx, p.me);
@@ -104,8 +140,9 @@ export const again = mutation({
       return { duelId: next._id, code: next.code };
     }
     await check(ctx, p.me);
-    if (next?.state === "waiting" && next.players[0]!.seenAt >= Date.now() - WAITING_MS) {
-      await start(ctx, next._id, [...next.players, player(p)]);
+    const [seenAt = 0] = next ? await seen(ctx, next) : [];
+    if (next?.state === "waiting" && seenAt >= Date.now() - WAITING_MS) {
+      await start(ctx, next._id, [{ ...next.players[0]!, seenAt }, player(p)]);
       return { duelId: next._id, code: next.code };
     }
     if (next?.state === "waiting") await ctx.db.patch("duels", next._id, { state: "over" });
@@ -121,21 +158,41 @@ export const invite = mutation({
   handler: async (ctx, { duelId, me }) => {
     const { duel } = await seated(ctx, duelId, me);
     if (duel.state !== "waiting") return;
-    const bot = { key: "bot", nickname: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]!, outfit: randomOutfit(), hp: FULL, kos: 0, seenAt: Date.now() };
-    await start(ctx, duelId, [...duel.players, bot], true);
+    const bot = {
+      key: "bot",
+      nickname: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]!,
+      outfit: randomOutfit(),
+      hp: FULL,
+      kos: 0,
+      seenAt: Date.now(),
+    };
+    await start(ctx, duelId, [{ ...duel.players[0]!, seenAt: bot.seenAt }, bot], true);
   },
 });
 
 /** Settle a lost connection before accepting a new heartbeat. */
 async function advance(ctx: MutationCtx, duel: Doc<"duels">, now: number, here?: number) {
   if (duel.state !== "live") return duel;
-  if (goneAt(duel.players) > now || (duel.bot && here !== undefined)) return duel;
-  const [a, b] = duel.players.map((p) => p.seenAt);
+  const at = await seen(ctx, duel),
+    [a, b] = at;
+  if (goneAt(at) > now || (duel.bot && here !== undefined)) return duel;
   const winner = a === b ? (duel.bot ? 1 : here) : a! > b! ? 0 : 1;
   if (winner === undefined) await ctx.db.patch("duels", duel._id, { state: "over", walkover: true });
   else await over(ctx, duel, winner, { walkover: true });
   return null;
 }
+
+/** Takes a rematch back once whoever asked for it is gone, so the offer disappears for the rival without anybody asking for the time. */
+export const unanswered = internalMutation({
+  args: { duelId: v.id("duels") },
+  handler: async (ctx, { duelId }): Promise<void> => {
+    const duel = await ctx.db.get("duels", duelId);
+    if (duel?.state !== "waiting") return;
+    const until = (await seen(ctx, duel))[0]! + WAITING_MS + 1;
+    if (until > Date.now()) await ctx.scheduler.runAt(until, internal.duels.unanswered, { duelId });
+    else await ctx.db.patch("duels", duelId, { state: "over" });
+  },
+});
 
 /** One clock per match, even if both pages stop sending heartbeats. */
 export const clock = internalMutation({
@@ -143,14 +200,15 @@ export const clock = internalMutation({
   handler: async (ctx, { duelId }): Promise<void> => {
     const current = await ctx.db.get("duels", duelId);
     if (!current || current.state === "over" || current.state === "waiting") return;
-    const now = Date.now(), duel = await advance(ctx, current, now);
+    const now = Date.now(),
+      duel = await advance(ctx, current, now);
     if (!duel) return;
     if (duel.state === "final") {
       if (!lastCall(duel, now)) return over(ctx, duel, duel.winner!, {});
       await ctx.scheduler.runAt(duel.since + LAST_WORD_MS, internal.duels.clock, { duelId });
       return;
     }
-    await ctx.scheduler.runAt(goneAt(duel.players), internal.duels.clock, { duelId });
+    await ctx.scheduler.runAt(goneAt(await seen(ctx, duel)), internal.duels.clock, { duelId });
   },
 });
 
@@ -159,14 +217,16 @@ export const beat = mutation({
   args: { duelId: v.id("duels"), me: v.string() },
   handler: async (ctx, { duelId, me }): Promise<number> => {
     const { duel: current, seat } = await seated(ctx, duelId, me);
-    const now = Date.now(), duel = await advance(ctx, current, now, seat);
+    const now = Date.now(),
+      duel = await advance(ctx, current, now, seat);
     if (!duel || duel.state === "over") return now;
-    if (duel.state === "final" && (!lastCall(duel, now) || duel.players[1 - seat]!.seenAt < now - GONE_MS)) {
+    if (duel.state === "final" && (!lastCall(duel, now) || (await seen(ctx, duel))[1 - seat]! < now - GONE_MS)) {
       await over(ctx, duel, duel.winner!, {});
       return now;
     }
-    const players = duel.players.map((p, i) => (i === seat || p.key === "bot" ? { ...p, seenAt: now } : p));
-    await ctx.db.patch("duels", duelId, { players });
+    // Somebody with extra time to come back has just come back.
+    if (duel.players[seat]!.seenAt > now) await editPlayer(ctx, duel, seat, { seenAt: now });
+    await alive(ctx, duel, seat, now);
     return now;
   },
 });
@@ -193,10 +253,32 @@ export const watch = query({
     if (!duel || seat < 0) return null;
     const next = duel.next && (await ctx.db.get("duels", duel.next));
     return {
-      rematch: next?.state === "waiting" && next.players[0]!.key === duel.players[1 - seat]?.key && next.players[0]!.seenAt >= Date.now() - WAITING_MS,
-      seat, code: duel.code, state: duel.state, bot: duel.bot, round: duel.round, winner: duel.winner ?? null, lastWord: duel.lastWord ?? null, walkover: duel.walkover ?? false,
-      since: duel.since, usedKeys: duel.usedKeys, players: duel.players.map(({ nickname, outfit, hp, kos, mana, hype, charge, ails, realm, boosts }) => ({ nickname, outfit, hp, kos, mana: mana ?? { left: MANA.start, at: duel.since }, hype: hype ?? CALM, strain: charge?.hurt ?? 0, ails: ails ?? [], realm: realm ?? null, boosts: boosts ?? [] })),
-      struggle: duel.struggle ?? null, idle: duel.idle ?? 0, halt: duel.halt ? { by: duel.halt.by, from: duel.halt.from, until: duel.halt.until } : null,
+      rematch: next?.state === "waiting" && next.players[0]!.key === duel.players[1 - seat]?.key,
+      seat,
+      code: duel.code,
+      state: duel.state,
+      bot: duel.bot,
+      round: duel.round,
+      winner: duel.winner ?? null,
+      lastWord: duel.lastWord ?? null,
+      walkover: duel.walkover ?? false,
+      since: duel.since,
+      usedKeys: duel.usedKeys,
+      players: duel.players.map(({ nickname, outfit, hp, kos, mana, hype, charge, ails, realm, boosts }) => ({
+        nickname,
+        outfit,
+        hp,
+        kos,
+        mana: mana ?? { left: MANA.start, at: duel.since },
+        hype: hype ?? CALM,
+        strain: charge?.hurt ?? 0,
+        ails: ails ?? [],
+        realm: realm ?? null,
+        boosts: boosts ?? [],
+      })),
+      struggle: duel.struggle ?? null,
+      idle: duel.idle ?? 0,
+      halt: duel.halt ? { by: duel.halt.by, from: duel.halt.from, until: duel.halt.until } : null,
     };
   },
 });

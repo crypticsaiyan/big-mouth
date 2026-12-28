@@ -15,7 +15,8 @@ import { noteFailure, timeShout } from "./watchdog";
 /** After this long the word itself becomes the weapon, if it sounds like one. A late recipe still reaches the armory for next time. */
 const FORGE_PATIENCE = 5000;
 
-/** Only somebody who has fought here can be remembered. */
+/** Only somebody who has fought here can be remembered, against a boss or a player. */
+export const remember = (): void => localStorage.setItem("fought", "1");
 export const remembered = (): boolean => localStorage.getItem("fought") === "1";
 
 /** One show as the server sees it. Every call is fire-and-continue: the fight never waits except for a new weapon. */
@@ -32,7 +33,7 @@ export function useRun() {
     };
 
     const begin = (mode: Mode, nickname: string) => {
-      localStorage.setItem("fought", "1");
+      remember();
       run.current = convex.mutation(api.runs.start, { me, nickname, mode, outfit: shownOutfit() }).catch(() => null);
     };
 

@@ -16,8 +16,9 @@ export const tick = internalMutation({
     if (!duel || (round !== undefined && round !== duel.round)) return;
     const now = Date.now();
     const changes = duel.players.map(({ realm, hp }, seat) => {
-      const kinds = ailsOf(duel!, seat).map((a) => a.kind), drip = dripping(kinds);
-      const heals = stands(realm, now) && !has(kinds, "sick") ? LAWS[realm.world]!.heals ?? 0 : 0;
+      const kinds = ailsOf(duel!, seat).map((a) => a.kind),
+        drip = dripping(kinds);
+      const heals = stands(realm, now) && !has(kinds, "sick") ? (LAWS[realm.world]!.heals ?? 0) : 0;
       return { seat, change: heals - drip, lethal: hp + heals <= drip, busy: drip > 0 || (realm && now < realm.until) };
     });
     if (fighting(duel, now) && !standsStill(duel.halt, now)) {
@@ -32,7 +33,8 @@ export const tick = internalMutation({
         duel = (await ctx.db.get("duels", duelId))!;
       }
     }
-    if (changes.some((c) => c.busy) && fighting(duel, now)) await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId, round: duel.round });
+    if (changes.some((c) => c.busy) && fighting(duel, now))
+      await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId, round: duel.round });
     else await ctx.db.patch("duels", duelId, { ticking: false });
   },
 });
@@ -56,11 +58,15 @@ export const nextStop = internalMutation({
 export const pause = internalMutation({
   args: { duelId: v.id("duels"), castId: v.id("casts") },
   handler: async (ctx, { duelId, castId }) => {
-    const duel = await ctx.db.get("duels", duelId), { halt } = duel ?? {};
+    const duel = await ctx.db.get("duels", duelId),
+      { halt } = duel ?? {};
     if (!duel || halt?.cast !== castId || duel.state !== "live") return;
-    const later = <T extends { until: number }>(list: T[]) => list.filter((x) => x.until > halt.from).map((x) => ({ ...x, until: x.until + STOP_MS }));
+    const later = <T extends { until: number }>(list: T[]) =>
+      list.filter((x) => x.until > halt.from).map((x) => ({ ...x, until: x.until + STOP_MS }));
     const players = duel.players.map((p, seat) => ({
-      ...p, ails: later(p.ails ?? []), ...(p.realm && { realm: later([p.realm])[0] }),
+      ...p,
+      ails: later(p.ails ?? []),
+      ...(p.realm && { realm: later([p.realm])[0] }),
       ...(seat !== halt.by && { boosts: later(p.boosts ?? []), mana: { left: manaNow(p.mana, duel.since, halt.from), at: halt.until } }),
     }));
     await ctx.db.patch("duels", duelId, { players });
@@ -71,7 +77,8 @@ export const pause = internalMutation({
 export const putOut = mutation({
   args: { duelId: v.id("duels"), me: v.string(), bot: v.boolean(), round: v.optional(v.number()) },
   handler: async (ctx, { duelId, me, bot, round }) => {
-    const { duel, seat: mine } = await seated(ctx, duelId, me), seat = bot && duel.bot ? 1 : mine;
+    const { duel, seat: mine } = await seated(ctx, duelId, me),
+      seat = bot && duel.bot ? 1 : mine;
     if ((round !== undefined && round !== duel.round) || !fighting(duel, Date.now()) || frozen(duel, seat)) return;
     await editPlayer(ctx, duel, seat, { ails: ailsOf(duel, seat).filter((a) => a.kind !== "burn" && a.kind !== "scorch") });
   },

@@ -27,22 +27,22 @@ export const NEWSROOM = "the news";
 
 const has = (key: string, word: string) => key.split(" ").includes(word);
 
-/** The hot word in this attack, if nobody has used it in this fight yet. */
+/** The hot word in this attack, if it was the first one with it. `spent` is in the order in which words were claimed. */
 export const hotIn = (key: string, hot: readonly string[], spent: readonly string[]): string | null =>
-  hot.find((word) => has(key, word) && !spent.some((k) => k !== key && has(k, word))) ?? null;
+  hot.find((word) => has(key, word) && [...spent, key].find((k) => has(k, word)) === key) ?? null;
 
 /** What is still up for grabs in this fight. */
 export const hotLeft = (hot: readonly HotWord[], spent: readonly string[]): HotWord[] => hot.filter((h) => !spent.some((k) => has(k, h.word)));
 
 /** This is a silly game. News about suffering stays out of it. */
-const GRIM = /\b(dead|deadly|deaths?|dies|died|dying|kill(s|ed|ing|er)?|murder\w*|war|wars|wartime|troops|missiles?|airstrikes?|bomb\w*|attack(s|ed)?|shoot\w*|shot|gun\w*|terror\w*|hostages?|genocide|victims?|injur\w*|wounded|casualt\w*|suicide|rape\w*|assault\w*|abuse\w*|cancer|disease|outbreak|funeral|tragedy|tragic|missing|lost|cruelty|abandon\w*|bur(y|ies|ied)|evacuat\w*|flood\w*|wildfires?|earthquakes?|landslides?|crash(es|ed)?|trump|biden|election|president|israel\w*|gaza|ukrain\w*|russia\w*)\b/i;
+const GRIM = /\b(dead|deadly|deaths?|dies|died|dying|kill(s|ed|ing|er)?|murder\w*|war|wars|wartime|troops|missiles?|airstrikes?|bomb\w*|attack(s|ed)?|shoot\w*|shot|gun\w*|terror\w*|hostages?|genocide|victims?|injur\w*|wounded|casualt\w*|suicide|rape\w*|assault\w*|abuse\w*|cancer|disease|outbreak|funeral|tragedy|tragic|missing|lost|cruelty|abandon\w*|bur(y|ies|ied)|wash(es|ed)? (ashore|up)|strand\w*|beached|carcass\w*|remains|corpse\w*|starv\w*|extinct\w*|endangered|euthan\w*|poach\w*|slaughter\w*|slain|fatal\w*|perish\w*|drown\w*|collaps\w*|rescue\w*|surviv\w*|mourn\w*|grie\w*|devastat\w*|evacuat\w*|flood\w*|wildfires?|earthquakes?|landslides?|crash(es|ed)?|trump|biden|election|president|israel\w*|gaza|ukrain\w*|russia\w*)\b/i;
 export const cheerful = (h: Headline): boolean => !GRIM.test(h.title) && isDecent(h.title) && h.url.startsWith("https://");
 
 export const HOT_PROMPT = `You choose words for a silly fighting game in which players shout attacks. You get numbered news headlines.
 Pick 10 headlines that contain a word for a strong thing, animal, machine or force of nature. For each, write one line:
 number | word | attack
 The word is ONE word copied from that headline. The attack is 2 or 3 words, contains that word, and sounds like a move that hurts, for example "blizzard blast", "robot punch", "whale slam", "comet strike".
-The word must be something one could draw, never an abstract one like "matter", "issue" or "station". Never use names of people, companies, countries or teams. Never pick anything sad. Every word only once. Only the lines, no other text.`;
+The word must be something one could draw, never an abstract one like "matter", "issue" or "station". Never use names of people, companies, countries or teams. Never pick anything sad: skip every headline about somebody or an animal that is dead, hurt, ill, stranded or in danger. Every word only once. Only the lines, no other text.`;
 
 export const hotFacts = (headlines: readonly Headline[]): string => headlines.map((h, i) => `${i + 1}. ${h.title}`).join("\n");
 

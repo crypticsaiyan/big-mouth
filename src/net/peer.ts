@@ -29,7 +29,7 @@ export class Peer {
   }
 
   private listen(): void {
-    const relay = convex.watchQuery(api.moves.latest, { duelId: this.duelId, seat: 1 - this.seat });
+    const relay = convex.watchQuery(api.moves.latest, { duelId: this.duelId, me });
     this.off.push(relay.onUpdate(() => this.take(relay.localQueryResult() ?? null)));
   }
 

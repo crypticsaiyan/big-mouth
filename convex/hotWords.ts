@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, query, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, query, type ActionCtx, type QueryCtx } from "./_generated/server";
 import { cheerful, HOT_COUNT, HOT_PROMPT, hotFacts, NEWSROOM, readHot, type HotWord } from "../shared/hotWords";
 import { ideaKey } from "../shared/idea";
 import { isBig } from "../shared/power";
@@ -16,7 +16,8 @@ export const DAILY = "5 0 * * *";
 const TOPICS = ["animals news today", "space and astronomy news", "robots news", "storm weather news"];
 /** Nobody waits for this one, so it may be bigger than the model that designs weapons. */
 const MODEL = "gemma-4-31b";
-const TRIES = 3, RETRY_MS = 10 * 60 * 1000;
+const TRIES = 3,
+  RETRY_MS = 10 * 60 * 1000;
 
 /**
  * Reads the news of the day with Firecrawl, lets the AI pick words that can fight, and builds a weapon for each before
@@ -29,7 +30,14 @@ export const pick = internalAction({
     try {
       const found = (await Promise.all(TOPICS.map((topic) => headlines(topic, 10)))).flat().filter(cheerful);
       const news = found.filter((h, i) => found.findIndex((other) => other.url === h.url) === i).slice(0, 30);
-      const text = await ask({ model: MODEL, system: HOT_PROMPT, user: hotFacts(news), maxTokens: 400, temperature: 0.4, timeoutMs: 20_000 });
+      const text = await ask({
+        model: MODEL,
+        system: HOT_PROMPT,
+        user: hotFacts(news),
+        maxTokens: 400,
+        temperature: 0.4,
+        timeoutMs: 20_000,
+      });
       const words: HotWord[] = [];
       for (const hot of readHot(text, news)) {
         if (words.length === HOT_COUNT) break;
@@ -39,16 +47,19 @@ export const pick = internalAction({
       }
       if (words.length < 3) throw new Error(`Only ${words.length} usable words in ${news.length} headlines`);
       await ctx.runMutation(internal.hotWords.save, { words });
-      await checkIn("hot-words", DAILY, "ok");
+      // The words are saved. An alarm that cannot be reached is no reason to pick them again.
+      await tell(ctx, "ok");
       return words.map((w) => w.attack);
     } catch (error) {
       await report(ctx, "hot words", error);
       if (attempt < TRIES) await ctx.scheduler.runAfter(RETRY_MS, internal.hotWords.pick, { attempt: attempt + 1 });
-      else await checkIn("hot-words", DAILY, "error");
+      else await tell(ctx, "error");
       return [];
     }
   },
 });
+
+const tell = (ctx: ActionCtx, how: "ok" | "error") => checkIn("hot-words", DAILY, how).catch((error) => report(ctx, "check-in", error));
 
 export const save = internalMutation({
   args: { words: v.array(hotWordValidator) },
@@ -56,6 +67,7 @@ export const save = internalMutation({
 });
 
 /** The newest set counts until there is a newer one. */
-export const latest = async (ctx: Pick<QueryCtx, "db">): Promise<HotWord[]> => (await ctx.db.query("hotWords").order("desc").first())?.words ?? [];
+export const latest = async (ctx: Pick<QueryCtx, "db">): Promise<HotWord[]> =>
+  (await ctx.db.query("hotWords").order("desc").first())?.words ?? [];
 
 export const today = query({ args: {}, handler: latest });

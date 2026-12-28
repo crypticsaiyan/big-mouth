@@ -32,6 +32,7 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly ASSEMBLYAI_API_KEY: string | undefined;
   readonly FIRECRAWL_API_KEY: string | undefined;
+  readonly FORGE_MODEL: string | undefined;
   readonly SENTRY_DSN: string | undefined;
   readonly SENTRY_ENVIRONMENT: string | undefined;
   readonly SUPERMEMORY_API_KEY: string | undefined;

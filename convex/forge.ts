@@ -7,7 +7,14 @@ import { senseOf } from "../shared/sense";
 import { design } from "./lib/design";
 
 export type Answer =
-  | { status: "ready"; recipe: Recipe; inventor: string; worldFirst: boolean; source: "starter" | "armory" | "forged" | "word"; aiMs: number }
+  | {
+      status: "ready";
+      recipe: Recipe;
+      inventor: string;
+      worldFirst: boolean;
+      source: "starter" | "armory" | "forged" | "word";
+      aiMs: number;
+    }
   | { status: "repeat"; original: string }
   /** No attack at all, or something nobody should say. */
   | { status: "nonsense" | "refused" };
@@ -20,13 +27,21 @@ export const say = action({
     const claim = await ctx.runMutation(internal.runs.claim, args);
     if (claim.status === "ready") return { ...claim, worldFirst: false, aiMs: 0 };
     if (claim.status === "repeat" || claim.status === "refused") return claim;
-    const { key, calledBy } = claim;
+    const { key, calledBy, refund } = claim;
     const made = await design(ctx, { ...claim, said: args.shout }, claim.status === "forge");
     if (typeof made === "string") {
-      await ctx.runMutation(internal.runs.release, { runId: args.runId, key });
+      await ctx.runMutation(internal.runs.release, { runId: args.runId, refund, key });
       return { status: made };
     }
-    await ctx.runMutation(internal.runs.land, { runId: args.runId, key, recipe: made.recipe, source: made.source, final: args.final, calledBy });
+    await ctx.runMutation(internal.runs.land, {
+      runId: args.runId,
+      refund,
+      key,
+      recipe: made.recipe,
+      source: made.source,
+      final: args.final,
+      calledBy,
+    });
     return { status: "ready", ...made };
   },
 });

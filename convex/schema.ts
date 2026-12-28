@@ -1,6 +1,22 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { ailValidator, boostValidator, chargeValidator, haltValidator, hotWordValidator, hypeValidator, tankValidator, tapesValidator, bossValidator, outfitValidator, realmValidator, recipeValidator, sourceValidator, struggleValidator, worthValidator } from "./lib/validators";
+import {
+  ailValidator,
+  boostValidator,
+  bossValidator,
+  chargeValidator,
+  haltValidator,
+  hotWordValidator,
+  hypeValidator,
+  outfitValidator,
+  realmValidator,
+  recipeValidator,
+  sourceValidator,
+  struggleValidator,
+  tankValidator,
+  tapesValidator,
+  worthValidator,
+} from "./lib/validators";
 
 export default defineSchema({
   /** The world armory. One row per idea, forever, with the name of whoever said it first. */
@@ -8,15 +24,14 @@ export default defineSchema({
     key: v.string(),
     recipe: recipeValidator,
     inventor: v.string(),
-    uses: v.number(),
+    /** Counted until December 2026. Nothing reads or writes it any more. */
+    uses: v.optional(v.number()),
     /** How long the AI took to design it. */
     forgeMs: v.number(),
     model: v.string(),
     /** Which version of the build kit it was made with. Older ones are redesigned the next time someone says them. */
     kit: v.optional(v.number()),
-  })
-    .index("by_key", ["key"])
-    .index("by_uses", ["uses"]),
+  }).index("by_key", ["key"]),
 
   /** One show. `playerKey` is an anonymous device secret and is never returned by a query. */
   runs: defineTable({
@@ -47,7 +62,9 @@ export default defineSchema({
     source: sourceValidator,
     /** Set when someone in the crowd shouted it. */
     calledBy: v.optional(v.string()),
-  }).index("by_run", ["runId"]),
+  })
+    .index("by_run", ["runId"])
+    .index("by_fight", ["runId", "bossId"]),
 
   /** A match between players. The spent words belong to both: whoever says something first takes it from the other. */
   duels: defineTable({
@@ -57,7 +74,28 @@ export default defineSchema({
     state: v.union(v.literal("waiting"), v.literal("live"), v.literal("final"), v.literal("over")),
     /** Seat 1 is a practice bot, played by the browser of seat 0. */
     bot: v.boolean(),
-    players: v.array(v.object({ key: v.string(), nickname: v.string(), outfit: outfitValidator, hp: v.number(), kos: v.number(), seenAt: v.number(), boosts: v.optional(v.array(boostValidator)), edge: v.optional(v.boolean()), mana: v.optional(tankValidator), charge: v.optional(chargeValidator), hype: v.optional(hypeValidator), ails: v.optional(v.array(ailValidator)), realm: v.optional(realmValidator), /** The next bare hand counts from here on. */ fist: v.optional(v.number()) })),
+    players: v.array(
+      v.object({
+        key: v.string(),
+        nickname: v.string(),
+        outfit: outfitValidator,
+        hp: v.number(),
+        kos: v.number(),
+        /** When this player sat down. Signs of life after that are in `heartbeats`. */
+        seenAt: v.number(),
+        boosts: v.optional(v.array(boostValidator)),
+        /** Earned by a perfect dodge: the next word hits harder. */
+        edge: v.optional(v.boolean()),
+        mana: v.optional(tankValidator),
+        /** A big attack of this player that is counting down. */
+        charge: v.optional(chargeValidator),
+        hype: v.optional(hypeValidator),
+        ails: v.optional(v.array(ailValidator)),
+        realm: v.optional(realmValidator),
+        /** The next bare hand counts from here on. */
+        fist: v.optional(v.number()),
+      }),
+    ),
     usedKeys: v.array(v.string()),
     struggle: v.optional(struggleValidator),
     halt: v.optional(haltValidator),
@@ -107,7 +145,19 @@ export default defineSchema({
     spot: v.optional(v.array(v.number())),
     holder: v.optional(v.number()),
     used: v.optional(v.number()),
-  }).index("by_duel", ["duelId"]),
+  })
+    .index("by_duel", ["duelId"])
+    .index("by_word", ["duelId", "key"])
+    .index("by_speaker", ["duelId", "seat", "state"])
+    .index("by_base", ["duelId", "seat", "state", "recipe.base"])
+    .index("by_boost", ["duelId", "seat", "state", "recipe.boost"])
+    .index("by_holder", ["duelId", "holder"]),
+
+  /** Who sits where. It never changes, so a subscription can check its caller without waking up at every blow. */
+  seats: defineTable({ duelId: v.id("duels"), key: v.string(), seat: v.number() }).index("by_player", ["duelId", "key"]),
+
+  /** The last sign of life from each seat of a match. See lib/alive.ts. */
+  heartbeats: defineTable({ duelId: v.id("duels"), seat: v.number(), at: v.number() }).index("by_duel", ["duelId", "seat"]),
 
   /** Letters between two browsers that want to talk to each other directly. */
   signals: defineTable({ duelId: v.id("duels"), from: v.number(), data: v.string() }).index("by_duel", ["duelId"]),
@@ -134,7 +184,15 @@ export default defineSchema({
   /** The live feed the crowd watches. */
   events: defineTable({
     roomId: v.id("rooms"),
-    kind: v.union(v.literal("said"), v.literal("caught"), v.literal("repeat"), v.literal("boss"), v.literal("ko"), v.literal("lost"), v.literal("won")),
+    kind: v.union(
+      v.literal("said"),
+      v.literal("caught"),
+      v.literal("repeat"),
+      v.literal("boss"),
+      v.literal("ko"),
+      v.literal("lost"),
+      v.literal("won"),
+    ),
     text: v.string(),
     by: v.string(),
     damage: v.optional(v.number()),

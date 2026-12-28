@@ -9,6 +9,8 @@ const app = defineApp({
   // Every key is optional: without one, that part of the show falls back instead of breaking.
   env: {
     ASSEMBLYAI_API_KEY: v.optional(v.string()),
+    /** Another model of the AssemblyAI LLM gateway for new weapons. */
+    FORGE_MODEL: v.optional(v.string()),
     /** Hot words from the news of the day. */
     FIRECRAWL_API_KEY: v.optional(v.string()),
     /** Bosses remember earlier fights. */

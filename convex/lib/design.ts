@@ -22,16 +22,35 @@ export type Design = { recipe: Recipe; inventor: string; worldFirst: boolean; so
  * is not. Words that sense.ts is unsure about are judged by the AI first. "nonsense" means no attack, "refused" means
  * that nobody should say this.
  */
-export async function design(ctx: ActionCtx, idea: { key: string; shout: string; said: string; inventor: string }, askAi: boolean): Promise<Design | "refused" | "nonsense"> {
-  const started = Date.now(), sense = senseOf(idea.said), sure = sense === "valid";
+export async function design(
+  ctx: ActionCtx,
+  idea: { key: string; shout: string; said: string; inventor: string },
+  askAi: boolean,
+): Promise<Design | "refused" | "nonsense"> {
+  const started = Date.now(),
+    sense = senseOf(idea.said),
+    sure = sense === "valid";
   if (sense === "nonsense") return "nonsense";
   if (askAi && hasAssemblyAI()) {
     try {
-      const text = await ask({ model: MODEL, system: sure ? FORGE_PROMPT : JUDGE_PROMPT, user: sure ? idea.shout : idea.said.slice(0, 80), maxTokens: 380, temperature: 0.6, timeoutMs: GIVE_UP_MS });
+      const text = await ask({
+        model: MODEL,
+        system: sure ? FORGE_PROMPT : JUDGE_PROMPT,
+        user: sure ? idea.shout : idea.said.slice(0, 80),
+        maxTokens: 380,
+        temperature: 0.6,
+        timeoutMs: GIVE_UP_MS,
+      });
       const parsed = readRecipe(text, idea.shout, sure);
       const aiMs = Date.now() - started;
       if (parsed.ok) {
-        const made = await ctx.runMutation(internal.armory.invent, { key: idea.key, recipe: parsed.recipe, inventor: idea.inventor, forgeMs: aiMs, model: MODEL });
+        const made = await ctx.runMutation(internal.armory.invent, {
+          key: idea.key,
+          recipe: parsed.recipe,
+          inventor: idea.inventor,
+          forgeMs: aiMs,
+          model: MODEL,
+        });
         return { recipe: made.recipe as Recipe, inventor: made.inventor, worldFirst: made.worldFirst, source: "forged", aiMs };
       }
       if (parsed.reason !== "invalid") return parsed.reason;

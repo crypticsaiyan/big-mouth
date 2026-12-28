@@ -33,7 +33,7 @@ describe("nobody is cheated by bad timing", () => {
     const patch = (change: (d: Doc<"duels">) => Partial<Doc<"duels">>) => t.run(async (ctx) => ctx.db.patch("duels", duelId, change((await ctx.db.get("duels", duelId))!)));
     const thrill = () => patch((d) => ({ players: d.players.map((p) => ({ ...p, hype: { used: 0, points: 100 }, mana: { left: 100, at: Date.now() } })) }));
     const score = async () => (await t.query(api.duels.watch, { duelId, me: ANA }))!;
-    const words = () => t.query(api.duelWords.recent, { duelId });
+    const words = () => t.query(api.duelWords.recent, { duelId, me: ANA });
     const say = (me: string, shout: string) => t.action(api.duelWords.say, { duelId, me, shout, bot: false });
     const land = async (me: string) => t.mutation(api.duelBlows.land, { duelId, me, castId: (await words()).at(-1)!.id, share: 1 });
     const take = (me: string, castId: Id<"casts">) => t.mutation(api.duelItems.take, { duelId, me, castId, bot: false });
@@ -61,6 +61,24 @@ describe("nobody is cheated by bad timing", () => {
     await r.t.mutation(api.duelBlows.outplay, { duelId: r.duelId, me: BO, castId: (await r.words())[0]!.id, how });
     await r.land(BO);
     expect((await r.score()).players[1]!.hp).toBe(100);
+  });
+
+  it.each(["parry", "dodge"] as const)("pays nobody for a %s while stunned", async (how) => {
+    const r = await ring();
+    await r.say(ANA, "uppercut");
+    await r.patch((d) => ({ players: [d.players[0]!, { ...d.players[1]!, ails: [{ kind: "shock", until: Date.now() + 700 }] }] }));
+    const before = await r.score();
+    await r.t.mutation(api.duelBlows.outplay, { duelId: r.duelId, me: BO, castId: (await r.words())[0]!.id, how });
+    expect(await r.score()).toEqual(before);
+  });
+
+  it("shows a crowd only the match its fighter is in", async () => {
+    const r = await ring(), stranger = "stranger-key";
+    const report = (me: string) => r.t.mutation(api.crowd.report, { me, phase: "fight", bossId: "rustalot", bossHealth: 1, health: 1, duelId: r.duelId });
+    await r.t.run(async (ctx) => { for (const me of [ANA, stranger]) await ctx.db.insert("rooms", { code: me.slice(0, 4).toUpperCase(), playerKey: me, nickname: "Kiko", phase: "fight", bossId: "rustalot", bossHealth: 1, health: 1, touchedAt: 0 }); });
+    await report(ANA); await report(stranger);
+    const rooms = await r.t.run((ctx) => ctx.db.query("rooms").take(5));
+    expect(rooms.map((room) => room.duelId)).toEqual([r.duelId, undefined]);
   });
 
   it("does not dodge a word already taken in full", async () => {

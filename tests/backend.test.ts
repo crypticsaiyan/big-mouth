@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { FIRST_OUTFIT } from "../shared/outfit";
 import { wordWeapon } from "../shared/wordWeapon";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -97,6 +98,70 @@ describe("saying things", () => {
     const words = "apple brick candle domino engine feather garlic hammock igloo jigsaw kettle lantern mirror napkin oyster pickle quilt ribbon saddle teapot urchin violin".split(" ");
     for (const w of words) await say(t, run, `${w} cannon`);
     expect(calls.length).toBe(18);
+  });
+});
+
+describe("what a page may claim", () => {
+  const knockouts = async (t: World) => (await t.query(api.armory.showcase)).knockouts;
+  it("believes a boss knockout only when the words so far explain it", async () => {
+    const t = world(), run = await begin(t);
+    await say(t, run, "uppercut", true);
+    expect(await knockouts(t)).toBe(0);
+    for (const w of ["water cannon", "lightning strike", "acid spray", "sledgehammer"]) await say(t, run, w);
+    await say(t, run, "fire dragon", true);
+    expect(await knockouts(t)).toBe(1);
+    // The same boss does not fall twice.
+    await say(t, run, "ice punch", true);
+    expect(await knockouts(t)).toBe(1);
+  });
+  it("gives a word back when the answer of the AI never comes", async () => {
+    vi.useFakeTimers();
+    const t = world(), run = await begin(t);
+    const keys = async () => (await t.run((ctx) => ctx.db.get("runs", run)))!.usedKeys;
+    await t.mutation(internal.runs.claim, { runId: run, me: ME, shout: "sock cannon", final: false });
+    expect(await keys()).toEqual(["sock cannon"]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await keys()).toEqual([]);
+    // An answer in time keeps it spent.
+    gateway(() => SOCK);
+    await say(t, run, "sock cannon");
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await keys()).toEqual(["sock cannon"]);
+  });
+  it("shows only names that are an attack without any doubt", async () => {
+    const t = world();
+    for (const name of ["Sock Cannon", "Perfect", "Speed Speed Speed"]) await t.mutation(internal.armory.invent, { key: name.toLowerCase(), recipe: { ...recipe, name }, inventor: "A", forgeMs: 1, model: "m" });
+    expect((await t.query(api.armory.showcase)).latest).toEqual({ name: "Sock Cannon", inventor: "A" });
+  });
+});
+
+describe("limits", () => {
+  it("stops one connection from opening microphones under a thousand names", async () => {
+    const t = world();
+    const from = (ip: string, me: string) => t.withRequestMetadata({ ip }).mutation(internal.voice.admit, { me });
+    expect(await from("203.0.113.5", "short")).toBe(false);
+    let opened = 0;
+    for (let i = 0; i < 80; i++) if (await from("203.0.113.5", `player-key-0123456789-${i}`)) opened++;
+    expect(opened).toBe(60);
+    expect(await from("198.51.100.7", ME)).toBe(true);
+  });
+});
+
+describe("old fights", () => {
+  it("are swept after a day, with everything that belongs to them", async () => {
+    vi.useFakeTimers();
+    const t = world();
+    for (let i = 0; i < 3; i++) await say(t, await begin(t), "uppercut");
+    const { duelId } = await t.mutation(api.duels.host, { me: ME, nickname: "Priya", outfit: FIRST_OUTFIT });
+    await t.run((ctx) => ctx.db.insert("casts", { duelId, seat: 0, round: 1, key: "jab", shout: "jab", state: "ready", final: false, landed: 0 }));
+    vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+    const fresh = await begin(t);
+    await say(t, fresh, "uppercut");
+    await t.mutation(internal.sweep.fights, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const left = await t.run(async (ctx) => ({ runs: await ctx.db.query("runs").collect(), shots: await ctx.db.query("shots").collect(), duels: await ctx.db.query("duels").collect(), casts: await ctx.db.query("casts").collect() }));
+    expect(left.runs.map((r) => r._id)).toEqual([fresh]);
+    expect(left).toMatchObject({ shots: [{ runId: fresh }], duels: [], casts: [] });
   });
 });
 

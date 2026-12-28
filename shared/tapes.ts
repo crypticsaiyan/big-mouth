@@ -11,18 +11,23 @@ export interface Tapes {
 export const GUARD = 0.6;
 const FAVORITES = 3;
 
-/** One fight as a note for the memory. Written like somebody talks, because that is what the memory understands best. */
-export const noteOf = (rival: string, won: boolean, attacks: readonly string[]): string => `user: I fought ${rival} and ${won ? "won" : "lost"}. My attacks: ${attacks.join(", ")}.`;
+/**
+ * One fight as a note for the memory. Written like somebody talks, because that is what the memory understands best. A
+ * fighter who gets up again after a knockout files the same fight twice, so the tape has a number.
+ */
+export const noteOf = (rival: string, won: boolean, attacks: readonly string[], tape: string): string =>
+  `user: I fought ${rival} and ${won ? "won" : "lost"}. My attacks: ${attacks.join(", ")}. Tape ${tape.toLowerCase().replace(/[^a-z0-9]/g, "")}.`;
 
 /** Counts in how many remembered fights each attack came up. */
 export function readTapes(notes: readonly string[]): Tapes {
-  const times = new Map<string, number>();
-  let fights = 0;
-  for (const [, list = ""] of notes.flatMap((n) => [...n.matchAll(/My attacks: ([a-z0-9 ,]+)\./g)])) {
-    fights++;
-    for (const key of new Set(list.split(",").map(ideaKey))) if (key.length > 1) times.set(key, (times.get(key) ?? 0) + 1);
+  const fights = new Map<string, Set<string>>(), times = new Map<string, number>();
+  for (const [, list = "", tape = `old ${fights.size}`] of notes.flatMap((n) => [...n.matchAll(/My attacks: ([a-z0-9 ,]+)\.(?: Tape ([a-z0-9]+)\.)?/g)])) {
+    const known = fights.get(tape) ?? new Set();
+    fights.set(tape, known);
+    for (const key of list.split(",").map(ideaKey)) if (key.length > 1) known.add(key);
   }
-  return { fights, favorites: [...times].sort((a, b) => b[1] - a[1]).slice(0, FAVORITES).map(([key]) => key) };
+  for (const key of [...fights.values()].flatMap((keys) => [...keys])) times.set(key, (times.get(key) ?? 0) + 1);
+  return { fights: fights.size, favorites: [...times].sort((a, b) => b[1] - a[1]).slice(0, FAVORITES).map(([key]) => key) };
 }
 
-export const tapesLine = ({ fights, favorites }: Tapes): string => `I watched ${fights === 1 ? "your last fight" : `your last ${fights} fights`}. ${titleOf(favorites[0] ?? "")}? I trained for that.`;
+export const tapesLine = ({ fights, favorites }: Tapes): string => `I watched ${fights === 1 ? "one of your fights" : `${fights} of your fights`}. ${titleOf(favorites[0] ?? "")}? I trained for that.`;

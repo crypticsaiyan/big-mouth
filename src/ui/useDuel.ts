@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Game } from "../engine/game";
 import { DuelLine } from "../net/duelLine";
+import { remember } from "../net/useRun";
 import { noteFailure } from "../net/watchdog";
 
 /** How long a stranger may take to appear before the practice bot steps in. */
@@ -86,6 +87,7 @@ export function useDuel(game: Game | null, nickname: string) {
         leave();
         return setLobby({ kind, code, error: made === null ? "That match is over or already full." : "The arena does not answer. Check your connection." });
       }
+      remember();
       history.replaceState({ duel: { kind, id: made.duelId, previous } }, "", "/");
       line.current = made;
       setLobby({ kind, code: made.code, error: "", previous });
