@@ -1,10 +1,11 @@
-import { Group, Mesh, PlaneGeometry, Quaternion, Vector3, type Object3D } from "three";
+import { Group, Mesh, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type Object3D } from "three";
 import type { Element, Recipe } from "../../../../shared/recipe";
 import type { Rig } from "../../actors/rig";
 import { sheet, type Sheet } from "../../fx/sheets";
 import { matter, type Matter } from "../../gfx/matter";
 import { ELEMENT_COLOR, P } from "../../gfx/palette";
 import { G, poly, Sculpt, type PieceOptions } from "../../gfx/sculpt";
+import { look } from "../../looks/look";
 import type { BuiltWeapon } from "../builder";
 import { alongArm, armOf, armory, holdArm, tipOf, type Arm } from "../armory";
 import { relicOf } from "../relics";
@@ -87,9 +88,27 @@ const MAKE: Record<Exclude<PropName, keyof typeof ARMS>, (s: Sculpt, gem: Look) 
   },
 };
 
+/** The attacks are painted like toys. Between old stones the same colors get dusty: less of them the stronger they are. What glows keeps its color. */
+function dusty(shape: BufferGeometry): void {
+  const paint = shape.getAttribute("color"), fx = shape.getAttribute("aFx");
+  // Weapons cut from paintings already belong there.
+  if (!paint || !fx || shape.getAttribute("aSheet") || shape.userData.dusty) return;
+  shape.userData.dusty = true;
+  for (let i = 0; i < paint.count; i++) {
+    if (fx.getZ(i) > 0.3) continue;
+    const r = paint.getX(i), g = paint.getY(i), b = paint.getZ(i), most = Math.max(r, g, b);
+    if (most < 0.01) continue;
+    const strong = (most - Math.min(r, g, b)) / most, gray = 0.21 * r + 0.72 * g + 0.07 * b, keep = 1 - 0.5 * strong, dim = 0.8 - 0.35 * strong;
+    paint.setXYZ(i, (gray + (r - gray) * keep) * dim, (gray + (g - gray) * keep) * dim * 0.97, (gray + (b - gray) * keep) * dim * 0.9);
+  }
+}
+
 /** Marks a model as ours, so the stage frees it. */
 export const own = <T extends Object3D>(o: T): T => {
-  o.traverse((x) => (x.userData.own = true));
+  o.traverse((x) => {
+    x.userData.own = true;
+    if (look.id === "legend" && x instanceof Mesh) dusty(x.geometry);
+  });
   return o;
 };
 
