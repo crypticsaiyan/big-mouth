@@ -6,6 +6,7 @@ import { RIPOSTE } from "../shared/duel";
 import { HYPE } from "../shared/hype";
 import { MANA } from "../shared/mana";
 import { itemOf } from "../shared/items";
+import { earliest, HEAL_MS, held, TAKE_MS } from "../shared/pace";
 import type { Recipe } from "../shared/recipe";
 import { aftermath } from "./lib/aftermath";
 import { boostsOf, changeHealth, editPlayer, fighting, frozen, gain, nimble, parry, quick, seated, damageShare } from "./lib/match";
@@ -50,9 +51,13 @@ export const land = mutation({
       boost = cast.recipe?.boost;
     // A power can hit several zones. Dodging one does not dodge them all.
     if (!Number.isFinite(args.share) || args.share <= 0 || (cast.outcome && cast.recipe?.atk !== "power")) return;
+    // Nobody keeps a heal in the pocket for a worse moment, and a boost runs from when it could have been put on.
+    const now = Date.now(),
+      since = cast.readyAt === undefined ? now : cast.readyAt + held(cast.readyAt, duel.halt, duel.struggle);
+    if (heals > 0 && now > since + HEAL_MS) return;
     if (boost) {
       if (cast.outcome) return;
-      const until = Date.now() + (worth.seconds ?? 0) * 1000;
+      const until = Math.min(now, since + TAKE_MS) + (worth.seconds ?? 0) * 1000;
       await ctx.db.patch("casts", cast._id, { outcome: "taken", landed: heals });
       const stronger = await editPlayer(ctx, duel, target, {
         boosts: [...boostsOf(duel, target).filter((b) => b.kind !== boost), { kind: boost, until }],
@@ -88,8 +93,9 @@ export const land = mutation({
 
 /**
  * Skill, reported by the browser of whoever showed it: a perfect dodge sharpens the next word, a parry sends part of the
- * attack back. Timing happens on that screen, so the server cannot check it. It caps it: once per attack, never a parry
- * against what fills the arena, never by somebody stunned, and no more often than a hand can.
+ * attack back. Timing happens on that screen, so the server cannot check it. It caps it: once per attack, never before the
+ * attack can have got there, never a parry against what fills the arena, never by somebody stunned, and no more often than
+ * a hand can.
  */
 export const outplay = mutation({
   args: { duelId: v.id("duels"), me: v.string(), castId: v.id("casts"), how: v.union(v.literal("dodge"), v.literal("parry")) },
@@ -102,7 +108,8 @@ export const outplay = mutation({
       hit.worth.side !== "foe" ||
       hit.worth.amount === 0 ||
       hit.worth.heals ||
-      frozen(hit.duel, hit.target)
+      frozen(hit.duel, hit.target) ||
+      Date.now() < earliest(hit.cast.readyAt, hit.cast.recipe as Recipe)
     )
       return;
     if (hit.cast.reported === 1 || (hit.cast.landed && hit.cast.recipe?.atk !== "power" && args.how === "dodge")) return;

@@ -115,6 +115,7 @@ export interface DuelHud {
   /** Did the player win the match? Null while it is open. */
   won: boolean | null;
   walkover: boolean;
+  disputed: boolean;
   rematch: boolean;
   lastWord: string | null;
   /** Everything said in this match, by both. Newest last. */

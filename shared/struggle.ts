@@ -11,8 +11,8 @@ export const STRUGGLE = {
   late: 450,
   /** So far ahead means it is over at once. */
   gap: 26,
-  /** Pushes per second that count, however many hands somebody has. */
-  most: 14,
+  /** Pushes per second that count. A fast hand gets there, so a program gains next to nothing on it. */
+  most: 10,
   /** What a scream at full volume is worth per second. */
   voice: 9,
   /** A head start for the stronger attack per point of damage, and for the element that beats the other. */
@@ -23,6 +23,9 @@ export const STRUGGLE = {
   /** Both lose this much health when nobody wins. */
   tie: 8,
 };
+
+/** How far somebody can have pushed after so many milliseconds. */
+export const mostPushes = (ms: number): number => Math.max(0, (Math.min(ms, STRUGGLE.ms) / 1000) * STRUGGLE.most + 3);
 
 /** What beats what, and why. */
 const BEATS: readonly [Element, Element, string][] = [

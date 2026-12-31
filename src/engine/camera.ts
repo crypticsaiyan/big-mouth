@@ -17,6 +17,7 @@ export interface Shot {
 const LIMIT = SIZE.fence - 1.3;
 /** The same while following the hero, over the crowd. */
 const OVER = SIZE.lens;
+const finite = (v: Vector3) => Number.isFinite(v.lengthSq());
 
 /** Keeps a scripted shot in front of the crowd, wherever it was meant to stand. */
 export function inside(s: Shot): Shot {
@@ -132,6 +133,7 @@ export class CameraMan {
 
   /** Behind the hero, over the shoulder. `urgency` is how tightly it holds on. */
   follow(hero: Vector3, boss: Vector3, tall: number, urgency: number, dt: number): void {
+    if (!finite(hero) || !finite(boss) || ![tall, urgency, dt, this.wide, this.bulk].every(Number.isFinite)) return;
     const portrait = this.camera.aspect < 1;
     const gap = Math.hypot(boss.x - hero.x, boss.z - hero.z);
     this.rested += dt;
@@ -180,8 +182,9 @@ export class CameraMan {
   /** Aiming reads pos and look between pictures. */
   step(dt: number): void {
     if (this.shot) {
-      this.shotTime += dt;
       const s = this.shot;
+      if (!finite(s.from) || !finite(s.to) || !finite(s.look) || !finite(s.lookTo ?? s.look) || !Number.isFinite(s.fov) || !Number.isFinite(s.fovTo ?? s.fov) || !(s.time > 0)) return this.release();
+      this.shotTime += dt;
       const k = Math.min(1, this.shotTime / s.time);
       const e = k * k * (3 - 2 * k);
       this.pos.lerpVectors(s.from, s.to, e);
@@ -194,6 +197,7 @@ export class CameraMan {
   }
 
   update(t: number): void {
+    if (!finite(this.pos) || !finite(this.look) || !Number.isFinite(t) || !Number.isFinite(this.fov)) return;
     const j = this.trauma * this.trauma;
     this.camera.position.copy(this.pos);
     this.camera.position.x += Math.sin(t * 61) * j * 0.5;

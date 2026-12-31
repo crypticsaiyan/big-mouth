@@ -46,6 +46,7 @@ import type * as signals from "../signals.js";
 import type * as sweep from "../sweep.js";
 import type * as tapes from "../tapes.js";
 import type * as voice from "../voice.js";
+import type * as witness from "../witness.js";
 
 import type {
   ApiFromModules,
@@ -92,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   sweep: typeof sweep;
   tapes: typeof tapes;
   voice: typeof voice;
+  witness: typeof witness;
 }>;
 
 /**

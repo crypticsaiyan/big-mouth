@@ -92,6 +92,7 @@ export async function arm(
   }
   await ctx.db.patch("casts", cast._id, {
     state: "ready",
+    readyAt: now,
     round: duel.round,
     worth,
     ...made,

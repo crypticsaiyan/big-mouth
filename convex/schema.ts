@@ -21,6 +21,8 @@ import {
 export default defineSchema({
   /** The world armory. One row per idea, forever, with the name of whoever said it first. */
   weapons: defineTable({
+    /** Invented as part of a longer phrase. The key alone may be no attack, so nobody gets it for that before the AI has judged it. */
+    needsJudgment: v.optional(v.boolean()),
     key: v.string(),
     recipe: recipeValidator,
     inventor: v.string(),
@@ -65,6 +67,9 @@ export default defineSchema({
 
   /** A match between players. The spent words belong to both: whoever says something first takes it from the other. */
   duels: defineTable({
+    /** For two strangers: the hashed connection of each seat and when they met, to notice who keeps walking away. Never sent to a browser. */
+    strangerNetworks: v.optional(v.array(v.string())),
+    pairedAt: v.optional(v.number()),
     code: v.string(),
     /** Waiting in public, so the next player who asks for a fight gets this one. */
     open: v.boolean(),
@@ -93,6 +98,10 @@ export default defineSchema({
         realm: v.optional(realmValidator),
         /** The next bare hand counts from here on. */
         fist: v.optional(v.number()),
+        /** The next kick at the end of a series counts from here on. */
+        kick: v.optional(v.number()),
+        /** Health the bare hands of this player have taken in this match. */
+        struck: v.optional(v.number()),
       }),
     ),
     usedKeys: v.array(v.string()),
@@ -109,6 +118,8 @@ export default defineSchema({
     lastWord: v.optional(v.string()),
     /** The other player closed the page. */
     walkover: v.optional(v.boolean()),
+    /** Called off, because the two browsers told two different fights. See witness.ts. */
+    disputed: v.optional(v.boolean()),
     /** The rematch, once one of the two has asked for it. */
     next: v.optional(v.id("duels")),
   })
@@ -144,6 +155,9 @@ export default defineSchema({
     spot: v.optional(v.array(v.number())),
     holder: v.optional(v.number()),
     used: v.optional(v.number()),
+    /** When it became a weapon, and when somebody first picked it up. Nothing can happen sooner, see shared/pace.ts. */
+    readyAt: v.optional(v.number()),
+    takenAt: v.optional(v.number()),
   })
     .index("by_duel", ["duelId"])
     .index("by_word", ["duelId", "key"])
@@ -158,8 +172,16 @@ export default defineSchema({
   /** The last sign of life from each seat of a match. See lib/alive.ts. */
   heartbeats: defineTable({ duelId: v.id("duels"), seat: v.number(), at: v.number() }).index("by_duel", ["duelId", "seat"]),
 
+  /** Blows that landed on a seat as the other browser saw it: words and things by cast, bare hands in health. See witness.ts. */
+  sightings: defineTable({
+    duelId: v.id("duels"),
+    seat: v.number(),
+    fists: v.number(),
+    casts: v.array(v.object({ cast: v.id("casts"), seen: v.number() })),
+  }).index("by_duel", ["duelId", "seat"]),
+
   /** Letters between two browsers that want to talk to each other directly. */
-  signals: defineTable({ duelId: v.id("duels"), from: v.number(), data: v.string() }).index("by_duel", ["duelId"]),
+  signals: defineTable({ duelId: v.id("duels"), from: v.number(), data: v.string() }).index("by_duel", ["duelId"]).index("by_sender", ["duelId", "from"]),
 
   /** Where a player is, for pairs whose networks forbid a direct line between the browsers. One row per seat, overwritten. */
   moves: defineTable({ duelId: v.id("duels"), seat: v.number(), data: v.string() }).index("by_duel", ["duelId", "seat"]),

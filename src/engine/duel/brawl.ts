@@ -3,6 +3,7 @@ import { BARE, FIST, FISTS, FROM_ABOVE, itemHurt, itemOf, type Grip } from "../.
 import type { Recipe } from "../../../shared/recipe";
 import { heroClips } from "../actors/hero";
 import { sightOf } from "../aim";
+import { FIRST_GRAB_MS } from "../../../shared/pace";
 import { ELEMENT_COLOR, P } from "../gfx/palette";
 import { Blows } from "../weapons/blows";
 import type { BuiltWeapon } from "../weapons/builder";
@@ -32,6 +33,12 @@ export interface Bout {
   /** What a domain does for the bare hands of its owner. */
   knuckles(by: Fighter): number;
   perfect(foe: Fighter): void;
+  /** One of my blows landed on the other player, as far as this screen can tell. `lands` says whether it would hit somebody who stands there. */
+  saw(id: string | null, much: number, lands: (at: Vector3) => boolean, deed: number): void;
+  /** They answered it with a roll or a parry. */
+  excuse(deed: number): void;
+  /** It went out under another number. */
+  renumber(from: number, to: number): void;
   /** Holds my health bar still until the server has counted. */
   count(told: Promise<void>): void;
 }
@@ -69,6 +76,8 @@ export class Brawl {
   private hands: Map<Fighter, Hands>;
   /** Server milliseconds, so a reload continues even if the wall clock changed. */
   private seq = 0;
+  private ready = 0;
+  private lastHand = -1;
   private words = new Map<number, string>();
   /** Dives left in each pair of wings, by word. */
   private dives = new Map<string, number>();
@@ -98,6 +107,8 @@ export class Brawl {
   clear(): void {
     this.deed = null;
     this.next = [];
+    this.ready = 0;
+    this.lastHand = -1;
     this.owed.clear();
     this.ends = [];
     this.ahead.clear();
@@ -144,7 +155,8 @@ export class Brawl {
   /** Wings give dives. */
   soar(word: Word): void {
     this.words.set(numberOf(word.id), word.id);
-    this.dives.set(word.id, Math.max(0, itemOf(word.recipe!, 1)!.uses - word.used));
+    const left = Math.max(0, itemOf(word.recipe!, 1)!.uses - word.used);
+    this.dives.set(word.id, Math.min(this.dives.get(word.id) ?? left, left));
   }
 
   /** What the server says about who holds what. */
@@ -165,6 +177,9 @@ export class Brawl {
     if (by.down || by.act?.step || (!swap && things.held(by))) return;
     const thing = things.near(by.runner.at);
     if (!thing || this.ahead.has(thing.id)) return;
+    // Whoever asked for it has the first moment for themselves. The server sees to that as well.
+    const word = this.bout.known.get(thing.id);
+    if (word && word.seat !== by.seat && word.used === 0 && this.line.now() < (word.readyAt ?? 0) + FIRST_GRAB_MS) return;
     this.ahead.add(thing.id);
     things.give(thing, by);
     void this.line.take(thing.id, by !== bout.me).then(() => this.ahead.delete(thing.id));
@@ -258,13 +273,31 @@ export class Brawl {
     this.play(by, done);
   }
 
+  /** Both hands share one clock. A relay batch can spend half a second early. */
+  private timely(pace: number, step = -1): boolean {
+    const now = this.line.now();
+    let ready = this.ready;
+    if (step > 0) {
+      // The first blow of a match may be lost as well. A missing blow still takes time. After a rest the series can start over.
+      const first = (this.lastHand + 1) % FISTS.length;
+      for (let i = first > step ? 0 : first; i < step; i++) ready += FISTS[i]!.pace * 1000;
+    }
+    if (ready > now + 500) return false;
+    this.ready = Math.max(now, ready) + pace * 1000;
+    if (step >= 0) this.lastHand = step;
+    return true;
+  }
+
   /** The same in both browsers: how it looks, and what happens when it arrives. */
   play(by: Fighter, d: Deed): void {
     const { bout, things, blows } = this, foe = by === bout.me ? bout.rival : bout.me, id = this.words.get(d.word) ?? "", thing = things.all.get(id) ?? null, h = this.hands.get(by)!;
     if (d.kind === "parry" || d.kind === "dodge") return this.answered(by, d);
-    by.squared = 0.45;
+    const remote = by === bout.rival && !bout.bot;
+    if (remote && (!Number.isSafeInteger(d.use) || d.use < 0)) return;
     if (d.kind === "punch") {
       const step = MathUtils.clamp(d.use, 0, FISTS.length - 1);
+      if (remote && (step !== d.use || !this.timely(FISTS[step]!.pace, step))) return;
+      by.squared = 0.45;
       h.combo = step;
       h.rested = -FISTS[step]!.pace;
       return void blows.punch(by, d.at, step, () => this.sweep(foe, (at) => this.facing(by, at, foe, d.at, FIST.reach)) || this.arrive(by, foe, d, null, "", this.faces(by, foe, d.at, FIST.reach)));
@@ -272,25 +305,41 @@ export class Brawl {
     if (d.kind === "dive") {
       const word = bout.known.get(id), item = word?.recipe && itemOf(word.recipe, 1);
       if (!item) return;
+      if (remote && (item.grip !== "wings" || word?.seat !== by.seat || d.use <= item.uses - (this.dives.get(id) ?? 0) || d.use > item.uses || !this.timely(item.pace))) return;
+      by.squared = 0.45;
       this.dives.set(id, item.uses - d.use);
       return void blows.dive(by, d.at, item.reach, bout.owns(by), () => this.sweep(foe, (at) => flat(at, d.at) < item.reach) || this.arrive(by, foe, d, { recipe: word!.recipe!, item }, id, flat(foe.runner.at, d.at) < item.reach && foe.runner.at.y < 1));
     }
     if (!thing) return;
+    const { item } = thing, last = d.use >= item.uses;
+    if (remote && (d.use <= thing.used || d.use > item.uses || d.kind !== (item.grip === "gun" ? "shot" : item.grip === "melee" ? "swing" : "rocket"))) return;
     if (thing.holder !== by) {
       // Their news is a moment old. In the meantime it was knocked out of that hand, or the server gave it to the other one.
       const holder = bout.known.get(id)?.holder;
       if (thing.hot > 0 || (holder !== undefined && holder !== null && holder !== by.seat)) return;
-      things.give(thing, by);
     }
+    if (remote && !this.timely(item.pace)) return;
+    if (thing.holder !== by) things.give(thing, by);
+    by.squared = 0.45;
     thing.used = Math.max(thing.used, d.use);
-    const { item } = thing, last = d.use >= item.uses;
     if (d.kind === "swing") {
       h.combo = h.rested > 0.9 ? 0 : h.combo + 1;
+      if (remote) this.lastHand = h.combo;
       h.rested = -item.pace;
       const at = blows.swing(by, thing, h.combo, d.at, () => this.sweep(foe, (at) => this.facing(by, at, foe, d.at, item.reach)) || this.arrive(by, foe, d, thing, id, this.faces(by, foe, d.at, item.reach)));
       if (foe === bout.me && flat(by.runner.at, foe.runner.at) < item.reach + 1) this.glint(by, at);
     } else if (d.kind === "rocket") blows.rocket(thing, d.at.clone().setY(Math.max(0.15, d.at.y)), (at) => this.sweep(foe, (copy) => flat(copy, at) < item.reach) || this.arrive(by, foe, d, thing, id, flat(foe.runner.at, at) < item.reach && Math.abs(foe.runner.at.y + 0.9 - at.y) < item.reach));
-    else blows.shot(thing, d.at, () => this.arrive(by, foe, d, thing, id, d.hit));
+    else {
+      let hit = d.hit;
+      if (remote && hit) {
+        // Check the body when the shot is shown, before the bullet starts travelling.
+        const { size, wide } = foe.boosts, feet = foe.runner.at, drift = 0.3 * 14.2;
+        const body = feet.clone().setY(MathUtils.clamp(d.at.y, feet.y, feet.y + 1.9 * size));
+        hit = by.runner.at.distanceTo(feet) <= item.reach + drift + Math.max(0, wide) &&
+          d.at.distanceTo(body) <= drift + item.wide + 0.42 * size + Math.max(0, wide);
+      }
+      blows.shot(thing, d.at, () => this.arrive(by, foe, d, thing, id, hit));
+    }
     if (last) this.finish(thing);
   }
 
@@ -360,6 +409,15 @@ export class Brawl {
       s.popups.add("Blocked", at.clone().setY(at.y + 1.3), P.tooth, 0.5, 1.1, 1);
       s.sound.heal();
       return;
+    }
+    if (!judge) {
+      const lands = (p: Vector3) => {
+        // They have to be where the shot went, and to stay there.
+        if (d.kind === "shot") return flat(p, foe.runner.at) < 0.9 && flat(p, d.at) < 1.8 * foe.boosts.size;
+        if (d.kind === "rocket" || d.kind === "dive") return flat(p, d.at) < what!.item.reach;
+        return this.facing(by, p, foe, d.at, what?.item.reach ?? FIST.reach);
+      };
+      bout.saw(what ? id : null, what ? 1 : (FISTS[d.use] ?? FISTS[0]).hurts, lands, d.seq);
     }
     const tone = el === "none" ? P.tooth : ELEMENT_COLOR[el]!, above = by.boosts.has("fly") && d.kind !== "dive" ? FROM_ABOVE : 1;
     const fist = what ? null : FISTS[d.use] ?? FISTS[0], amount = what ? itemHurt(what.item, 1, above * bout.share(foe, what.recipe)) : fist!.hurts * bout.share(foe, BARE) * bout.knuckles(by), hard = !small && amount > 3;
@@ -471,6 +529,7 @@ export class Brawl {
     const { bout, s } = this, by = bout.me, kind = DEEDS[a.use];
     if (this.seen.has(a.word) || !kind || !bout.live()) return;
     this.seen.add(a.word);
+    bout.excuse(a.word);
     const at = foe.base(new Vector3()).add(new Vector3(0, 1.2 * foe.boosts.size, 0));
     if (a.kind === "parry") return this.parried(by, foe, { seq: a.word, kind, word: 0, use: 0, at, hit: false }, "", at, kind === "swing" || kind === "punch" || kind === "dive", false);
     s.popups.add("Dodged", at.clone().setY(at.y + 1.3), P.teal, 0.42, 1, 1);
@@ -487,6 +546,7 @@ export class Brawl {
       const d = this.next.shift()!, old = d.seq;
       d.seq = this.seq = Math.max(this.seq + 1, Math.floor(this.line.now()));
       if (this.seen.has(old)) this.seen.add(d.seq);
+      bout.renumber(old, d.seq);
       this.deed = d;
     }
     this.blows.update(dt);

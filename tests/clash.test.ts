@@ -120,7 +120,7 @@ describe("domains, struggles and fists in a match", () => {
   it("lets whoever pushes harder break through", async () => {
     const r = await meeting("meteor strike", "black hole");
     r.later(4);
-    await r.push(ANA, 20);
+    await r.push(ANA, 10);
     await r.push(BO, 50);
     const { players, struggle } = await r.score();
     expect(struggle!.won).toBe(1);
@@ -281,6 +281,7 @@ describe("domains, struggles and fists in a match", () => {
     await r.thrill(0);
     await r.say(BO, "uppercut");
     const cast = (await r.words()).at(-1)!;
+    r.later(1);
     await r.t.mutation(api.duelBlows.outplay, { duelId: r.duelId, me: ANA, castId: cast.id, how: "dodge" });
     expect((await r.score()).players[0]!.hype.points).toBe(HYPE.skill);
     await r.punch(ANA, FISTS.length - 1);

@@ -1,3 +1,4 @@
+import { limits } from "../limits";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { REAL_MATCH } from "../../shared/requests";
@@ -12,7 +13,14 @@ export async function over(
   how: { lastWord?: string; walkover?: boolean },
 ): Promise<void> {
   await ctx.db.patch("duels", duel._id, { ...how, players: duel.players, state: "over", winner, open: false });
-  if (how.walkover) return;
+  if (how.walkover) {
+    // Round changes reset since, so use the time the strangers first met.
+    const key = duel.strangerNetworks?.[1 - winner];
+    if (key && duel.pairedAt !== undefined && Date.now() - duel.pairedAt <= 20_000) {
+      await limits.limit(ctx, "abandonedNetwork", { key });
+    }
+    return;
+  }
   await tapeDuel(ctx, duel, winner);
   await enroll(ctx, duel);
   await bump(ctx, "knockouts");

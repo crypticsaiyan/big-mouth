@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { limits } from "./limits";
 import { seated, seatFor } from "./lib/match";
 
 /** The long way round for movement: a few times a second, only when the browsers cannot reach each other directly. */
@@ -8,6 +9,7 @@ export const put = mutation({
   handler: async (ctx, { duelId, me, data }) => {
     const { seat } = await seated(ctx, duelId, me);
     if (data.length > 2000) return;
+    if (!(await limits.limit(ctx, "moveSeat", { key: `${duelId}:${seat}` })).ok) return;
     const row = await ctx.db
       .query("moves")
       .withIndex("by_duel", (q) => q.eq("duelId", duelId).eq("seat", seat))

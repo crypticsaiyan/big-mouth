@@ -25,8 +25,11 @@ export async function mayUse(ctx: MutationCtx | ActionCtx, what: "forge" | "voic
 }
 
 /** Checks who wants to start something. There is no login, so this is a key the browser made up, and a limit per connection. */
-export async function guest(ctx: MutationCtx, me: string): Promise<void> {
+export async function guest(ctx: MutationCtx, me: string): Promise<string | undefined> {
   if (me.length < 20 || me.length > 100) throw new ConvexError("Bad player key.");
   const { ip } = await ctx.meta.getRequestMetadata();
-  if (ip) await limits.limit(ctx, "guestNetwork", { key: await network(ctx), throws: true });
+  if (!ip) return;
+  const key = await network(ctx);
+  await limits.limit(ctx, "guestNetwork", { key, throws: true });
+  return key;
 }

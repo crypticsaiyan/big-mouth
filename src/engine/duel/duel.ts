@@ -14,7 +14,7 @@ import { find } from "../found";
 import { isDomain, knuckles, LAWS, rateIn, REALM, stands, type Realm } from "../../../shared/realm";
 import type { Recipe } from "../../../shared/recipe";
 import { senseOf } from "../../../shared/sense";
-import { lead, STRUGGLE } from "../../../shared/struggle";
+import { lead, mostPushes, STRUGGLE } from "../../../shared/struggle";
 import { freeOutfit } from "../outfit";
 import { heroClips, type Hero } from "../actors/hero";
 import { EDGE, Runner } from "../actors/runner";
@@ -38,6 +38,7 @@ import { Clash } from "./struggle";
 import { AUTO, sampleOf, Track, type Aim } from "./track";
 import type { Studio } from "./studio";
 import type { Line, Reply, Score, Word } from "./types";
+import { Witness } from "./witness";
 
 const AIM = 1.15;
 /** Meters behind the rival where a teleport ends. */
@@ -92,6 +93,8 @@ export class Duel {
   private seen = new Map<string, number>();
   private doused = 0;
   private litter: Act[] = [];
+  /** What I saw land on the other player. Nobody needs one against the bot. */
+  private readonly witness: Witness | null;
   /** The countdowns that are on right now. */
   private omens = new Map<Fighter, { id: string; omen: Omen }>();
   /** Attacks on their way back to whoever sent them. */
@@ -109,8 +112,9 @@ export class Duel {
     this.bot = bot ? new Bot(savedLevel()) : null;
     this.ring = new Ring(this.rival.name);
     this.turf = new Turf(s);
+    this.witness = bot ? null : new Witness(line, this.rival, () => this.track.silence(line.now()));
     this.brawl = new Brawl(s, line, {
-      me: this.me, rival: this.rival, bot, owns: this.owns, aim: this.aimOf, known: this.known, hurt: this.hurt, number: this.number, toll: this.toll, perfect: this.perfect, count: this.counted, ache: this.ache, share: this.share, knuckles: (by) => knuckles(this.realm(by), line.now()),
+      me: this.me, rival: this.rival, bot, owns: this.owns, aim: this.aimOf, known: this.known, hurt: this.hurt, number: this.number, toll: this.toll, perfect: this.perfect, count: this.counted, ache: this.ache, share: this.share, saw: (...sight) => this.witness?.saw(...sight), excuse: (deed) => this.witness?.excuse(deed), renumber: (from, to) => this.witness?.renumber(from, to), knuckles: (by) => knuckles(this.realm(by), line.now()),
       live: (by) => this.live && !this.locked && (!by || by !== this.stoppedOne),
     });
     this.track.onDeed = (deed) => this.brawl.play(this.rival, deed);
@@ -138,14 +142,14 @@ export class Duel {
   }
 
   private tell(patch: Partial<DuelHud>): void {
-    const { players, bot, training, round, winner, walkover, lastWord, seat } = this.score;
+    const { players, bot, training, round, winner, walkover, disputed, lastWord, seat } = this.score;
     const old = this.s.hud.get().duel;
     const name = this.rival.name, kos = players[1 - seat]!.kos, face = this.faces.rival;
     const rival = old?.rival.name === name && old.rival.kos === kos && old.rival.face === face ? old.rival : { name, kos, face };
     this.s.hud.set({
       duel: {
         spent: old?.spent ?? [], won: winner === null ? null : winner === seat, count: old?.count ?? 0, ...patch,
-        bot, training, round, walkover, lastWord, rematch: this.score.rematch, mine: players[seat]!.kos, rival,
+        bot, training, round, walkover, disputed, lastWord, rematch: this.score.rematch, mine: players[seat]!.kos, rival,
       },
     });
   }
@@ -536,6 +540,8 @@ export class Duel {
     const same = struggle?.at === clash.at, sign = me.seat === 0 ? 1 : -1;
     if (!clash.view.over) {
       clash.mine += dt * STRUGGLE.voice * MathUtils.clamp((me.loudness - 0.2) / 0.45, 0, 1);
+      // Shows no more than the server counts.
+      clash.mine = Math.min(clash.mine, mostPushes(now - clash.at));
       const theirs = same ? struggle.force[rival.seat]! : 0, force = me.seat === 0 ? [clash.mine, Math.max(theirs, clash.bot)] : [Math.max(theirs, clash.bot), clash.mine];
       // The bot has two fingers, and gets nervous when it falls behind.
       if (this.bot) clash.bot += dt * MathUtils.clamp(this.bot.temper.pushes + Math.sin(this.time * 2.1) * 1.8 + (clash.mine - clash.bot) * 0.07, 2, 9.5);
@@ -725,6 +731,7 @@ export class Duel {
 
   private stop(): void {
     this.live = false;
+    this.witness?.clear();
     this.warned = Math.max(0, this.warned - 3);
     this.stopTime(this.line.now());
     this.waiting = null;
@@ -875,6 +882,7 @@ export class Duel {
       rival.update(rival === frozen ? 0 : dt, real, t, Math.atan2(foe.x - at.x, foe.z - at.z), me, free && rival !== frozen, null);
     } else rival.update(rival === frozen ? 0 : dt, real, t, 0, me, free, () => this.track.play(rival.runner, now, real));
     this.brawl.update(dt, t);
+    this.witness?.update(real);
     this.countdowns(real, now);
     if (!this.bot && now - this.sent > 48) {
       this.sent = now;
@@ -918,6 +926,7 @@ export class Duel {
     this.endedFor += real;
     const { hud } = this.s, { phase } = hud.get();
     if (phase === "recap") return;
+    if (this.score.disputed) return this.podium();
     if (this.ending === "waiting") {
       const last = [...this.known.values()].find((w) => w.final && w.state === "ready");
       // The last word is still flying. Without one there is nothing to wait for.
@@ -1178,6 +1187,7 @@ export class Duel {
     // Nobody slaps a meteor back. Arms up at the right moment still take half of it.
     const held = foe.parrying > 0 || foe.boosts.has("mirror"), amount = a.word.worth!.amount * this.share(foe, recipe), first = !a.struck, part = share * (held ? 0.5 : 1);
     a.struck = true;
+    if (!this.owns(foe)) this.witness?.saw(a.word.id, part, (p) => inZone(zone, p, foe.boosts.wide * 0.5));
     if (held) over("Held", P.tooth, 0.5);
     s.freeze(share > 0.3 ? 0.08 : 0.03);
     s.particles.impact(foe.base(new Vector3()).add(new Vector3(0, 1.1, 0)), 1 + share * 1.6, tone);
@@ -1349,7 +1359,7 @@ export class Duel {
         this.toll(by, foe, part * amount, recipe);
         if (foe === this.me) this.ache(part * amount);
         this.report(a, foe, last);
-      }
+      } else this.witness?.saw(a.word.id, share, (p) => Math.hypot(p.x - spot.x, p.z - spot.z) < this.reach(a) + foe.boosts.wide);
     }
   }
 

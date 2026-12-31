@@ -6,6 +6,9 @@ import { convex, me } from "./backend";
 const FINDERS = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }];
 const RELAY_MS = 220;
 
+export const directAllowed = () => globalThis.localStorage?.getItem("direct") !== "0";
+export const allowDirect = (on: boolean) => localStorage.setItem("direct", on ? "1" : "0");
+
 type Letter = { kind: "offer" | "answer"; sdp: string };
 
 /**
@@ -44,7 +47,7 @@ export class Peer {
   }
 
   private async connect(): Promise<void> {
-    if (typeof RTCPeerConnection === "undefined") return;
+    if (typeof RTCPeerConnection === "undefined" || !directAllowed()) return;
     const pc = (this.pc = new RTCPeerConnection({ iceServers: FINDERS }));
     // Both sides open the same channel by number, so nobody has to announce it.
     const wire = (this.wire = pc.createDataChannel("moves", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 }));
@@ -89,7 +92,7 @@ export class Peer {
       });
     });
     const { type, sdp } = pc.localDescription!;
-    if (!this.closed) await convex.mutation(api.signals.send, { duelId: this.duelId, me, data: JSON.stringify({ kind: type, sdp }) });
+    if (!this.closed && directAllowed()) await convex.mutation(api.signals.send, { duelId: this.duelId, me, data: JSON.stringify({ kind: type, sdp }) });
   }
 
   send(sample: number[]): void {

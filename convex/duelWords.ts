@@ -205,6 +205,7 @@ export const recent = query({
         spot: c.spot ?? null,
         holder: c.holder ?? null,
         used: c.used ?? 0,
+        readyAt: c.readyAt ?? null,
         outcome: c.outcome ?? null,
         goesAt: c.goesAt ?? null,
         clash: c.clash !== undefined,

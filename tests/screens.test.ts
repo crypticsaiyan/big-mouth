@@ -72,7 +72,7 @@ it("shows the attacker a parry that only the other screen saw in time", async ()
   const me = body(), rival = body(), add = vi.fn();
   const brawl = Object.assign(Object.create(Brawl.prototype), {
     seen: new Set<number>(), things: { all: new Map() }, words: new Map(), hands: new Map(),
-    bout: { me, rival, live: () => true, owns: (f: unknown) => f === me },
+    bout: { me, rival, live: () => true, owns: (f: unknown) => f === me, excuse: vi.fn() },
     s: { popups: { add }, particles: { impact: vi.fn(), burst: vi.fn(), ring: vi.fn() }, sound: { tink: vi.fn(), hit: vi.fn() }, freeze: vi.fn(), cam: { shake: vi.fn() }, stage: { camera: {} } },
   });
   // Bo parried my punch number 7. His news says so twice.

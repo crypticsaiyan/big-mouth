@@ -162,6 +162,7 @@ describe("boosts and skill", () => {
     const t = world();
     const duelId = await match(t);
     await say(t, duelId, ANA, "uppercut");
+    vi.setSystemTime(Date.now() + 1000);
     await outplay(t, duelId, ANA, "parry");
     expect(await hp(t, duelId)).toEqual([FULL, FULL]);
     await outplay(t, duelId, BO, "parry");
@@ -169,6 +170,7 @@ describe("boosts and skill", () => {
     const { worth } = (await t.query(api.duelWords.recent, { duelId, me: ANA })).at(-1)!;
     expect(await hp(t, duelId)).toEqual([FULL - Math.round(worth!.amount * RIPOSTE), FULL]);
     await say(t, duelId, ANA, "fireball");
+    vi.setSystemTime(Date.now() + 1000);
     await outplay(t, duelId, BO, "dodge");
     const plain = duelHit(moveRecipe("roundhouse kick")!, []).amount;
     await say(t, duelId, BO, "roundhouse kick");
@@ -189,7 +191,9 @@ describe("things in the hand", () => {
     await hit(t, duelId, BO);
     await t.mutation(api.duelItems.hit, { duelId, me: BO, castId, hits: 1, upto: 1 });
     expect(await hp(t, duelId)).toEqual([FULL, FULL]);
-    // Bo is faster and uses it against the one who said it.
+    // Ana has the first moment for herself. After that Bo is faster and uses it against the one who said it.
+    expect(await t.mutation(api.duelItems.take, { duelId, me: BO, castId, bot: false })).toBe(false);
+    vi.setSystemTime(Date.now() + 1600);
     expect(await t.mutation(api.duelItems.take, { duelId, me: BO, castId, bot: false })).toBe(true);
     expect(await t.mutation(api.duelItems.take, { duelId, me: ANA, castId, bot: false })).toBe(false);
     await t.mutation(api.duelItems.hit, { duelId, me: BO, castId, hits: 1, upto: 1 });
@@ -197,6 +201,7 @@ describe("things in the hand", () => {
     await t.mutation(api.duelItems.hit, { duelId, me: ANA, castId, hits: 5, upto: 2 });
     await t.mutation(api.duelItems.hit, { duelId, me: ANA, castId, hits: 2, upto: 2 });
     expect(await hp(t, duelId)).toEqual([FULL + Math.round(-each * 2), FULL]);
+    vi.setSystemTime(Date.now() + 5000);
     await t.mutation(api.duelItems.hit, { duelId, me: ANA, castId, hits: 99, upto: 999 });
     await t.mutation(api.duelItems.hit, { duelId, me: ANA, castId, hits: 99, upto: 9999 });
     expect(await hp(t, duelId)).toEqual([FULL + Math.round(-each * uses), FULL]);

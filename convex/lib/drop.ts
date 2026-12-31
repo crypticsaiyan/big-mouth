@@ -16,7 +16,7 @@ export async function dropRun(ctx: MutationCtx, runId: Id<"runs">): Promise<bool
   return true;
 }
 
-/** The same for a match, its words, seats and heartbeats. */
+/** The same for a match, its words, seats, heartbeats and sightings. */
 export async function dropDuel(ctx: MutationCtx, duelId: Id<"duels">): Promise<boolean> {
   const casts = await ctx.db
     .query("casts")
@@ -34,6 +34,11 @@ export async function dropDuel(ctx: MutationCtx, duelId: Id<"duels">): Promise<b
     .withIndex("by_duel", (q) => q.eq("duelId", duelId))
     .take(2))
     await ctx.db.delete("heartbeats", h._id);
+  for (const s of await ctx.db
+    .query("sightings")
+    .withIndex("by_duel", (q) => q.eq("duelId", duelId))
+    .take(2))
+    await ctx.db.delete("sightings", s._id);
   await ctx.db.delete("duels", duelId);
   return true;
 }

@@ -108,6 +108,10 @@ export class DuelLine implements Line {
     await patient(convex.mutation(api.duelBlows.land, { duelId: this.duelId, me, castId: word as Id<"casts">, share, spot }), 8000, null).catch(() => null);
   }
 
+  saw(casts: [string, number][], fists: number): void {
+    void convex.mutation(api.witness.saw, { duelId: this.duelId, me, casts: casts.map(([cast, seen]) => ({ cast: cast as Id<"casts">, seen })), fists }).catch(() => {});
+  }
+
   async outplay(word: string, how: "dodge" | "parry"): Promise<void> {
     await patient(convex.mutation(api.duelBlows.outplay, { duelId: this.duelId, me, castId: word as Id<"casts">, how }), 8000, null).catch(() => null);
   }

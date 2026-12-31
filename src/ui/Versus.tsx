@@ -59,13 +59,13 @@ interface CardProps {
 
 /** After the match: who won, and the words that did it. */
 export function DuelCard({ duel, onNext, onRematch, onTitle, onAsk }: CardProps) {
-  const { rival, spent, won, walkover, lastWord } = duel;
+  const { rival, spent, won, walkover, disputed, lastWord } = duel;
   const best = [...spent].filter((w) => w.hurt > 0 && !w.final).sort((a, b) => b.hurt - a.hurt).slice(0, 5);
   const top = Math.max(1, best[0]?.hurt ?? 1);
   return (
     <section className="card recap" aria-label="Result">
-      <h2 className={`verdict ${won ? "" : "verdict-lost"}`}>{won ? "Victory" : "Defeat"}</h2>
-      <p className="card-sub">{walkover && (won ? `${rival.name} ran away. ` : "You left the ring. ")}{won ? !walkover && "You win " : `${rival.name} wins `}{won ? `${duel.mine} to ${rival.kos}` : `${rival.kos} to ${duel.mine}`}{lastWord && <>. The last word was <b>{lastWord}</b></>}.</p>
+      <h2 className={`verdict ${won ? "" : "verdict-lost"}`}>{disputed ? "No contest" : won ? "Victory" : "Defeat"}</h2>
+      {disputed ? <p className="card-sub">The two browsers disagree about too many hits, so nobody wins this one.</p> : <p className="card-sub">{walkover && (won ? `${rival.name} ran away. ` : "You left the ring. ")}{won ? !walkover && "You win " : `${rival.name} wins `}{won ? `${duel.mine} to ${rival.kos}` : `${rival.kos} to ${duel.mine}`}{lastWord && <>. The last word was <b>{lastWord}</b></>}.</p>}
       {best.length > 0 && (
         <ol>
           {best.map((w, i) => (

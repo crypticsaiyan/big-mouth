@@ -5,7 +5,7 @@ import { isQuiet } from "../shared/duel";
 import { reasonOf } from "../shared/reasons";
 import { isDomain } from "../shared/realm";
 import type { Recipe } from "../shared/recipe";
-import { breakthrough, lead, STRUGGLE, winnerOf } from "../shared/struggle";
+import { breakthrough, lead, mostPushes, STRUGGLE, winnerOf } from "../shared/struggle";
 import { aftermath, startTicking } from "./lib/aftermath";
 import { openRealm, stopTime } from "./lib/bigOnes";
 import { changeHealth, editPlayer, hurtBoth, seated, damageShare } from "./lib/match";
@@ -57,7 +57,7 @@ export const push = mutation({
       !Number.isFinite(args.force)
     )
       return;
-    const most = ((Math.min(now, struggle.at + STRUGGLE.ms) - struggle.at) / 1000) * STRUGGLE.most + 3;
+    const most = mostPushes(now - struggle.at);
     const force = struggle.force.map((f, i) => (i === seat ? Math.max(f, Math.min(most, args.force)) : f)),
       pushed = { ...duel, struggle: { ...struggle, force } };
     if (Math.abs(lead(struggle.start, force)) >= STRUGGLE.gap) await settle(ctx, pushed);

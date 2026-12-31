@@ -1,9 +1,10 @@
 import { v } from "convex/values";
 import { internalMutation, mutation } from "./_generated/server";
-import { dripping, has } from "../shared/reasons";
+import { AFTER, dripping, has } from "../shared/reasons";
 import { standsStill, STOP_MS } from "../shared/halt";
 import { LAWS, stands } from "../shared/realm";
 import { manaNow } from "../shared/mana";
+import { BURN_MS } from "../shared/pace";
 import { stopTime } from "./lib/bigOnes";
 import { ailsOf, changeHealth, editPlayer, endRound, fighting, frozen, seated } from "./lib/match";
 import { internal } from "./_generated/api";
@@ -73,13 +74,19 @@ export const pause = internalMutation({
   },
 });
 
-/** Stop, drop and roll: a roll puts out the fire. Told by the browser of whoever rolled. */
+/** Stop, drop and roll: a roll puts out the fire, but not before it has burned for a moment. Told by the browser of whoever rolled. */
 export const putOut = mutation({
   args: { duelId: v.id("duels"), me: v.string(), bot: v.boolean(), round: v.optional(v.number()) },
   handler: async (ctx, { duelId, me, bot, round }) => {
     const { duel, seat: mine } = await seated(ctx, duelId, me),
       seat = bot && duel.bot ? 1 : mine;
     if ((round !== undefined && round !== duel.round) || !fighting(duel, Date.now()) || frozen(duel, seat)) return;
-    await editPlayer(ctx, duel, seat, { ails: ailsOf(duel, seat).filter((a) => a.kind !== "burn" && a.kind !== "scorch") });
+    const now = Date.now();
+    const ails = ailsOf(duel, seat).map((a) =>
+      (a.kind === "burn" || a.kind === "scorch") && !a.doused
+        ? { ...a, until: Math.max(now, a.until - AFTER[a.kind].seconds * 1000 + BURN_MS), doused: true }
+        : a,
+    );
+    await editPlayer(ctx, duel, seat, { ails: ails.filter((a) => a.until > now) });
   },
 });

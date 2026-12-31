@@ -38,7 +38,7 @@ it("keeps the dives that are left after a reload, even when the first one was do
 it("sends every bullet of the fastest gun without falling behind", () => {
   let now = 1000;
   const brawl = Object.assign(Object.create(Brawl.prototype), {
-    line: { now: () => now }, bout: {}, seen: new Set(), next: [], seq: 0, deed: null, hands: new Map(), owed: new Map(), ends: [], blows: { update() {} }, things: { all: new Map(), update() {} }, show() {}, s: { stage: { camera: {} } },
+    line: { now: () => now }, bout: { renumber() {} }, seen: new Set(), next: [], seq: 0, deed: null, hands: new Map(), owed: new Map(), ends: [], blows: { update() {} }, things: { all: new Map(), update() {} }, show() {}, s: { stage: { camera: {} } },
   });
   const sent = new Set<number>();
   let shots = 0;

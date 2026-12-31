@@ -10,12 +10,17 @@ export const limits = new RateLimiter(components.rateLimiter, {
   voicePlayer: { kind: "token bucket", rate: 4, period: MINUTE, capacity: 4 },
   voiceNetwork: { kind: "token bucket", rate: 300, period: DAY, capacity: 60 },
   voiceWorld: { kind: "fixed window", rate: 1500, period: DAY },
-  /** Perfect dodges and parries of one player. More than a hand can do, and all that a script can claim. */
-  skillSeat: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 5 },
+  /** Perfect dodges and parries of one player. More than a hand gets right, and all that a script can claim. */
+  skillSeat: { kind: "token bucket", rate: 12, period: MINUTE, capacity: 5 },
   duelPlayer: { kind: "token bucket", rate: 12, period: MINUTE, capacity: 8 },
   runPlayer: { kind: "token bucket", rate: 10, period: MINUTE, capacity: 6 },
   /** Starting matches and fights costs us only rows, so this one is generous: a whole school may play. */
   guestNetwork: { kind: "token bucket", rate: 120, period: MINUTE, capacity: 120 },
+  /** Matches with strangers left in the first seconds. Whoever collects those finds no strangers for a while. */
+  abandonedNetwork: { kind: "token bucket", rate: 2, period: MINUTE, capacity: 20 },
+  /** Letters and positions of one seat, well above what an honest page sends. */
+  signalSeat: { kind: "token bucket", rate: 2, period: 1000, capacity: 8 },
+  moveSeat: { kind: "token bucket", rate: 12, period: 1000, capacity: 16 },
   shoutPlayer: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 30 },
   tapesPlayer: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
   tapesNetwork: { kind: "token bucket", rate: 400, period: DAY, capacity: 100 },

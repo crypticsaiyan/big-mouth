@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from "three";
 import type { Runner } from "../actors/runner";
+import { RING } from "./ring";
 
 /** [time, x, y, z, vx, vz, heading, rolling, mouth, parrying, aim x, y, z, what it is on, then the newest deed of the hands if there is one, and last the breath] */
 export type Sample = number[];
@@ -27,7 +28,7 @@ export interface Aim {
 export const AUTO = 9;
 
 export const sampleOf = (now: number, r: Runner, mouth: number, parrying: boolean, aim: Aim, deed: Deed | null, breath = 1): Sample =>
-  [Math.round(now), round(r.at.x), round(r.at.y), round(r.at.z), round(r.vel.x), round(r.vel.z), round(r.heading), round(r.rolling), round(mouth), parrying ? 1 : 0, ...aim.at.toArray().map(round), aim.on,
+  [Math.round(now), round(r.at.x), round(r.at.y), round(r.at.z), round(r.vel.x), round(r.vel.z), round(r.heading), round(r.rolling), round(MathUtils.clamp(mouth, 0, 1)), parrying ? 1 : 0, ...aim.at.toArray().map(round), aim.on,
     ...(deed ? [deed.seq, DEEDS.indexOf(deed.kind), deed.word, deed.use, ...deed.at.toArray().map(round), deed.hit ? 1 : 0] : []), round(breath)];
 
 /** Shows the other player a moment late, so there is always a next position to move toward and nothing jumps. */
@@ -47,8 +48,22 @@ export class Track {
   /** Milliseconds behind the newest news. */
   delay = 110;
 
+  /** Milliseconds since their newest sample was made. */
+  silence(now: number): number {
+    const last = this.samples.at(-1);
+    return last ? now - last[0]! : Infinity;
+  }
+
   push(s: Sample, now: number): void {
-    if (s.length < 9 || !s.every(Number.isFinite) || Math.abs(now - s[0]!) > 3000) return;
+    if (![9, 10, 14, 15, 22, 23].includes(s.length) || !Number.isSafeInteger(s[0]) || Math.abs(now - s[0]!) > 3000) return;
+    for (const n of s) if (!Number.isFinite(n)) return;
+    // A high jump can start on cover and a launch can catch it in the air.
+    if (Math.hypot(s[1]!, s[3]!) > RING + 1 || s[2]! < 0 || s[2]! > 14) return;
+    // Knockback is separate from velocity. Heading can wind up over many turns.
+    if (Math.hypot(s[4]!, s[5]!) > 16 || Math.abs(s[6]!) > 10000 || s[7]! < 0 || s[7]! > 0.44 || s[8]! < 0 || s[8]! > 1) return;
+    // A miss can go another 2.3 rings past the hero.
+    if (s.length >= 14 && (Math.hypot(s[10]!, s[11]!, s[12]!) > 6 * RING || !Number.isInteger(s[13]) || s[13]! < -1 || s[13]! > AUTO)) return;
+    if (s.length >= 22 && (Math.hypot(s[18]!, s[19]!, s[20]!) > 6 * RING || !Number.isSafeInteger(s[16]))) return;
     const last = this.samples.at(-1);
     if (last && s[0]! <= last[0]!) return;
     this.lag = Math.min(this.lag + 0.5, now - s[0]!);
@@ -73,7 +88,6 @@ export class Track {
       this.aim.at.lerp(new Vector3(a[10], a[11], a[12]), 1 - Math.exp(-dt * 25));
       this.aim.on = a[13]!;
     }
-    while (this.deeds.length && this.deeds[0]!.time <= t) this.onDeed(this.deeds.shift()!.deed);
     const span = b[0]! - a[0]!;
     // Out of news: carry on in the same direction for a moment, then stop.
     const late = span ? 0 : Math.min(0.25, Math.max(0, (t - a[0]!) / 1000));
@@ -83,6 +97,7 @@ export class Track {
     const mix = (i: number) => a[i]! + (b[i]! - a[i]!) * k;
     const turn = MathUtils.euclideanModulo(b[6]! - a[6]! + Math.PI, Math.PI * 2) - Math.PI;
     runner.ghost({ x: mix(1) + a[4]! * late, y: Math.max(0, mix(2)), z: mix(3) + a[5]! * late, vx: mix(4), vz: mix(5), heading: a[6]! + turn * k, rolling: b[7]! > a[7]! ? a[7]! : mix(7) }, dt);
+    while (this.deeds.length && this.deeds[0]!.time <= t) this.onDeed(this.deeds.shift()!.deed);
     return mix(8);
   }
 }

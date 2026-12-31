@@ -9,7 +9,7 @@ vi.mock("three/examples/jsm/loaders/TTFLoader.js", () => ({}));
 
 const word = (shout: string, extra: Partial<Word> = {}): Word => {
   const recipe = wordWeapon(shout);
-  return { id: shout, shout, key: shout, seat: 0, round: 2, state: "ready", final: false, recipe, worth: duelHit(recipe, []), landed: 0, spot: null, holder: null, used: 0, outcome: null, goesAt: null, clash: false, source: "word", inventor: "", worldFirst: false, ...extra };
+  return { id: shout, shout, key: shout, seat: 0, round: 2, state: "ready", final: false, recipe, worth: duelHit(recipe, []), landed: 0, spot: null, holder: null, used: 0, readyAt: null, outcome: null, goesAt: null, clash: false, source: "word", inventor: "", worldFirst: false, ...extra };
 };
 
 /** Just the incoming news, without constructing the stage or rendering frames. */

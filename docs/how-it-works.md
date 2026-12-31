@@ -4,8 +4,8 @@
 
 1. **Finding each other.** `convex/duels.ts` pairs two waiting players in one transaction, so nobody is matched twice. A link carries a five-letter code instead.
 2. **Words, health, rounds.** The server owns them. It works out the worth of every word from fixed rules, and `convex/duelBlows.ts` settles hits, parries and dodges, boosts included.
-3. **Movement.** It goes straight from browser to browser over WebRTC. Convex carries the handshake (`convex/signals.ts`), and the movement too when no direct connection is possible (`convex/moves.ts`).
-4. **Hits.** Each browser decides whether its own fighter was hit, because that is where the dodge happened.
+3. **Movement.** It goes straight from browser to browser over WebRTC. Convex carries the handshake (`convex/signals.ts`), and the movement too when no direct connection is possible or a player has switched it off in the settings to keep their address to themselves (`convex/moves.ts`).
+4. **Hits.** Each browser decides whether its own fighter was hit, because that is where the dodge happened. The attacker's browser is the witness: if clear hits are never admitted, the match ends without a winner (`convex/witness.ts`).
 5. **Things to hold.** A weapon on the ground is a row in Convex. `convex/duelItems.ts` counts its swings and shots, so a broken sword is broken for both.
 6. **Big attacks.** The server names the moment one goes off, so both browsers count down together (`convex/lib/bigOnes.ts`). It keeps the hype meters, says who stands still when time does, and decides once who wins a push. What sticks to a player is counted by a scheduled function (`convex/duelAils.ts`).
 7. **Looking away.** The fight goes on in a hidden tab (`src/net/pulse.ts`). A player who is silent for twelve seconds loses, and a reload returns to the match.

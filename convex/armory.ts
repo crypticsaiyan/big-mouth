@@ -12,19 +12,22 @@ import { bump, total } from "./lib/totals";
  * serialized transactions, so exactly one of them becomes the inventor and the other gets the inventor's weapon.
  */
 export const invent = internalMutation({
-  args: { key: v.string(), recipe: recipeValidator, inventor: v.string(), forgeMs: v.number(), model: v.string() },
+  args: { needsJudgment: v.optional(v.boolean()), key: v.string(), recipe: recipeValidator, inventor: v.string(), forgeMs: v.number(), model: v.string() },
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("weapons")
       .withIndex("by_key", (q) => q.eq("key", args.key))
       .unique();
+    if (existing?.needsJudgment && args.needsJudgment === false) {
+      await ctx.db.patch("weapons", existing._id, { needsJudgment: undefined });
+    }
     if (existing && (existing.kit ?? 1) < KIT) {
       // Same inventor, better weapon.
       await ctx.db.patch("weapons", existing._id, { recipe: args.recipe, forgeMs: args.forgeMs, model: args.model, kit: KIT });
       return { recipe: args.recipe, inventor: existing.inventor, worldFirst: false };
     }
     if (existing) return { recipe: existing.recipe, inventor: existing.inventor, worldFirst: false };
-    await ctx.db.insert("weapons", { ...args, kit: KIT });
+    await ctx.db.insert("weapons", { ...args, needsJudgment: args.needsJudgment || undefined, kit: KIT });
     await bump(ctx, "weapons");
     return { recipe: args.recipe, inventor: args.inventor, worldFirst: true };
   },

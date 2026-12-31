@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { limits } from "./limits";
 import { seated, seatFor } from "./lib/match";
 
 /**
@@ -11,9 +12,10 @@ export const send = mutation({
   handler: async (ctx, { duelId, me, data }) => {
     const { seat } = await seated(ctx, duelId, me);
     if (data.length > 9000) return;
+    if (!(await limits.limit(ctx, "signalSeat", { key: `${duelId}:${seat}` })).ok) return;
     const earlier = await ctx.db
       .query("signals")
-      .withIndex("by_duel", (q) => q.eq("duelId", duelId))
+      .withIndex("by_sender", (q) => q.eq("duelId", duelId).eq("from", seat))
       .take(60);
     if (earlier.length < 60) await ctx.db.insert("signals", { duelId, from: seat, data });
   },
@@ -26,8 +28,8 @@ export const inbox = query({
     if (seat < 0) return [];
     const letters = await ctx.db
       .query("signals")
-      .withIndex("by_duel", (q) => q.eq("duelId", duelId))
+      .withIndex("by_sender", (q) => q.eq("duelId", duelId).eq("from", 1 - seat))
       .take(60);
-    return letters.filter((s) => s.from !== seat).map((s) => ({ id: s._id, data: s.data }));
+    return letters.map((s) => ({ id: s._id, data: s.data }));
   },
 });

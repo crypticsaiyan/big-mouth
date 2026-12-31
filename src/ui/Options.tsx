@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { PICTURES, type Picture } from "../engine/gfx/pace";
 import { convex, me } from "../net/backend";
+import { allowDirect, directAllowed } from "../net/peer";
 import { remembered } from "../net/useRun";
 
 export interface Choices {
@@ -51,6 +52,7 @@ function Forget() {
 }
 
 export function Settings({ onMic, onBack, ...choices }: Choices & { onMic(): void; onBack(): void }) {
+  const [direct, setDirect] = useState(directAllowed);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onBack();
     window.addEventListener("keydown", key);
@@ -61,6 +63,11 @@ export function Settings({ onMic, onBack, ...choices }: Choices & { onMic(): voi
       <h2 id="settings-title">Settings</h2>
       <div className="card-body">
         <Options {...choices} />
+        <button type="button" className="option" role="switch" aria-checked={direct} aria-label="Direct connection"
+          aria-describedby="direct-help" {...quiet} onClick={() => { allowDirect(!direct); setDirect(!direct); }}>
+          <span>Direct connection<small id="direct-help">Faster movement, but your rival can see your IP address.</small></span>
+          <i />
+        </button>
         <div className="option">
           <p>Microphone<small>Test it, or choose another one.</small></p>
           <button type="button" className="chip" data-go="ears" onClick={onMic}>Test</button>

@@ -66,13 +66,16 @@ Movement and timing live in the browsers, everything else on the server. This is
 |---|---|
 | "I said this word" | Checks mana, hype, decency and repeats itself |
 | "It hurt this much" | Works out the damage itself. The browser of the victim only says which share arrived, and each part counts once |
-| "It missed me" | Believed. A cheater who never reports a hit cannot be hurt, but they gain no damage from it |
-| "I dodged at the last moment" or "I parried" | Believed, because it happens within a fraction of a second on one screen. It pays, so it is capped: once per attack, never while stunned, no parry against what fills the arena, like a tsunami, and both share one limit per player (`skillSeat` in [`convex/limits.ts`](convex/limits.ts)). Stopping bullets pays nothing and has no limit |
-| "I reached the katana" | Believed, but only the first to ask gets it |
+| "It missed me" | Believed for a while. The browser of the attacker also tells which of its blows clearly landed, and when the two stories have nothing in common any more the match is called off and nobody wins ([`convex/witness.ts`](convex/witness.ts)) |
+| "This is where I am, and my shot hit you" | Checked by the browser of whoever is shot at: impossible positions are dropped, no weapon shoots faster than it can, and a shot has to end near its target ([`track.ts`](src/engine/duel/track.ts), [`brawl.ts`](src/engine/duel/brawl.ts)) |
+| "I dodged at the last moment" or "I parried" | Believed, because it happens within a fraction of a second on one screen. It pays, so it is capped: once per attack, never before the attack can have arrived, never while stunned, no parry against what fills the arena, like a tsunami, and both share one limit per player (`skillSeat` in [`convex/limits.ts`](convex/limits.ts)). Stopping bullets pays nothing and has no limit |
+| "I reached the katana" | Whoever said the word has the first second and a half. After that it is believed, and the first to ask gets it |
+| "It was empty" or "I punched that often" | Nothing is used faster than its pace, and only a full series ends in a kick ([`shared/pace.ts`](shared/pace.ts)) |
+| "My shield is up now" or "I rolled out the fire" | A heal has to be used soon, a boost runs from when it could have been put on, and fire burns for at least a second |
 | "I pushed this hard" | Capped at what a hand or a voice can do ([`convex/duelClash.ts`](convex/duelClash.ts)) |
 | "I knocked the boss out" | Counts once per boss, and only after the words of this fight took a fifth of its health. The rest may be punches, which only the browser sees ([`convex/lib/fightLog.ts`](convex/lib/fightLog.ts)) |
 
-So a cheater can make themselves hard to beat. A real ranking would need a server that simulates the fight; this game has none and shows no leaderboard.
+So a program that parries and dodges with perfect timing, or admits just enough hits, is still hard to beat. A real ranking would need a server that simulates the fight; this game has none and shows no leaderboard.
 
 ## What is in the game
 

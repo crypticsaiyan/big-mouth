@@ -29,6 +29,6 @@ export async function fromShelf(
   if (!starter && (!known || (known.kit ?? 1) < KIT)) return null;
   const recipe = (known?.recipe ?? starter) as Recipe;
   // It was a present or a mishap back then. Said as an attack it hurts, otherwise the AI has another look.
-  if (sense === "unsure" && (recipe.side === "gift" || recipe.side === "self")) return null;
+  if (sense === "unsure" && (known?.needsJudgment || recipe.side === "gift" || recipe.side === "self")) return null;
   return { recipe: asAttack(recipe), inventor: known?.inventor ?? "", source: known ? "armory" : "starter" };
 }

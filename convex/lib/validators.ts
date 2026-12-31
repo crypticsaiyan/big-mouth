@@ -65,7 +65,12 @@ export const haltValidator = v.object({ by: v.number(), cast: v.id("casts"), fro
 export const boostValidator = v.object({ kind: oneOf(BOOSTS), until: v.number() });
 
 /** What an attack left on somebody. See shared/reasons.ts. */
-export const ailValidator = v.object({ kind: oneOf(REASONS), until: v.number() });
+export const ailValidator = v.object({
+  kind: oneOf(REASONS),
+  until: v.number(),
+  /** A roll has already shortened it. */
+  doused: v.optional(v.boolean()),
+});
 /** A domain somebody opened. See shared/realm.ts. */
 export const realmValidator = v.object({
   cast: v.id("casts"),

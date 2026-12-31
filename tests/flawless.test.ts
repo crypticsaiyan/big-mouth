@@ -104,6 +104,7 @@ it("keeps a weapon in both browsers through a long round, including the swap", a
   await rejections(r, 60);
   expect((await r.words()).find((c) => c.id === id)?.holder).toBe(0);
   await r.say(bo, "sword");
+  vi.setSystemTime(Date.now() + 2000);
   expect(await r.take(ana, (await r.words()).at(-1)!.id)).toBe(true);
   expect((await r.words()).find((c) => c.id === id)).toMatchObject({ holder: null, used: 999 });
 });
@@ -338,6 +339,7 @@ it("keeps the floor and countdown visible through a rush of later words", async 
   const words = await r.words();
   expect(words.find((w) => w.id === sword!.id)).toEqual(sword);
   expect(words.find((w) => w.id === meteor!.id)).toEqual(meteor);
+  vi.setSystemTime(Date.now() + 2000);
   expect(await r.take(bo, sword!.id)).toBe(true);
 });
 
@@ -517,11 +519,11 @@ it("ignores old pushes during another struggle", async () => {
   await r.say(bo, "black hole");
   const before = await r.read();
   vi.setSystemTime(before.struggle!.at + 3000);
-  const old = { duelId: r.duelId, me: ana, bot: false, force: 40, at: before.struggle!.at - 20_000 };
+  const old = { duelId: r.duelId, me: ana, bot: false, force: 30, at: before.struggle!.at - 20_000 };
   await r.t.mutation(api.duelClash.push, old);
   expect(await r.read()).toEqual(before);
   await r.t.mutation(api.duelClash.push, { ...old, at: before.struggle!.at });
-  expect((await r.read()).struggle!.force[0]).toBe(40);
+  expect((await r.read()).struggle!.force[0]).toBe(30);
 });
 
 it("keeps delayed bare-hand reports in their own round", async () => {

@@ -58,6 +58,7 @@ describe("nobody is cheated by bad timing", () => {
   it.each(["parry", "dodge"] as const)("a %s closes the attack even if a hit arrives later", async (how) => {
     const r = await ring();
     await r.say(ANA, "uppercut");
+    later(1000);
     await r.t.mutation(api.duelBlows.outplay, { duelId: r.duelId, me: BO, castId: (await r.words())[0]!.id, how });
     await r.land(BO);
     expect((await r.score()).players[1]!.hp).toBe(100);
@@ -251,6 +252,7 @@ describe("nobody is cheated by bad timing", () => {
     await r.say(BO, "mirror");
     await r.land(BO);
     await r.say(ANA, "uppercut");
+    later(1000);
     await r.t.mutation(api.duelBlows.outplay, { duelId: r.duelId, me: BO, castId: (await r.words()).at(-1)!.id, how: "parry" });
     expect((await r.score()).players[1]!.boosts).toEqual([]);
   });
@@ -379,6 +381,7 @@ describe("nobody is cheated by bad timing", () => {
     await r.land(BO);
     await r.say(ANA, "uppercut");
     const castId = (await r.words()).at(-1)!.id;
+    later(1000);
     await r.t.mutation(api.duelBlows.outplay, { duelId: r.duelId, me: BO, castId, how: "parry" });
     expect((await r.words()).at(-1)!.outcome).toBe("parry");
   });

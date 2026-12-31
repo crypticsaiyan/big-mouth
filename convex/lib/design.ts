@@ -46,6 +46,7 @@ export async function design(
       if (parsed.ok) {
         const made = await ctx.runMutation(internal.armory.invent, {
           key: idea.key,
+          needsJudgment: sure && senseOf(idea.key) !== "valid",
           recipe: parsed.recipe,
           inventor: idea.inventor,
           forgeMs: aiMs,

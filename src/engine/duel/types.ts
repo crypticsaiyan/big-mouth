@@ -25,6 +25,8 @@ export interface Word {
   spot: number[] | null;
   holder: number | null;
   used: number;
+  /** Server time at which it became a weapon. */
+  readyAt: number | null;
   /** What became of it besides damage. */
   outcome: "taken" | "dodge" | "parry" | "broken" | null;
   /** Server time at which a big attack goes off. Null for everything else. */
@@ -62,6 +64,8 @@ export interface Score {
   winner: number | null;
   lastWord: string | null;
   walkover: boolean;
+  /** Called off, because the two browsers told two different fights. Nobody wins. */
+  disputed: boolean;
   rematch: boolean;
   usedKeys: string[];
   players: { nickname: string; outfit: Outfit; hp: number; kos: number; /** See shared/mana.ts. */ mana: Tank; /** See shared/hype.ts. */ hype: Hype; /** Health lost while a big attack counts down. */ strain: number; /** See shared/reasons.ts and shared/realm.ts. */ ails: Ail[]; realm: Realm | null; boosts: { kind: Boost; until: number }[] }[];
@@ -93,6 +97,8 @@ export interface Line {
   slip(word: string, how: "dodge" | "parry", upto: number, spot: number[]): Promise<void>;
   /** How much of a word arrived, 0 to 1, and where a dropped weapon would fall. Only for the fighter this browser controls. Settles once the new health is in `watch`. */
   land(word: string, share: number, spot: number[]): Promise<void>;
+  /** My blows that clearly landed on the rival, in case their browser never says so. Words and things with how much of them, bare hands in health. */
+  saw(casts: [string, number][], fists: number): void;
   /** Skill against a word of the rival, once per word. */
   outplay(word: string, how: "dodge" | "parry"): Promise<void>;
   move(sample: number[]): void;

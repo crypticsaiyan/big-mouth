@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Game } from "../engine/game";
@@ -94,7 +95,13 @@ export function useDuel(game: Game | null, nickname: string) {
       if (asked !== turn.current) return free?.();
       if (!free) return setLobby({ kind, code, error: "You already have a match in another tab." });
       release.current = free;
-      const made = await (resume ? DuelLine.resume(resume) : DuelLine.open(kind, nickname, code, last?.duelId ?? null)).catch((error: unknown) => (noteFailure("duel", error), undefined));
+      let refusal = "";
+      const made = await (resume ? DuelLine.resume(resume) : DuelLine.open(kind, nickname, code, last?.duelId ?? null)).catch((error: unknown) => {
+        // The server says why in words made for players. Everything else is a failure.
+        if (error instanceof ConvexError && typeof error.data === "string") refusal = error.data;
+        else noteFailure("duel", error);
+        return undefined;
+      });
       if (asked !== turn.current) {
         // A late reply must not forfeit a seat another tab has already reclaimed.
         if (!made || resume) return made?.close(false);
@@ -105,7 +112,7 @@ export function useDuel(game: Game | null, nickname: string) {
       }
       if (!made) {
         leave();
-        return setLobby({ kind, code, error: made === null ? "That match is over or already full." : "The arena does not answer. Check your connection." });
+        return setLobby({ kind, code, error: made === null ? "That match is over or already full." : refusal || "The arena does not answer. Check your connection." });
       }
       remember();
       history.replaceState({ duel: { kind, id: made.duelId, previous } }, "", "/");
