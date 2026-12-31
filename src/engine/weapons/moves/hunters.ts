@@ -1,10 +1,14 @@
-import { bite } from "./beast";
-import { BODY, type Play } from "./body";
-import { MYTH } from "./myth";
-import { WILD } from "./wild";
-import { DROP } from "./heavy-drop";
+import type { Play } from "./body";
+import { gorilla } from "./hunters-ape";
+import { zombies } from "./hunters-dead";
+import { trex } from "./hunters-dino";
+import { grapple } from "./hunters-grapple";
+import { ninja } from "./hunters-ninja";
+import { wolves } from "./hunters-pack";
+import { portal } from "./hunters-portal";
+import { scorpion } from "./hunters-sting";
+import { whale } from "./hunters-whale";
+import { sandworm } from "./hunters-worm";
 
 /** Creatures and fighters that come when they are called. */
-export const HUNTERS = {
-  zombies: MYTH.haunt, sandworm: WILD.tentacles, trex: bite, whale: DROP.piano, wolves: WILD.stampede, gorilla: MYTH.golem, scorpion: MYTH.snake, portal: BODY.punch, ninja: MYTH.haunt, grapple: BODY.slam,
-} satisfies Record<string, Play>;
+export const HUNTERS = { zombies, sandworm, trex, whale, wolves, gorilla, scorpion, portal, ninja, grapple } satisfies Record<string, Play>;
