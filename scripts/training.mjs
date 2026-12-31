@@ -50,7 +50,7 @@ await calm();
 await page.click(".fight-menu button");
 await page.waitForTimeout(300);
 await shot("menu");
-await page.click(".chip-leave");
+await page.click(".btn-leave");
 await page.waitForSelector(".title", { timeout: 5000 }).catch(() => console.log("did not leave"));
 await page.waitForTimeout(500);
 await shot("left");

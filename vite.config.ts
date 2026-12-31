@@ -4,10 +4,10 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 
 /** The title before any code has arrived, with the words and classes of src/ui/Title.tsx, so nothing moves when the real one takes over. */
 const SHELL = `<style>#shell{z-index:-1}#shell~#root .loading{display:none}</style><div id="shell" class="show phase-title" aria-hidden="true" inert><main class="title">
-<h1><span>Big</span><span>Mouth</span></h1><p class="tag">Say any attack and it happens. <b>But only once.</b></p>
-<div class="cta"><button class="btn btn-main" disabled>Warming up<small>Online, no login</small></button><button class="btn" disabled>Fight a friend<small>Send them a link</small></button><button class="btn" disabled>Fight a boss<small>Alone, one minute</small></button></div>
-<div class="title-foot"><label class="nick">Fighting as <input disabled></label><nav><button disabled>Three boss show</button><button disabled>Microphone</button></nav></div><p class="hot hot-title"></p>
-<button class="btn open-closet" disabled>Change clothes</button></main></div>`;
+<label class="nick"><i class="icon"></i><input disabled></label><nav class="tabs"><button class="tab" disabled></button></nav>
+<div class="brand"><h1><span>Big</span><span>Mouth</span></h1><p class="tag">Say any attack and it happens. <b>But only once.</b></p><p class="played">&nbsp;</p></div>
+<div class="modes"><button class="mode mode-player" disabled><img src="/cards/player.webp" alt=""><span><b>Warming up</b><small>Online, no login</small></span></button><button class="mode mode-friend" disabled><img src="/cards/friend.webp" alt=""><span><b>Fight a friend</b><small>Send them a link</small></span></button><button class="mode mode-boss" disabled><img src="/cards/boss.webp" alt=""><span><b>Fight a boss</b><small>Alone, one minute</small></span></button><button class="mode mode-show" disabled><img src="/cards/show.webp" alt=""><span><b>Boss show</b><small>All three in a row</small></span></button><button class="mode mode-practice" disabled><img src="/cards/practice.webp" alt=""><span><b>Practice</b><small>Dummy, or a bot</small></span></button></div>
+<footer></footer></main></div>`;
 
 /**
  * Without this the browser learns about each file from the one before: page, app, engine, world. Here the page itself

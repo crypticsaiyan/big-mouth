@@ -29,7 +29,7 @@ export function Finale({ hud, onAgain, onFull, onTitle }: Props) {
   };
   return (
     <section className="card finale" aria-label="End of the show">
-      <h2>{trial ? "One down" : "The biggest mouth"}</h2>
+      <h2 className="verdict">{trial ? "One down" : "The biggest mouth"}</h2>
       <p className="card-sub">{trial ? "Two bosses are still talking down the street. One of them has been studying you." : "Three bosses. Not one repeated word."}</p>
       <dl>
         <div><dt>Ideas used</dt><dd>{hud.used.length}</dd></div>

@@ -141,6 +141,10 @@ export class Sound {
     s.stop(t + time + 0.05);
   }
 
+  /** A button in the menus. */
+  click(): void {
+    this.tone(620, 940, 0.05, 0.1, "triangle");
+  }
   letter(i: number): void {
     this.tone(320 + i * 42, 520 + i * 46, 0.09, 0.12, "triangle");
   }

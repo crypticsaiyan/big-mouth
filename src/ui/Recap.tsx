@@ -8,8 +8,8 @@ export function Recap({ hud, nextLabel, onNext }: { hud: Pick<Hud, "used" | "bos
   const firsts = said.filter((u) => u.worldFirst).length;
   return (
     <section className="card recap" aria-label="Recap">
-      <h2>{BOSSES[hud.bossId].name} shuts up</h2>
-      <p className="card-sub">Defeated by {said.length} {said.length === 1 ? "idea" : "different ideas"}{firsts > 0 && <>. <b>{firsts} never said before by anyone</b></>}.</p>
+      <h2 className="verdict">Victory</h2>
+      <p className="card-sub">{BOSSES[hud.bossId].name} shuts up, defeated by {said.length} {said.length === 1 ? "idea" : "different ideas"}{firsts > 0 && <>. <b>{firsts} never said before by anyone</b></>}.</p>
       <ol>
         {said.slice(-7).map((u, i) => (
           <li key={u.key} style={{ animationDelay: `${0.15 + i * 0.12}s` }} className={u.final ? "is-final" : ""}>
@@ -28,7 +28,7 @@ export function Recap({ hud, nextLabel, onNext }: { hud: Pick<Hud, "used" | "bos
 export function Lost({ onUp, onQuit }: { onUp(): void; onQuit(): void }) {
   return (
     <section className="card lost" aria-label="Knocked down">
-      <h2>You are speechless</h2>
+      <h2 className="verdict verdict-lost">Speechless</h2>
       <p className="card-sub">Get back up. The boss has caught its breath, and everything you said stays spent.</p>
       <div className="row">
         <button className="btn btn-main" onClick={onUp} autoFocus>Get up</button>

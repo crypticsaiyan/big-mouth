@@ -3,6 +3,7 @@ import { bookPages, CHAPTERS, type Chapter, type Page } from "../../shared/book"
 import { COMBOS, AFTER } from "../../shared/reasons";
 import { ELEMENT_COLOR } from "../engine/gfx/palette";
 import { found } from "../engine/found";
+import { Icon } from "./Icon";
 
 interface Props {
   /** Says the word: in the training that runs, or in a new one. */
@@ -20,7 +21,7 @@ function Card({ page, known, onTry }: { page: Page; known: boolean; onTry(word: 
     <li className={known ? "is-found" : ""} style={{ "--c": page.el === "none" ? "#d9c7a4" : ELEMENT_COLOR[page.el] } as React.CSSProperties}>
       <button onClick={() => onTry(page.word)} aria-label={`Try ${page.word}`}>
         <strong>{page.word}</strong>
-        <span className="cost">{page.cost}</span>
+        <span className="cost"><Icon name="drop" />{page.cost}</span>
         <em>{page.after}</em>
         <small>{page.tells}</small>
         {page.opens && <i>Then {page.opens}</i>}

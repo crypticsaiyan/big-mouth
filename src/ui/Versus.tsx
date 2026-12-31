@@ -18,11 +18,10 @@ export function Versus({ hud, store, duel, nickname }: { hud: Plates; store: Hud
   return (
     <>
       <div className="plate plate-you">
-        {hud.face && <img className="plate-face" src={hud.face} alt="" />}
+        <Hype fever={hud.hype} shut={hud.shut} label="Your hype" face={hud.face} />
         <span className="plate-name">{nickname}{!duel.training && <Knockouts won={duel.mine} />}</span>
         <Bar value={hud.hp} max={100} side="you" label="Your health" />
         <Meters store={store} />
-        <Hype fever={hud.hype} shut={hud.shut} label="Your hype" />
         <Boosts chips={hud.boosts} edge={hud.edge} ails={hud.ails} mine />
         {spent.length > 0 && !duel.training && (
           <aside className="spent" aria-label="Used words">
@@ -37,14 +36,13 @@ export function Versus({ hud, store, duel, nickname }: { hud: Plates; store: Hud
         )}
       </div>
       <div className="plate plate-rival">
-        {rival.face && <img className="plate-face" src={rival.face} alt="" />}
+        <Hype fever={hud.rivalHype} label={`Hype of ${rival.name}`} face={rival.face} />
         <span className="plate-name">{!duel.training && <Knockouts won={rival.kos} />}{rival.name}</span>
         <Bar value={hud.bossHp} max={hud.bossHpMax} side="you" label={`Health of ${rival.name}`} />
         <Meters store={store} rival={rival.name} />
-        <Hype fever={hud.rivalHype} label={`Hype of ${rival.name}`} />
         <Boosts chips={hud.rivalBoosts} ails={hud.rivalAils} />
       </div>
-      {hud.timeLeft !== null && <div className={`clock ${hud.timeLeft <= 10 ? "clock-hot" : ""}`}>{hud.timeLeft}</div>}
+      {hud.timeLeft !== null ? <div className={`clock ${hud.timeLeft <= 10 ? "clock-hot" : ""}`}>{hud.timeLeft}</div> : <div className="clock clock-round">{duel.training ? "Training" : <>Round<b>{duel.round}</b></>}</div>}
       {duel.count > 0 && duel.count <= 3 && hud.phase === "intro" && <div className="count" key={duel.count}>{duel.count}</div>}
       {waiting && <p className="speechless">{rival.name} is thinking of the last word...</p>}
     </>
@@ -66,8 +64,8 @@ export function DuelCard({ duel, onNext, onRematch, onTitle, onAsk }: CardProps)
   const top = Math.max(1, best[0]?.hurt ?? 1);
   return (
     <section className="card recap" aria-label="Result">
-      <h2>{walkover && won ? `${rival.name} ran away` : won ? "You win" : `${rival.name} wins`}</h2>
-      <p className="card-sub">{duel.mine} to {rival.kos}{lastWord && <>. The last word was <b>{lastWord}</b></>}.</p>
+      <h2 className={`verdict ${won ? "" : "verdict-lost"}`}>{won ? "Victory" : "Defeat"}</h2>
+      <p className="card-sub">{walkover && won ? `${rival.name} ran away. ` : won ? "You win " : `${rival.name} wins `}{won ? `${duel.mine} to ${rival.kos}` : `${rival.kos} to ${duel.mine}`}{lastWord && <>. The last word was <b>{lastWord}</b></>}.</p>
       {best.length > 0 && (
         <ol>
           {best.map((w, i) => (

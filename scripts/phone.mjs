@@ -81,7 +81,7 @@ try {
   check("the end of the fight lets go of everything", s.x === 0 && s.y === 0, `${s.x} ${s.y}`);
   await touch("touchEnd");
 
-  await p.tap(".chip-full"); await p.waitForTimeout(300);
+  await p.tap(".corner [title='Full screen']"); await p.waitForTimeout(300);
   check("the corner button leaves full screen", !(await full()));
   await fight();
   check("and the next fight respects that", !(await full()));

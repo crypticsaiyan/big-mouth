@@ -12,16 +12,19 @@ import { useRun } from "../net/useRun";
 import { markScene } from "../net/watchdog";
 import { useMic } from "../voice/useMic";
 import type { Way } from "../net/duelLine";
+import { Actions } from "./Actions";
 import { Book } from "./Book";
 import { Closet } from "./Closet";
 import { Cut } from "./Cut";
 import { FightMenu } from "./FightMenu";
+import { Icon } from "./Icon";
 import { savedPicture, savePicture } from "../engine/gfx/pace";
 import { Finale } from "./Finale";
 import { Hud } from "./Hud";
 import { Lobby } from "./Lobby";
 import { MicCheck } from "./MicCheck";
 import { Mouthpiece } from "./Mouthpiece";
+import { quiet, Settings, type Choices } from "./Options";
 import { Practice } from "./Practice";
 import { Lost, Recap } from "./Recap";
 import { Requests } from "./Requests";
@@ -50,6 +53,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const [dressing, setDressing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [learning, setLearning] = useState(false);
+  const [tuning, setTuning] = useState(false);
   const [practising, setPractising] = useState(false);
   const [reading, setReading] = useState(false);
   /** A word from the attack book, said as soon as the training begins. */
@@ -86,6 +90,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const key = useKeyNames();
   const closeBook = useCallback(() => (setReading(false), void focusOn("book")), []);
   const closePractice = useCallback(() => (setPractising(false), void focusOn("practice")), []);
+  const closeSettings = useCallback(() => (setTuning(false), void focusOn("settings")), []);
   const closeHowTo = useCallback(() => (setLearning(false), void focusOn("howto")), []);
 
   const hot = useQuery(api.hotWords.today) ?? NO_WORDS;
@@ -103,6 +108,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
     savePicture(picture);
     if (game) game.stage.picture = picture;
   }, [game, picture]);
+  const choices: Choices = { muted, onMute: () => setMuted((m) => !m), picture, onPicture: setPicture, full: screen };
   const mine = duel ? duel.spent.filter((w) => w.mine).length : hud.used.length;
   // The house shouts ideas when you go quiet.
   useEffect(() => {
@@ -186,7 +192,14 @@ export default function Show({ invited }: { /** The code in a link from a friend
   };
 
   return (
-    <div className={`show phase-${hud.phase} ${hud.slow ? "is-slow" : ""}`}>
+    <div
+      className={`show phase-${hud.phase} ${hud.slow ? "is-slow" : ""}`}
+      onClickCapture={(e) => {
+        if (playing || !game || !(e.target as Element).closest("button")) return;
+        game.sound.unlock();
+        game.sound.click();
+      }}
+    >
       <canvas ref={canvas} />
       {hud.phase === "title" && dressing && game && <Closet game={game} onDone={() => setDressing(false)} />}
       {hud.phase === "title" && gate && game && (
@@ -208,23 +221,13 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onNext={() => duelNow("find")} onCancel={match.leave} />}
       {asking && (hud.phase === "title" || hud.phase === "recap") && !match.lobby && <Requests onBack={() => (setAsking(false), focusOn("ask"))} />}
       {hud.phase === "title" && learning && !match.lobby && <HowTo touch={touch} keyName={key} onBack={closeHowTo} />}
-      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !reading && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
+      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !reading && !tuning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
+      {hud.phase === "title" && tuning && !gate && !match.lobby && <Settings {...choices} onMic={() => (setTuning(false), setGate({ go: () => focusOn("settings"), from: "settings" }))} onBack={closeSettings} />}
       {hud.phase === "title" && practising && !gate && !reading && !match.lobby && <Practice onTrain={() => first("practice", () => duelNow("train"))} onBot={() => first("practice", () => duelNow("bot"))} onBook={() => setReading(true)} onBack={closePractice} />}
       {reading && !gate && !match.lobby && (hud.phase === "title" || training) && <Book onTry={tryOut} onBack={closeBook} />}
       <Hud store={store} nickname={nickname} voice={mic.state === "on"} touch={touch} />
       <Cut cut={hud.cut} face={hud.face} />
-      {fighting && !touch && (
-        <div className="keys-corner">
-          <span>Speak <kbd>Enter</kbd></span>
-          <span>{hud.held?.grip === "wings" ? "Dive" : hud.held ? hud.held.grip === "melee" ? "Swing" : "Shoot" : "Punch"} {hud.locked ? <kbd>{key("KeyR")}</kbd> : <kbd>Click</kbd>}</span>
-          <span>Run {["KeyW", "KeyA", "KeyS", "KeyD"].map((k) => <kbd key={k}>{key(k)}</kbd>)}</span>
-          <span>Roll <kbd>Shift</kbd></span>
-          <span>Parry <kbd>{key("KeyF")}</kbd></span>
-          <span>{hud.boosts.some((b) => b.kind === "fly") ? "Climb" : "Jump"} <kbd>Space</kbd></span>
-          <span>{hud.locked ? "Free camera" : "Face rival"} <kbd>{key("KeyQ")}</kbd></span>
-        </div>
-      )}
-      {duel && fighting && !touch && hud.locked && !hud.held && <div className="held held-hint">Click the arena to aim and strike</div>}
+      {fighting && !touch && <Actions hud={hud} keyName={key} />}
       {fighting && touch && game && <ThumbPad game={game} hud={hud} />}
       {touch && hud.phase === "intro" && <p className="turn-phone">Turn your phone sideways to see more</p>}
       {fighting && game && (
@@ -250,16 +253,16 @@ export default function Show({ invited }: { /** The code in a link from a friend
       )}
       {playing && hud.phase !== "ko" && (
         <FightMenu
-          touch={touch} muted={muted} onMute={() => setMuted((m) => !m)} picture={picture} onPicture={setPicture} full={screen} keyName={key}
+          touch={touch} {...choices} keyName={key}
           onBook={training ? () => setReading(true) : null}
           price={duel && !duel.bot && hud.phase === "fight" ? "Leave and lose?" : null}
           onLeave={toTitle}
         />
       )}
       {!playing && <div className="corner">
-        {/* A click leaves no focus behind, or Enter and Space would press it again instead of speaking and jumping. */}
-        <button className="chip" onPointerDown={(e) => e.preventDefault()} onClick={() => setMuted((m) => !m)} aria-pressed={muted}>{muted ? "Sound off" : "Sound on"}</button>
-        {screen.can && <button className="chip chip-full" onPointerDown={(e) => e.preventDefault()} onClick={screen.toggle} aria-pressed={screen.on}>{screen.on ? "Exit full screen" : "Full screen"}</button>}
+        <button className="tool" {...quiet} onClick={choices.onMute} aria-pressed={muted} aria-label={muted ? "Turn sound on" : "Turn sound off"} title="Sound"><Icon name={muted ? "mute" : "sound"} /></button>
+        {screen.can && <button className="tool" {...quiet} onClick={screen.toggle} aria-pressed={screen.on} aria-label={screen.on ? "Exit full screen" : "Full screen"} title="Full screen"><Icon name={screen.on ? "small" : "full"} /></button>}
+        {hud.phase === "title" && <button className="tool" data-go="settings" {...quiet} onClick={() => setTuning(true)} aria-label="Settings" title="Settings"><Icon name="gear" /></button>}
       </div>}
     </div>
   );

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Game } from "../engine/game";
 import type { Hud } from "../engine/state";
+import { flying, Strike, strikeOf } from "./Actions";
+import { Icon } from "./Icon";
 
 const REACH = 52;
 type Touch = React.PointerEvent<HTMLElement>;
@@ -51,7 +53,7 @@ export function ThumbPad({ game, hud }: { game: Game; hud: Pick<Hud, "held" | "n
     [game],
   );
 
-  const { held, near } = hud, flying = held?.grip === "wings" || hud.boosts.some((b) => b.kind === "fly");
+  const { held, near } = hud, up = flying(hud);
   const rest = { onPointerMove: turn, onLostPointerCapture: shut };
   return (
     <>
@@ -80,9 +82,9 @@ export function ThumbPad({ game, hud }: { game: Game; hud: Pick<Hud, "held" | "n
             open(e);
           }}
           onPointerUp={() => game.attack(false)} onPointerCancel={() => game.attack(false)} {...rest}
-        >{held?.grip === "wings" ? "Dive" : held ? held.grip === "melee" ? "Swing" : "Shoot" : "Punch"}</button>
-        <button type="button" className="move-roll" onPointerDown={() => game.roll()}>Roll</button>
-        <button type="button" className="move-parry" onPointerDown={() => game.parry()}>Parry</button>
+        ><Strike held={held} /><b>{strikeOf(hud).name}</b></button>
+        <button type="button" className="move-roll" onPointerDown={() => game.roll()}><Icon name="roll" /><b>Roll</b></button>
+        <button type="button" className="move-parry" onPointerDown={() => game.parry()}><Icon name="shield" /><b>Parry</b></button>
         <button
           type="button" className="move-jump"
           onPointerDown={() => {
@@ -91,8 +93,8 @@ export function ThumbPad({ game, hud }: { game: Game; hud: Pick<Hud, "held" | "n
           }}
           onPointerUp={() => game.climb(false)}
           onPointerCancel={() => game.climb(false)}
-        >{flying ? "Climb" : "Jump"}</button>
-        {held && near && <button type="button" className="move-swap" onPointerDown={() => game.grab()}>Swap for {near}</button>}
+        ><Icon name="jump" /><b>{up ? "Climb" : "Jump"}</b></button>
+        {held && near && <button type="button" className="move-swap" onPointerDown={() => game.grab()}><Icon name="swap" /><b>{near}</b></button>}
       </div>
     </>
   );

@@ -1,30 +1,32 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { BOSSES } from "../../shared/bosses";
 import { MANA } from "../../shared/mana";
 import { AFTER, COMBOS, type Reason } from "../../shared/reasons";
 import type { Chip } from "../engine/actors/boosted";
 import type { Fever, Hud as HudState, HudStore } from "../engine/state";
-import { iconOf, onIcons } from "../engine/weapons/armory-icons";
+import { Icon } from "./Icon";
 import { useHud } from "./useHud";
 import { Versus } from "./Versus";
 
+/** Health, with the number in it. What a blow took stays white for a moment. */
 export function Bar({ value, max, side, label }: { value: number; max: number; side: "you" | "boss"; label?: string }) {
   const k = Math.max(0, Math.min(1, value / max));
   return (
-    <div className={`bar bar-${side}`} role="meter" aria-valuenow={Math.round(k * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? (side === "you" ? "Your health" : "Boss health")}>
+    <div className={`bar bar-${side} ${k <= 0.25 ? "bar-low" : ""}`} role="meter" aria-valuenow={Math.round(k * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? (side === "you" ? "Your health" : "Boss health")}>
       <i className="bar-ghost" style={{ transform: `scaleX(${k})` }} />
       <i className="bar-fill" style={{ transform: `scaleX(${k})` }} />
+      <b>{Math.max(0, Math.ceil(value))}</b>
     </div>
   );
 }
 
-/** How much the crowd wants a big attack. Full means one of them is unlocked. */
-export function Hype({ fever, shut, label }: { fever: Fever; shut?: number; label: string }) {
+/** The face of a fighter. The frame around it fills while the crowd wants a big attack. Full means one of them is unlocked. */
+export function Hype({ fever, shut, label, face }: { fever: Fever; shut?: number; label: string; face: string | null }) {
   const { fill, ready, spent, used } = fever;
   return (
-    <div className={`hype ${ready ? "hype-ready" : ""} ${spent ? "hype-spent" : ""}`} role="meter" aria-valuenow={Math.round(fill * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-      <i style={{ transform: `scaleX(${ready ? 1 : fill})` }} />
-      <b>{spent ? "No megas left" : ready ? "Mega ready" : used ? "Second mega" : "Mega"}</b>
+    <div className={`hype ${ready ? "hype-ready" : ""} ${spent ? "hype-spent" : ""}`} style={{ "--fill": ready ? 1 : fill } as React.CSSProperties} role="meter" aria-valuenow={Math.round(fill * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+      <div className="plate-face">{face && <img src={face} alt="" />}</div>
+      <b>{spent ? "No megas" : ready ? <>Mega<span> ready</span></> : used ? "2nd mega" : "Mega"}</b>
       {!!shut && <s key={shut} />}
     </div>
   );
@@ -47,7 +49,7 @@ export function Mana({ value, label, dry }: { value: number; label: string; dry?
   return (
     <div className="mana" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={MANA.full} aria-label={label}>
       <i style={{ transform: `scaleX(${value / MANA.full})` }} />
-      <b>{value} mana</b>
+      <b><Icon name="drop" />{value}<span> mana</span></b>
       {!!dry && <s key={dry} />}
     </div>
   );
@@ -123,7 +125,7 @@ function Contest({ store, voice, touch }: { store: HudStore; voice: boolean; tou
   return realm && !charge && !stopped ? <Realm realm={realm} /> : null;
 }
 
-const PLATES = ["phase", "bossId", "duel", "face", "hp", "bossHp", "bossHpMax", "timeLeft", "anger", "guards", "hype", "shut", "boosts", "edge", "used", "caught", "escape", "locked", "hit", "charge", "stopped", "ails", "held", "near", "banner", "bossLine", "rivalHype", "rivalBoosts", "rivalAils"] as const;
+const PLATES = ["phase", "bossId", "duel", "face", "hp", "bossHp", "bossHpMax", "timeLeft", "anger", "guards", "hype", "shut", "boosts", "edge", "used", "caught", "escape", "locked", "hit", "charge", "stopped", "ails", "banner", "bossLine", "rivalHype", "rivalBoosts", "rivalAils"] as const;
 export type Plates = Pick<HudState, typeof PLATES[number]>;
 
 export function Hud({ store, nickname, voice = false, touch = false }: { store: HudStore; nickname: string; voice?: boolean; touch?: boolean }) {
@@ -136,15 +138,15 @@ export function Hud({ store, nickname, voice = false, touch = false }: { store: 
       {live && !hud.duel && (
         <>
           <div className="plate plate-you">
-            {hud.face && <img className="plate-face" src={hud.face} alt="" />}
+            <Hype fever={hud.hype} shut={hud.shut} label="Your hype" face={hud.face} />
             <span className="plate-name">{nickname}</span>
             <Bar value={hud.hp} max={100} side="you" />
             <Meters store={store} />
-            <Hype fever={hud.hype} shut={hud.shut} label="Your hype" />
             <Boosts chips={hud.boosts} edge={hud.edge} />
           </div>
           {hud.timeLeft !== null && <div className={`clock ${hud.timeLeft <= 10 ? "clock-hot" : ""}`}>{hud.timeLeft}</div>}
           <div className="plate plate-boss">
+            <div className="hype"><div className="plate-face"><img src={`/cards/${hud.bossId}.webp`} alt="" /></div></div>
             <span className="plate-name">{boss.name}{hud.anger > 0 && <b className="anger" aria-label={`Strengthened ${hud.anger} times`}>{"\u25c6".repeat(hud.anger)}</b>}</span>
             <Bar value={hud.bossHp} max={hud.bossHpMax} side="boss" />
             {hud.guards.length > 0 && <p className="guards">Trained for <b>{hud.guards.join(", ")}</b></p>}
@@ -178,24 +180,10 @@ export function Hud({ store, nickname, voice = false, touch = false }: { store: 
         </div>
       )}
       {live && hud.ails.some((a) => AFTER[a].blind) && <div className="blind" style={{ "--c": hud.ails.includes("dazzle") ? "#fffbe8" : "#0a0618" } as React.CSSProperties} aria-label="You cannot see" />}
-      {live && hud.held && (
-        <div className="held" aria-label={`In your hand: ${hud.held.name}, ${hud.held.left} left`}>
-          <HeldPicture name={hud.held.name} />
-          <b>{hud.held.name}</b>
-          {hud.held.uses > 12 ? <span>{hud.held.left}</span> : <span className="pips">{Array.from({ length: hud.held.uses }, (_, i) => <i key={i} className={i < hud.held!.left ? "on" : ""} />)}</span>}
-          {hud.near && !touch && <em>Swap for {hud.near} <kbd>E</kbd></em>}
-        </div>
-      )}
       <Banner banner={hud.banner} hidden={hud.phase === "title" || hud.phase === "recap" || hud.phase === "lost"} />
       <BossLine line={hud.bossLine} hidden={!live && hud.phase !== "intro" && hud.phase !== "lost"} />
     </>
   );
-}
-
-/** The thing in the hand, drawn from its own model when it was picked up. */
-function HeldPicture({ name }: { name: string }) {
-  const url = useSyncExternalStore(onIcons, () => iconOf(name));
-  return url ? <img className="held-pic" src={url} alt="" /> : null;
 }
 
 function Banner({ banner, hidden }: { banner: HudState["banner"]; hidden: boolean }) {

@@ -3,6 +3,7 @@ import { cleanShout } from "../../shared/idea";
 import { hotLeft, type HotWord } from "../../shared/hotWords";
 import { costOf, MANA } from "../../shared/mana";
 import { senseOf } from "../../shared/sense";
+import { Icon } from "./Icon";
 import { useHud } from "./useHud";
 import type { HudStore } from "../engine/state";
 import type { MicState } from "../voice/mic";
@@ -28,7 +29,7 @@ function Cost({ word, mana, price, ready }: { word: string; mana: number; price:
   if (plain === null) return null;
   if (plain >= MANA.big && !ready) return <em className="cost cost-dry"><span>mega, locked</span></em>;
   const cost = Math.round(plain * price);
-  return <em className={`cost ${cost > mana ? "cost-dry" : ""}`}>{cost}{plain >= MANA.big && <span> mega</span>}</em>;
+  return <em className={`cost ${cost > mana ? "cost-dry" : ""}`}><Icon name="drop" />{cost}{plain >= MANA.big && <span> mega</span>}</em>;
 }
 
 /** Written in another alphabet or in emoji, so nothing of it is left to read. */
@@ -73,9 +74,9 @@ export function Mouthpiece({ store, input, hints, hot, mic, touch, onThinking, o
           ))}
         </div>
       )}
-      {left.length > 0 && !final && (
+      {left.length > 0 && !final && (hints.length === 0 || !!hud.busy) && (
         <p className="hot" aria-label="Hot words from the news">
-          <span>Hot today</span>
+          <span><Icon name="flame" />Hot today</span>
           {left.map((h) => (
             <button key={h.word} type="button" title={`Say "${h.attack}", or any attack with "${h.word}" in it`} onPointerDown={(e) => e.preventDefault()} onClick={() => submit(h.attack)}>{h.word}</button>
           ))}
@@ -89,7 +90,7 @@ export function Mouthpiece({ store, input, hints, hot, mic, touch, onThinking, o
         }}
       >
         <button type="button" className={`mic mic-${mic.state}`} onPointerDown={(e) => e.preventDefault()} onClick={mic.toggle} aria-label={mic.state === "on" ? "Turn microphone off" : "Turn microphone on"} title={mic.state === "unavailable" ? "Voice is not available here. Typing works." : "Talk instead of typing"}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.500" y="2.500" width="7" height="12" rx="3.500" /><path d="M5 11.500a7 7 0 0 0 14 0M12 18.500V22" fill="none" /></svg>
+          <Icon name="mic" />
         </button>
         <input
           ref={input}
@@ -110,7 +111,7 @@ export function Mouthpiece({ store, input, hints, hot, mic, touch, onThinking, o
         />
         {!final && shown.trim().length > 2 && !foreign(shown) && <Cost word={shown} mana={hud.mana} price={hud.price} ready={hud.hype.ready} />}
         <button type="submit" className="say" disabled={text.trim().length < 2 && !foreign(text)} onPointerDown={(e) => e.preventDefault()}>
-          Say it
+          <Icon name="send" /><span>Say it</span>
         </button>
       </form>
     </footer>

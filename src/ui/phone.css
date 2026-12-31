@@ -16,86 +16,83 @@
   .thumb-run { width: 42%; }
   .thumb-look { width: 58%; }
   .moves { --hit: 88px; --by: 64px; right: calc(16px + var(--safe-r)); bottom: calc(16px + var(--safe-b)); display: block; width: 184px; height: 184px; pointer-events: none; }
-  .moves button { position: absolute; width: var(--by); height: var(--by); padding: 0; border-width: 3px; font-size: 0.86rem; background: color-mix(in srgb, var(--ink) 78%, transparent); color: var(--cream); pointer-events: auto; user-select: none; -webkit-user-select: none; }
+  .moves button { position: absolute; width: var(--by); height: var(--by); padding: 0; font-size: 1.05rem; background: color-mix(in srgb, var(--ink) 66%, transparent); color: var(--cream); pointer-events: auto; user-select: none; -webkit-user-select: none; }
+  .moves b { font-size: 0.72rem; }
   .moves button:active { background: var(--orange); color: var(--ink); scale: 0.94; }
-  .moves .move-hit { right: 0; bottom: 0; width: var(--hit); height: var(--hit); font-size: 1.05rem; background: color-mix(in srgb, var(--lip) 88%, transparent); }
+  .moves .move-hit { right: 0; bottom: 0; width: var(--hit); height: var(--hit); font-size: 1.6rem; border: 3px solid #fff; background: radial-gradient(circle at 50% 30%, #ff6470, color-mix(in srgb, var(--lip) 90%, transparent) 70%); }
+  .move-hit img { width: 52px; height: 52px; margin: -4px 0 -5px; object-fit: contain; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 2px 2px #0008); }
+  .move-hit b { font-size: 0.8rem; }
+  .move-hit em { right: -2px; top: -2px; }
   .moves .move-jump { right: calc(var(--hit) + 12px); bottom: 0; }
   .moves .move-roll { right: calc(var(--hit) - 4px); bottom: calc(var(--hit) - 14px); }
   .moves .move-parry { right: 4px; bottom: calc(var(--hit) + 12px); }
-  .moves .move-swap { right: 0; bottom: calc(100% + 8px); width: max-content; max-width: 210px; height: 44px; padding: 0 16px; border-radius: var(--round); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--teal); color: var(--ink); }
-
-  /* What the hand holds stands over the button that uses it. */
-  .held, .show:has(.plate-boss) .held { left: auto; right: calc(16px + var(--safe-r)); translate: 0 0; bottom: calc(190px + var(--safe-b)); padding: 5px 12px 6px; gap: 8px; }
-  .show:has(.move-swap) .held { bottom: calc(256px + var(--safe-b)); }
-  .held b { font-size: 0.95rem; max-width: 120px; }
-  .held-pic { width: 40px; height: 40px; margin: -6px -2px -7px -6px; }
-  .pips i { width: 6px; height: 15px; }
-  .held kbd { display: none; }
+  .moves .move-swap { right: 0; bottom: calc(100% + 8px); grid-auto-flow: column; align-items: center; gap: 6px; width: max-content; max-width: 210px; height: 44px; padding: 0 14px 0 10px; border: 0; border-radius: var(--round); background: var(--teal); color: var(--ink); font-size: 0.95rem; }
+  .move-swap b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.88rem; line-height: 1.2; }
 
   /* The speech line. Its ideas share one row, so nothing piles up over the fight. */
-  .mouthpiece { bottom: calc(max(14px + var(--safe-b), var(--keys) + 6px)); gap: 7px; }
+  .mouthpiece { min-width: 0; bottom: calc(max(14px + var(--safe-b), var(--keys) + 6px)); gap: 7px; }
   .bubble { padding: 4px; }
   .bubble input { font-size: 1.06rem; padding: 8px 6px; }
-  .say { min-height: 44px; padding: 0 16px; font-size: 0.92rem; }
-  .mouthpiece:has(.hints) .hot, .hints > span, .hot > span { display: none; }
-  .hot, .hints { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; justify-content: safe center; touch-action: pan-x; }
-  .hot-title { flex-wrap: wrap; }
-  .hot-title > span { display: revert; }
+  .say { height: 44px; padding: 0 14px; font-size: 0.92rem; }
+  .mouthpiece:has(.hints) .hot, .hints > span, .mouthpiece .hot > span { display: none; }
+  .mouthpiece :is(.hot, .hints) { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; justify-content: safe center; touch-action: pan-x; }
   .mouthpiece :is(.hot, .hints) button { flex: none; min-height: 40px; padding: 0 13px; font-size: 0.95rem; white-space: nowrap; }
   /* While the keyboard is up there is only room for the line itself. */
-  .show:has(.bubble input:focus) :is(.moves, .held, .spent, .mouthpiece .hot, .mouthpiece .hints) { visibility: hidden; }
+  .show:has(.bubble input:focus) :is(.moves, .spent, .mouthpiece .hot, .mouthpiece .hints) { visibility: hidden; }
 
   .jump-hint { pointer-events: none; }
   .chip { min-height: 40px; }
   /* The last line fades, so everybody sees that there is more to scroll. */
   .card-body, .closet-body { padding-bottom: 16px; mask: linear-gradient(#000 calc(100% - 26px), transparent); }
-  .fight-menu .chip { min-height: 40px; padding: 0 18px; opacity: 0.92; }
-  .fight-menu-list { width: min(280px, 70vw); max-height: 74dvh; overflow-y: auto; }
-  .fight-menu-list .chip { min-height: 46px; }
-  .fight-menu-list .levels .chip { min-height: 44px; padding: 0; }
-  .show:has(.fight-menu.is-open) :is(.moves, .mouthpiece) { visibility: hidden; }
+  .tool { min-width: 44px; height: 44px; padding: 0 0.6rem; }
+  .fight-menu { left: 50%; translate: -50% 0; bottom: auto; flex-direction: column; align-items: center; }
+  .fight-menu-list { width: min(360px, 88vw); max-height: 74dvh; overflow-y: auto; transform-origin: 50% 0; }
+  .fight-menu-list .option { gap: 0.5rem; padding: 0.5rem 0.8rem; } .fight-menu-list .pick button { padding: 0 0.55rem; }
+  .show:has(.fight-menu.is-open) :is(.moves, .mouthpiece, .clock) { visibility: hidden; }
 }
 
 /* Sideways: health in the two upper corners, the ring in the middle stays free. */
 @media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) {
-  .plate-you, .plate-rival, .plate-boss { top: calc(8px + var(--safe-t)); bottom: auto; width: min(250px, 30vw); }
+  .plate { top: calc(8px + var(--safe-t)); width: min(280px, 32vw); grid-template-columns: 50px minmax(0, 1fr); column-gap: 10px; }
   .plate-you { left: calc(12px + var(--safe-l)); }
-  .plate-boss, .plate-rival { left: auto; right: calc(12px + var(--safe-r)); translate: none; }
-  .plate-you:has(.plate-face), .show:has(.plate-rival) .plate-you:has(.plate-face) { padding-left: 54px; }
-  .plate-rival { padding-right: 0; } .plate-rival:has(.plate-face) { padding-right: 54px; }
-  .plate-face, .plate-rival .plate-face, .show:has(.plate-rival) .plate-you .plate-face { display: block; width: 48px; height: 48px; }
-  .plate-name, .plate-boss .plate-name { max-width: 100%; font-size: 0.8rem; padding: 4px 12px 5px; gap: 8px; white-space: nowrap; overflow: hidden; }
-  .plate-boss .plate-name { margin-left: auto; }
-  .bar, .bar-boss { height: 18px; border-width: 3px; }
-  .breath { height: 5px; margin-top: 5px; }
-  .mana { height: 14px; margin-top: 5px; } .mana b { font-size: 11px; line-height: 14px; }
-  .hype { height: 14px; margin-top: 5px; } .hype b { font-size: 11px; line-height: 14px; }
-  .kos i { width: 10px; height: 10px; }
-  .guards { top: auto; bottom: -28px; right: 0; max-width: 100%; font-size: 0.8rem; }
+  .plate-boss, .plate-rival { right: calc(12px + var(--safe-r)); grid-template-columns: minmax(0, 1fr) 50px; }
+  .plate .hype { width: 50px; height: 50px; padding: 4px; border-radius: 13px; margin: 2px 0 0; }
+  .plate-face { border-radius: 9px; }
+  .hype:not(.hype-ready) b { display: none; }
+  .hype b { font-size: 0.66rem; bottom: -13px; padding: 2px 5px 3px; }
+  .hype b span { display: none; }
+  .show:has(.banner-quiet) .spent { visibility: hidden; }
+  .plate-name { font-size: 0.88rem; height: 15px; margin-bottom: 4px; gap: 7px; }
+  .bar { height: 18px; box-shadow: 0 0 0 2px var(--ink); } .bar b { font-size: 0.82rem; line-height: 18px; left: 9px; } :is(.plate-rival, .plate-boss) .bar b { right: 9px; }
+  .breath { height: 4px; margin-top: 5px; box-shadow: 0 0 0 1px var(--ink); }
+  .mana { width: 78%; height: 14px; margin-top: 5px; box-shadow: 0 0 0 2px var(--ink); } .mana b { font-size: 0.72rem; line-height: 14px; } .mana b span { display: none; }
+  .kos i { width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--ink); }
+  .guards { margin-top: 6px; font-size: 0.8rem; }
   .boosts { margin-top: 8px; } .boosts li { font-size: 0.8rem; padding: 3px 8px 7px; } .boosts .ail { padding: 3px 8px 4px; } .plate-you .ail small { display: none; } .plate-rival .ail small { display: inline; margin-left: 8px; font-size: 1em; }
-  .clock, .show:has(.plate-rival) .clock { left: 50%; right: auto; translate: -50% 0; top: calc(8px + var(--safe-t)); padding: 5px 18px 6px; font-size: 1.35rem; }
-  .spent { left: calc(12px + var(--safe-l)); top: calc(112px + var(--safe-t)); max-width: 170px; }
-  .plate .spent { margin: 8px 0 0; }
-  .fight-menu, .show:has(.plate-boss) .fight-menu { left: 50%; right: auto; translate: -50% 0; top: calc(6px + var(--safe-t)); justify-items: center; }
-  .show:has(.clock) .fight-menu { left: calc(50% + 86px); }
+  .clock { left: 50%; translate: -50% 0; top: calc(8px + var(--safe-t)); min-width: 60px; padding: 7px 8px 8px; font-size: 1.5rem; } .clock-round { font-size: 0.66rem; padding: 6px 8px; } .clock-round b { font-size: 1.15rem; margin-top: 1px; }
+  .spent { left: calc(12px + var(--safe-l)); top: calc(116px + var(--safe-t)); max-width: 170px; }
+  .plate .spent { margin: 14px 0 0; }
+  .fight-menu { top: calc(8px + var(--safe-t)); }
+  .tool-book { padding: 0 0.6rem; } .tool-book span { display: none; }
+  .show:has(.clock) .fight-menu:not(.is-open) { left: calc(50% + 34px); translate: 0 0; }
   .spent h2, .spent p, .spent li:nth-child(n + 4) { display: none; }
   .spent li { font-size: 0.82rem; padding: 2px 9px 3px; }
 
   .mouthpiece { width: min(400px, calc(100vw - 2 * (200px + max(var(--safe-l), var(--safe-r))))); padding: 0; }
   .show:has(.bubble input:focus) .mouthpiece { width: min(600px, 90vw); }
-  .mic { width: 40px; height: 40px; } .say { min-height: 40px; padding: 0 12px; }
+  .mic { width: 40px; height: 40px; } .say { height: 40px; min-width: 44px; padding: 0 11px; justify-content: center; } .say span { display: none; }
 
   .banner { top: 24%; }
   .banner strong { font-size: 1.7rem !important; }
   .banner-top, .banner-sub { font-size: 0.86rem; padding: 3px 12px 4px; max-width: 46vw; }
   .banner-quiet { left: calc(12px + var(--safe-l)); top: 52%; bottom: auto; width: 30vw; }
   .banner-quiet strong { font-size: 1.15rem !important; }
-  .boss-line, .show:has(.clock) .boss-line { top: calc(52px + var(--safe-t)); max-width: 36vw; font-size: 0.92rem; padding: 7px 16px 8px; }
+  .boss-line, .show:has(.plate-rival) .boss-line, .show:has(.plate-boss) .boss-line { max-width: 36vw; font-size: 0.92rem; padding: 7px 16px 8px; }
+  .boss-line, .show:has(.plate-rival) .boss-line { top: calc(64px + var(--safe-t)); }
+  .show:has(.plate-boss) .boss-line { top: calc(100px + var(--safe-t)); right: calc(12px + var(--safe-r)); }
   .jump-hint { top: 34%; font-size: 1.9rem; }
-  :is(.charge, .stopped, .realm) { top: calc(50px + var(--safe-t)); scale: 0.78; transform-origin: top; width: max-content; max-width: calc(51vw - 51px); }
-  /* No room for both. The button is there for a moment, and names the other weapon. */
-  .show:has(.move-swap) .held { visibility: hidden; }
-  .show:has(.realm) .banner:not(.banner-quiet), .show:has(.charge) .banner:not(.banner-quiet) { top: 40%; }
+  :is(.charge, .stopped, .realm) { top: calc(62px + var(--safe-t)); scale: 0.78; transform-origin: top; width: max-content; max-width: calc(51vw - 51px); }
+  .show:has(.realm) .banner:not(.banner-quiet), .show:has(.charge) .banner:not(.banner-quiet) { top: 42%; }
   .struggle { width: min(460px, calc(100vw - 420px)); bottom: calc(18px + var(--safe-b)); }
   .struggle p { font-size: 1.6rem; margin-bottom: 8px; } .struggle span { font-size: 0.84rem; margin-top: 6px; }
   .tug { height: 34px; } .tug b { font-size: 0.86rem; padding: 0 9px; }
@@ -105,7 +102,6 @@
 /* A small phone on its side. */
 @media (pointer: coarse) and (max-height: 370px) and (orientation: landscape) {
   .moves { --hit: 78px; --by: 58px; width: 166px; height: 166px; }
-  .held, .show:has(.plate-boss) .held { bottom: calc(168px + var(--safe-b)); }
   .mouthpiece { width: min(400px, calc(100vw - 2 * (182px + max(var(--safe-l), var(--safe-r))))); }
 }
 
@@ -113,11 +109,10 @@
 @media (pointer: coarse) and (max-width: 760px) and (orientation: portrait) {
   .turn-phone { display: block; position: absolute; left: 50%; translate: -50% 0; bottom: calc(28px + var(--safe-b)); width: max-content; max-width: 92vw; background: var(--ink); padding: 9px 18px 10px; border-radius: var(--round); }
   .moves { bottom: calc(136px + var(--safe-b)); }
-  .held, .show:has(.plate-boss) .held { bottom: calc(328px + var(--safe-b)); }
-  .show:has(.move-swap) .held { bottom: calc(380px + var(--safe-b)); }
-  .plate-you, .plate-rival, .corner { margin-top: var(--safe-t); }
+  .plate, .corner, .clock, .fight-menu { margin-top: var(--safe-t); }
   .jump-hint { top: 44%; }
   .struggle { bottom: calc(340px + var(--safe-b)); width: 92vw; }
-  :is(.charge, .stopped, .realm) { top: calc(200px + var(--safe-t)); width: max-content; max-width: 92vw; }
+  :is(.charge, .stopped, .realm) { top: calc(208px + var(--safe-t)); width: max-content; max-width: 92vw; }
+  .spent li:nth-child(n + 3) { display: none; }
   .banner-top, .banner-sub { max-width: 92vw; }
 }
