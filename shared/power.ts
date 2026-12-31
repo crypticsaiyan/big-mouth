@@ -16,8 +16,6 @@ export interface Stats {
   windup: number;
   /** Health the player loses for using it. */
   recoil: number;
-  /** Health the player gets back. */
-  heal: number;
   /** Seconds of protection from the next boss hit. */
   shield: number;
 }
@@ -40,7 +38,6 @@ export function statsFor(recipe: Recipe): Stats {
     damage: Math.round((72 + 30 * Math.pow(h, 1.28)) * DAMAGE[recipe.atk]),
     windup: Number((0.12 + 0.1 * Math.pow(h, 1.6) + DELAY[recipe.atk]).toFixed(2)),
     recoil: recipe.atk === "bomb" && h >= 3.5 ? Math.round((h - 2.5) * 9) : 0,
-    heal: guard ? 24 : 0,
     shield: guard ? 6 : 0,
   };
 }

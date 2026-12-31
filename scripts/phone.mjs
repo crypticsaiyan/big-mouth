@@ -15,7 +15,7 @@ try {
   p.on("pageerror", (e) => check("no page error", false, String(e).slice(0, 300)));
   await p.goto(`${process.env.GAME ?? "http://localhost:5199"}/`);
   const fight = async () => {
-    await p.tap("[data-go=trial]:not([disabled])", { timeout: 30000 });
+    await p.tap("[data-go=boss]:not([disabled])", { timeout: 30000 }); await p.tap("[data-boss=rustalot]");
     await p.waitForFunction(() => window.game.hud.get().phase === "fight", null, { timeout: 20000 });
     // The boss may not end the test.
     await p.evaluate(() => { const g = window.game, set = g.hud.set.bind(g.hud); g.hud.set = (x) => (("hp" in x && (g.hp = 100)), set(x)); });

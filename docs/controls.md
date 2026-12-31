@@ -17,4 +17,4 @@
 
 A fight fills the screen by itself, on a phone with the first button. "Exit full screen" in the menu turns that off for good, Esc only for now. iPhones do not let a page fill the screen: open the game in Safari, choose Share, then Add to Home Screen, and start it from there. Phones are best held sideways.
 
-The ground burns where a blow will land. Against a boss, time slows while you type, until your breath runs out, and getting hit while a weapon charges halves it. If a boss knocks you down you can get up, but it gets a fifth of its strength back, and less each time after that.
+The ground burns where a blow will land. Against a boss, time slows while you type, until your breath runs out, and getting hit while a weapon charges halves it. Violet ground belongs to an attack that no roll, jump, stone or decoy gets you out of. A parry takes 60% off, shields and armor work as usual, and a heavy hit before it lands stops it. In a boss fight nothing gives health back, and words that would heal are turned away for free. If a boss knocks you down, the fight is lost.

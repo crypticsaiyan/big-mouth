@@ -131,7 +131,7 @@ it("waits for judgment of the short idea and keeps the first invention", async (
   vi.stubGlobal("fetch", fetch);
   async function say(i: number, shout = "teapot") {
     const me = player(i).me;
-    const runId = await t.mutation(api.runs.start, { me, nickname: i ? "Sam" : "Priya", mode: "full" });
+    const runId = await t.mutation(api.runs.start, { me, nickname: i ? "Sam" : "Priya", boss: "rustalot" });
     return t.action(api.forge.say, { runId, me, shout, final: false });
   }
   const first = await say(0, "teapot very big red giant huge bomb");

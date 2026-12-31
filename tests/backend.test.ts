@@ -3,7 +3,10 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { BOSS_ORDER, BOSSES, type BossId } from "../shared/bosses";
+import { moveRecipe } from "../shared/moves";
 import { FIRST_OUTFIT } from "../shared/outfit";
+import { resolveHit } from "../shared/power";
 import { wordWeapon } from "../shared/wordWeapon";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -16,7 +19,7 @@ function world() {
   return t;
 }
 type World = ReturnType<typeof world>;
-const begin = (t: World, me = ME, mode: "trial" | "full" = "full") => t.mutation(api.runs.start, { me, nickname: "Priya", mode });
+const begin = (t: World, me = ME, boss: BossId = "rustalot") => t.mutation(api.runs.start, { me, nickname: "Priya", boss });
 const say = (t: World, runId: Awaited<ReturnType<typeof begin>>, shout: string, final = false, me = ME) => t.action(api.forge.say, { runId, me, shout, final });
 const recipe = { ...wordWeapon("wet sock"), parts: [{ shape: "boot" as const, at: [0, 0, 0], size: [1, 1, 1], rot: [0, 0, 0], color: "#ffffff" }] };
 
@@ -51,7 +54,7 @@ describe("saying things", () => {
     const t = world();
     const calls = gateway(() => SOCK);
     expect(await say(t, await begin(t), "sock cannon")).toMatchObject({ source: "forged", worldFirst: true, inventor: "Priya" });
-    const second = await t.mutation(api.runs.start, { me: OTHER, nickname: "Sam", mode: "trial" });
+    const second = await t.mutation(api.runs.start, { me: OTHER, nickname: "Sam", boss: "rustalot" });
     expect(await say(t, second, "sock cannons", false, OTHER)).toMatchObject({ source: "armory", worldFirst: false, inventor: "Priya" });
     expect(calls).toHaveLength(1);
     expect((await t.query(api.armory.showcase)).count).toBe(1);
@@ -96,6 +99,33 @@ describe("saying things", () => {
     const words = "apple brick candle domino engine feather garlic hammock igloo jigsaw kettle lantern mirror napkin oyster pickle quilt ribbon saddle teapot urchin violin".split(" ");
     for (const w of words) await say(t, run, `${w} cannon`);
     expect(calls.length).toBe(18);
+  });
+});
+
+describe("one fight against the boss of your choice", () => {
+  const stateOf = async (t: World, run: Awaited<ReturnType<typeof begin>>) => (await t.run((ctx) => ctx.db.get("runs", run)))!;
+  it.each(BOSS_ORDER)("counts every word against %s", async (boss) => {
+    const t = world(), run = await begin(t, ME, boss);
+    await say(t, run, "fireball");
+    const [shot] = await t.run((ctx) => ctx.db.query("shots").collect());
+    expect(shot).toMatchObject({ runId: run, bossId: boss, damage: resolveHit(moveRecipe("fireball")!, BOSSES[boss], []).amount });
+  });
+  it("is over for good once it is lost", async () => {
+    const t = world(), run = await begin(t);
+    await t.mutation(api.runs.advance, { runId: run, me: ME, to: "lost" });
+    expect((await stateOf(t, run)).state).toBe("lost");
+    expect(await say(t, run, "fireball")).toEqual({ status: "refused" });
+    await t.mutation(api.runs.advance, { runId: run, me: ME, to: "won" });
+    expect((await stateOf(t, run)).state).toBe("lost");
+  });
+  it("is won only when the words brought the boss down", async () => {
+    const t = world(), run = await begin(t);
+    await t.mutation(api.runs.advance, { runId: run, me: ME, to: "won" });
+    expect((await stateOf(t, run)).state).toBe("live");
+    for (const w of ["water cannon", "lightning strike", "thunder punch", "acid spray"]) await say(t, run, w);
+    await say(t, run, "rocket launcher", true);
+    await t.mutation(api.runs.advance, { runId: run, me: ME, to: "won" });
+    expect((await stateOf(t, run)).state).toBe("won");
   });
 });
 

@@ -1,4 +1,4 @@
-// Developer helper: plays a scripted fight and takes screenshots. node scripts/play.mjs <outPrefix> <mode> <WxH> "<action;action;...>"
+// Developer helper: plays a scripted fight and takes screenshots. node scripts/play.mjs <outPrefix> <title|rustalot|soup|champion> <WxH> "<action;action;...>"
 // actions: until:<js> wait for a condition, c:<selector> click, s:<ms> wait, w:<word> shout, p:<name> screenshot, e:<js> evaluate, burst:<name>:<n>:<gap>
 import { chromium } from "playwright-core";
 const [prefix, mode, size, script, url = `${process.env.GAME ?? "http://localhost:5199"}/`] = process.argv.slice(2);
@@ -12,7 +12,7 @@ page.on("pageerror", (e) => errors.add(String(e.stack ?? e).slice(0, 700)));
 await page.goto(url);
 await page.waitForFunction(() => window.game, null, { timeout: 15000 });
 await page.waitForTimeout(500);
-if (mode !== "title") await page.click(mode === "trial" ? "[data-go=trial]" : "[data-go=show]");
+if (mode !== "title") { await page.click("[data-go=boss]"); await page.click(`[data-boss=${mode}]`); }
 for (const step of script.split(";")) {
   const [k, ...rest] = step.trim().split(":");
   const v = rest.join(":");

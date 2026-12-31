@@ -5,8 +5,8 @@ const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--u
 const p = await b.newPage({ viewport: { width, height } });
 await p.addInitScript(() => sessionStorage.setItem("voice", "type"));
 await p.goto(`${process.env.GAME ?? "http://localhost:5199"}/`);
-await p.waitForSelector("[data-go=trial]:not([disabled])");
-await p.click("[data-go=trial]");
+await p.waitForSelector("[data-go=boss]:not([disabled])");
+await p.click("[data-go=boss]"); await p.click("[data-boss=rustalot]");
 await p.waitForSelector(".bubble");
 const measure = async (name, js) => {
   await p.evaluate(js);

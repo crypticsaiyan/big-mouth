@@ -17,7 +17,7 @@ const good = { ok: true, name: "Nuke", base: "nuke", atk: "bomb", el: "fire", ma
 
 describe("the power budget", () => {
   it("keeps every size and attack inside one band, so no word is a win button", () => {
-    const all = ATTACKS.flatMap((atk) => [1, 3, 5].map((s) => statsFor(make({ atk, size: s, wt: s })))).filter((s) => s.heal === 0);
+    const all = ATTACKS.flatMap((atk) => [1, 3, 5].map((s) => statsFor(make({ atk, size: s, wt: s })))).filter((s) => s.shield === 0);
     const perSecond = all.map((s) => s.damage / (1.9 + s.windup));
     expect(Math.max(...perSecond) / Math.min(...perSecond)).toBeLessThan(2.6);
   });

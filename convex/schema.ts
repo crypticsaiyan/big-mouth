@@ -35,11 +35,12 @@ export default defineSchema({
     kit: v.optional(v.number()),
   }).index("by_key", ["key"]),
 
-  /** One show. `playerKey` is an anonymous device secret and is never returned by a query. */
+  /** One boss fight. `playerKey` is an anonymous device secret and is never returned by a query. */
   runs: defineTable({
     playerKey: v.string(),
     nickname: v.string(),
-    mode: v.union(v.literal("trial"), v.literal("full")),
+    /** Only on fights from before January 2027, when there were two boss modes. */
+    mode: v.optional(v.union(v.literal("trial"), v.literal("full"))),
     state: v.union(v.literal("live"), v.literal("won"), v.literal("lost")),
     bossId: bossValidator,
     /** Every idea said this run. The no-repeat rule is enforced against this list, on the server. */

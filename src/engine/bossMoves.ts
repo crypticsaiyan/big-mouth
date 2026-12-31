@@ -2,7 +2,7 @@ import { MathUtils, Vector3, type Group } from "three";
 import type { BossActor } from "./actors/boss";
 import { EDGE, type Runner } from "./actors/runner";
 import type { Sound } from "./audio/sound";
-import { BossBrain, MOVE_TIMING, type Move } from "./bossBrain";
+import { BossBrain, isSure, MOVE_TIMING, type Move } from "./bossBrain";
 import type { CameraMan } from "./camera";
 import type { Mark, Marks } from "./fx/marks";
 import type { Particles } from "./fx/particles";
@@ -12,6 +12,8 @@ import type { Cover } from "./world/cover";
 /** What a boss needs to know and touch while it fights. */
 export interface Duel {
   runner: Pick<Runner, "at" | "vel" | "untouchable">;
+  /** Where the hero really is, whatever the boss believes. */
+  hero: Vector3;
   marks: Marks;
   particles: Particles;
   sound: Sound;
@@ -21,16 +23,19 @@ export interface Duel {
   /** Something to throw. */
   ammo(): Group;
   junk(): Group;
-  /** Tries to hit the hero. */
-  hurt(amount: number, from: Vector3): void;
+  /** Tries to hit the hero. `sure` when no roll, jump or trick gets out of it. */
+  hurt(amount: number, from: Vector3, sure: boolean): void;
   /** Tells the player how to get out of this one. */
-  warn(way: "jump" | "dodge" | "roll" | null): void;
+  warn(way: "jump" | "dodge" | "roll" | "brace" | null): void;
   crashed(): void;
 }
 
-const DAMAGE = { slam: 26, sweep: 22, toss: 18, debris: 15, wave: 16, charge: 28, leap: 30 };
+const DAMAGE = { slam: 26, sweep: 22, toss: 18, debris: 15, wave: 16, charge: 28, leap: 30, hunt: 14, quake: 14 };
+/** Seconds a boss roars before an attack that nobody dodges. Time to say something heavy that stops it. */
+const ROAR = 0.8;
+const VIOLET = "#b14dff";
 /** Until this long before the hit, the boss still turns with you. After that it is committed. */
-const COMMIT: Record<Move, number> = { slam: 0.27, sweep: 0.4, toss: 0.18, stomp: 0, charge: 0.18, leap: 0.3 };
+const COMMIT: Record<Move, number> = { slam: 0.27, sweep: 0.4, toss: 0.18, stomp: 0, charge: 0.18, leap: 0.3, hunt: 0, quake: 0 };
 
 interface Action {
   kind: Move;
@@ -56,12 +61,12 @@ export class BossMoves {
   readonly brain: BossBrain;
   /** Seconds left dazed after running into the wall. Free hits. */
   dazed = 0;
-  /** Gifts and an expired clock make it stronger. */
+  /** Gifts make it stronger. */
   anger = 0;
   stage: 0 | 1 | 2 = 0;
 
-  constructor(private boss: BossActor, private duel: Duel, private strength: number, gentle: boolean) {
-    this.brain = new BossBrain(boss.id, gentle);
+  constructor(private boss: BossActor, private duel: Duel, ) {
+    this.brain = new BossBrain(boss.id);
   }
 
   get attacking() {
@@ -83,7 +88,7 @@ export class BossMoves {
     return Math.hypot(at.x - this.at.x, at.z - this.at.z);
   }
   private punish(kind: keyof typeof DAMAGE, from = this.at): void {
-    this.duel.hurt(DAMAGE[kind] * this.strength * (1 + Math.min(this.anger, 4) * 0.12), from);
+    this.duel.hurt(DAMAGE[kind] * this.brain.temper.strength * (1 + Math.min(this.anger, 4) * 0.12), from, kind === "hunt" || kind === "quake");
   }
 
   /** Drops whatever it was doing. */
@@ -98,6 +103,7 @@ export class BossMoves {
 
   /** `calm` keeps it from starting anything new. */
   update(dt: number, calm: boolean): void {
+    this.brain.tick(dt);
     if (this.dazed > 0) {
       this.dazed -= dt;
       if (this.dazed <= 0) this.boss.rig.stop(0.4);
@@ -152,24 +158,27 @@ export class BossMoves {
 
   private start(kind: Move): void {
     const { marks, sound, runner, warn } = this.duel;
-    const { hit } = MOVE_TIMING[kind];
-    const life = hit / this.tempo;
-    const m: Action = { kind, t: 0, hit: false, aim: this.bearing(), marks: [], shots: [], drops: [], waves: [], from: this.at.clone(), to: runner.at.clone().setY(0), run: 0, far: MathUtils.clamp(this.distance() + 3, 15.5, 24), struck: false };
+    const { hit } = MOVE_TIMING[kind], sure = isSure(kind), roar = sure ? ROAR : 0;
+    const life = (hit + roar) / this.tempo;
+    const m: Action = { kind, t: -roar, hit: false, aim: this.bearing(), marks: [], shots: [], drops: [], waves: [], from: this.at.clone(), to: runner.at.clone().setY(0), run: 0, far: MathUtils.clamp(this.distance() + 3, 15.5, 24), struck: false };
     this.now = m;
-    this.boss.rig.play(this.boss.clips[kind]);
+    this.boss.rig.play(sure ? this.boss.clips.taunt : this.boss.clips[kind]);
     sound.warn();
+    if (sure) sound.roar(ROAR);
     const mark = (made: Mark, spread = 0) => m.marks.push({ mark: made, spread });
     if (kind === "slam") mark(marks.lane(3.2, 0.8, 8.4, life));
     if (kind === "sweep") mark(marks.arc(0.8, 6.6, 2, life));
     if (kind === "toss") for (const spread of this.fan()) mark(marks.lane(1.9, 1.2, m.far, life), spread);
     if (kind === "charge") mark(marks.lane(2.9, 0.8, m.far + 0.5, life));
     if (kind === "leap") mark(marks.circle(3.4, life));
+    if (kind === "hunt") mark(marks.circle(1.7, life, true));
+    if (kind === "quake") mark(marks.circle(EDGE + 0.6, life, true));
     if (kind === "stomp") {
       for (let i = 0; i <= Math.min(this.stage, 1); i++) m.waves.push({ at: hit + i * 0.62, hit: false });
       const rubble = this.boss.id === "soup" ? 3 + this.stage * 2 : this.stage * 2;
       for (let i = 0; i < rubble; i++) m.drops.push({ x: 0, z: 0, at: hit + 0.75 + i * 0.26, node: null, mark: false, done: false });
     }
-    warn(kind === "sweep" || kind === "stomp" ? "jump" : kind === "leap" ? "roll" : "dodge");
+    warn(sure ? "brace" : kind === "sweep" || kind === "stomp" ? "jump" : kind === "leap" ? "roll" : "dodge");
     this.aim(m);
   }
 
@@ -179,11 +188,13 @@ export class BossMoves {
   }
 
   private aim(m: Action): void {
-    const { runner } = this.duel;
+    const { runner, hero } = this.duel;
     m.aim = this.bearing();
     if (m.kind === "leap") m.to.set(runner.at.x + runner.vel.x * 0.18, 0, runner.at.z + runner.vel.z * 0.18);
     for (const { mark, spread } of m.marks) {
       if (m.kind === "leap") mark.place(m.to.x, m.to.z);
+      else if (m.kind === "hunt") mark.place(hero.x, hero.z);
+      else if (m.kind === "quake") mark.place(0, 0);
       else mark.place(this.at.x, this.at.z, m.aim + spread);
     }
   }
@@ -212,6 +223,7 @@ export class BossMoves {
 
   private play(m: Action, dt: number): void {
     const { runner, sound, cam, particles, warn } = this.duel;
+    if (m.t < 0 && m.t + dt >= 0) this.boss.rig.play(this.boss.clips[m.kind === "hunt" ? "toss" : "stomp"]);
     m.t += dt;
     const { hit, total } = MOVE_TIMING[m.kind];
     const height = runner.at.y;
@@ -221,7 +233,8 @@ export class BossMoves {
     const lands = !m.hit && m.t >= hit;
     if (lands) {
       m.hit = true;
-      warn(null);
+      // The advice against a sure attack stays until it arrives, because that is the moment to parry.
+      if (!isSure(m.kind)) warn(null);
     }
 
     if (m.kind === "slam") {
@@ -247,6 +260,8 @@ export class BossMoves {
       }
     } else if (m.kind === "toss") this.throwing(m, lands, hit, dt);
     else if (m.kind === "stomp") this.shaking(m, lands, dt);
+    else if (m.kind === "hunt") this.hunting(m, lands, dt);
+    else if (m.kind === "quake") this.boiling(m, lands);
     else if (m.kind === "charge") {
       if (lands) sound.whoosh(1.8);
       if (m.t >= hit && m.run >= 0) {
@@ -300,7 +315,7 @@ export class BossMoves {
       }
       this.surge(m);
     }
-    const flying = m.shots.some((x) => !x.done) || m.drops.some((d) => !d.done) || m.waves.some((w) => (m.t - w.at) * 10.5 < 14);
+    const flying = m.shots.some((x) => !x.done) || m.drops.some((d) => !d.done) || m.waves.some((w) => (m.kind === "quake" ? !w.hit : (m.t - w.at) * 10.5 < 14));
     if (m.t >= total && !flying) this.stop();
   }
 
@@ -332,6 +347,61 @@ export class BossMoves {
         x.done = true;
         x.node.removeFromParent();
       }
+    }
+  }
+
+  /** Follows the hero through the air, around stones and past decoys, faster and faster until it is there. */
+  private hunting(m: Action, lands: boolean, dt: number): void {
+    const { hero, weapons, sound, ammo, particles, cam, warn } = this.duel;
+    if (lands) {
+      const node = ammo();
+      this.boss.hand(node.position);
+      weapons.add(node);
+      m.shots.push({ node, angle: 0, done: false });
+      sound.whoosh(1.5);
+    }
+    for (const x of m.shots) {
+      if (x.done) continue;
+      const { position } = x.node, way = new Vector3(hero.x, hero.y + 1.1, hero.z).sub(position), left = way.length();
+      const step = (8 + (m.t - MOVE_TIMING.hunt.hit) * 14) * dt;
+      x.node.rotation.y += dt * 17;
+      x.node.rotation.x += dt * 9;
+      particles.burst({ at: position, bit: "puff", count: 1, color: [VIOLET, "#e3b8ff"], speed: 1, size: 0.5, gravity: 0, drag: 3, grow: 1.3, life: 0.4 });
+      if (left > step + 0.7) {
+        position.addScaledVector(way, step / left);
+        continue;
+      }
+      x.done = true;
+      x.node.removeFromParent();
+      particles.burst({ at: position, bit: "shard", count: 12, color: [VIOLET, "#e3b8ff"], speed: 9, size: 0.4 });
+      cam.shake(0.3);
+      warn(null);
+      this.punish("hunt", position);
+    }
+  }
+
+  /** One wave from wall to wall, as high as anybody jumps. */
+  private boiling(m: Action, lands: boolean): void {
+    const { hero, marks, sound, cam, particles, warn } = this.duel;
+    if (lands) {
+      m.from.copy(this.at);
+      m.waves.push({ at: m.t, hit: false });
+      cam.shake(0.9);
+      sound.boom();
+      this.dust(this.at.x, this.at.z, 16, 11, 1);
+    }
+    for (const w of m.waves) {
+      const r = 1 + (m.t - w.at) * 13;
+      marks.wave(0, m.from.x, m.from.z, r, Math.max(0, 1 - r / (EDGE * 2.4)), true);
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2, x = m.from.x + Math.sin(a) * r, z = m.from.z + Math.cos(a) * r;
+        if (Math.hypot(x, z) < EDGE) particles.burst({ at: new Vector3(x, 0.4 + Math.random() * 1.8, z), bit: "puff", count: 1, color: [VIOLET, "#e3b8ff"], speed: 1.5, size: 0.8, gravity: -3, drag: 2, grow: 1.5, life: 0.5 });
+      }
+      // It has passed over the hero, wherever they went.
+      if (w.hit || r < Math.hypot(hero.x - m.from.x, hero.z - m.from.z)) continue;
+      w.hit = true;
+      warn(null);
+      this.punish("quake", m.from);
     }
   }
 

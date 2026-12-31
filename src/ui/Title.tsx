@@ -1,7 +1,6 @@
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { HotWord } from "../../shared/hotWords";
-import type { Mode } from "../engine/state";
 import { LOOK_ORDER } from "../engine/looks/look";
 import { Icon, type IconName } from "./Icon";
 import { Looks } from "./Looks";
@@ -12,7 +11,7 @@ interface Props {
   ready: boolean;
   failed: boolean;
   onNickname(name: string): void;
-  onStart(mode: Mode): void;
+  onBoss(): void;
   /** A match against somebody online, or a private one for a friend. */
   onDuel(kind: "find" | "host"): void;
   onCloset(): void;
@@ -25,14 +24,14 @@ interface Props {
 /** One way to play, as a card with its people on it. The pictures come from scripts/portraits.mjs. */
 function ModeCard({ go, art, name, tells, ready, onClick }: { go: string; art: string; name: string; tells: string; ready: boolean; onClick(): void }) {
   return (
-    <button className={`mode mode-${art}`} data-go={go} onClick={onClick} disabled={!ready}>
+    <button className={`mode mode-${go}`} data-go={go} onClick={onClick} disabled={!ready}>
       <img src={`/cards/${art}.webp`} alt="" draggable={false} />
       <span><b>{name}</b><small>{tells}</small></span>
     </button>
   );
 }
 
-export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset, onAsk, onHowTo, onPractice, onBook }: Props) {
+export function Title({ hot, nickname, ready, failed, onNickname, onBoss, onDuel, onCloset, onAsk, onHowTo, onPractice, onBook }: Props) {
   const armory = useQuery(api.armory.showcase);
   const latest = armory?.latest;
   const tab = (go: string, icon: IconName, name: string, onClick: () => void, off = false) => (
@@ -66,8 +65,7 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
         <div className="modes">
           <ModeCard go="player" art="player" name={ready ? "Fight a player" : "Warming up"} tells="Online, no login" ready={ready} onClick={() => onDuel("find")} />
           <ModeCard go="friend" art="friend" name="Fight a friend" tells="Send them a link" ready={ready} onClick={() => onDuel("host")} />
-          <ModeCard go="trial" art="boss" name="Fight a boss" tells="Alone, one minute" ready={ready} onClick={() => onStart("trial")} />
-          <ModeCard go="show" art="show" name="Boss show" tells="All three in a row" ready={ready} onClick={() => onStart("full")} />
+          <ModeCard go="boss" art="show" name="Fight a boss" tells="Choose one of three" ready={ready} onClick={onBoss} />
           <ModeCard go="practice" art="practice" name="Practice" tells="Dummy, or a bot" ready={ready} onClick={onPractice} />
         </div>
       )}

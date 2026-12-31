@@ -34,6 +34,8 @@ export interface Law {
   heals?: number;
   /** Multiplies what the words of the rival cost. */
   tax?: number;
+  /** What it does against a boss instead, where nothing gives health back. */
+  solo?: { tells: string; takes: number };
 }
 /** One law for each painted world, in the order of WORLDS in src/engine/fx/sheets.ts. */
 export const LAWS: readonly Law[] = [
@@ -41,7 +43,7 @@ export const LAWS: readonly Law[] = [
   { name: "Law of fire", tells: "Your bare hands burn and hit three times as hard.", fists: 3 },
   { name: "Law of the deep", tells: "The rival wades through water.", pace: 0.5 },
   { name: "Law of the endless", tells: "Your words cost almost nothing.", cost: 0.25 },
-  { name: "Law of silence", tells: "The place heals its owner.", heals: 1 },
+  { name: "Law of silence", tells: "The place heals its owner.", heals: 1, solo: { tells: "What reaches you does half.", takes: 0.5 } },
   { name: "Law of fear", tells: "The rival pays half again as much for each word.", tax: 1.5 },
 ];
 

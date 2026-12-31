@@ -1,6 +1,6 @@
 import { Color, Group, MathUtils, Mesh, Object3D, Vector2, Vector3, type Material } from "three";
 import { clone as cloneBody } from "three/addons/utils/SkeletonUtils.js";
-import { BOSSES, BOSS_ORDER, type BossId, type BossSpec } from "../../shared/bosses";
+import { BOSSES, type BossId, type BossSpec } from "../../shared/bosses";
 import { cleanShout, findRepeat, ideaKey, titleOf } from "../../shared/idea";
 import { COUNTDOWN_MS, costOf, MANA, manaCost } from "../../shared/mana";
 import { CALM, cheer, filled, HYPE, spendHype, unlocked, type Hype } from "../../shared/hype";
@@ -12,7 +12,7 @@ import { isBig, resolveHit, statsFor, type Outcome } from "../../shared/power";
 import { senseOf } from "../../shared/sense";
 import type { Outfit } from "../../shared/outfit";
 import type { Attack, Recipe } from "../../shared/recipe";
-import { BOOST, BOOST_WORDS } from "../../shared/boosts";
+import { BOOST, BOOST_WORDS, boostSaid, restores } from "../../shared/boosts";
 import { EDGE, RIPOSTE } from "../../shared/duel";
 import { FIST, FISTS, itemOf } from "../../shared/items";
 import { afterOf, reasonOf } from "../../shared/reasons";
@@ -37,7 +37,7 @@ import { warmUp } from "./fx/warm";
 import { ELEMENT_COLOR, P } from "./gfx/palette";
 import { LEVELS } from "./gfx/pace";
 import { Stage } from "./gfx/stage";
-import { HudStore, type Escape, type ForgeSource, type Mode, type UsedEntry } from "./state";
+import { HudStore, type Escape, type ForgeSource, type UsedEntry } from "./state";
 import { SoloHands } from "./soloHands";
 import { SoloRealm } from "./soloRealm";
 import { releasePhotos } from "./weapons/armory-photo";
@@ -69,8 +69,8 @@ export interface GameHooks {
   onLost(): void;
 }
 
-/** After this long the trial boss loses its temper. It does not end the fight. */
-const TRIAL_SECONDS = 60;
+/** What a parry leaves of an attack that nobody dodges. */
+const BRACED = 0.4;
 /** Seconds of one step of the world, and how much a match may catch up after a hitch. */
 const STEP = 0.05, MOST_AT_ONCE = 1;
 /** What the giant screen yells while a weapon flies. The caption under it lists the tags that bosses are weak to. */
@@ -127,7 +127,6 @@ export class Game {
   /** The winning weapon keeps falling, burning or buzzing after the knockout. */
   private outro: Act | null = null;
   private returning: { word: WordMesh; key: string; t: number; to: Vector3; from: Vector3 } | null = null;
-  private clock = 0;
   private breath = 1;
   private mana: number = MANA.start;
   /** How much the crowd wants a big attack. Every boss starts it again. */
@@ -165,7 +164,7 @@ export class Game {
   private heroOffset = new Vector3();
   private pose: HeroPose = "none";
   private poseTime = 0;
-  /** Ideas from all bosses this run. The no-repeat rule spans the whole show. */
+  /** Everything said in this fight. */
   private get usedKeys() {
     return this.hud.get().used.map((u) => u.key);
   }
@@ -332,7 +331,6 @@ export class Game {
   /* ---------------- show flow ---------------- */
 
   private summon(id: BossId): void {
-    this.downs = 0;
     if (this.boss) this.stage.scene.remove(this.boss.root);
     let actor = this.actors.get(id);
     if (!actor) {
@@ -489,14 +487,17 @@ export class Game {
     else if (tries > 1) this.photograph(hero, done, tries - 1);
   }
 
-  begin(mode: Mode, bossIndex = 0): void {
-    if (mode === "full") this.cast.bringRest();
+  /** Fetches a boss before the fight. */
+  bring(id: BossId): Promise<void> {
+    return this.cast.bring(id);
+  }
+
+  begin(id: BossId): void {
     this.closet = false;
     this.clearFight();
-    const id = BOSS_ORDER[bossIndex]!;
     this.summon(id);
     this.boss.root.visible = true;
-    const hp = mode === "trial" ? 1900 : this.spec.hp;
+    const { hp } = this.spec;
     this.hero.rival = false;
     this.boosts = new Boosted(this.hero, this.runner, { root: this.weapons, particles: this.particles }, () => this.hud.set({ boosts: this.boosts?.chips ?? [] }));
     this.boosts.things = () => [...(this.forging?.anim.shown ?? []), ...(this.act && !this.staged ? [this.act.weapon.root] : []), ...[this.hands.held].filter((o) => o !== undefined)];
@@ -507,24 +508,23 @@ export class Game {
         get at() { return game().boosts?.guess.at ?? game().runner.at; },
         get vel() { return game().runner.vel; },
         get untouchable() { return game().runner.untouchable; },
-      }, marks: this.marks, particles: this.particles, sound: this.sound, cam: this.cam, weapons: this.weapons, cover: this.arena.cover,
-      ammo: () => this.ammo(), junk: () => this.junk.make(this.spec.id), hurt: (amount, from) => this.hurtHero(amount, from), warn: (way) => this.coach(way),
+      }, hero: this.runner.at, marks: this.marks, particles: this.particles, sound: this.sound, cam: this.cam, weapons: this.weapons, cover: this.arena.cover,
+      ammo: () => this.ammo(), junk: () => this.junk.make(this.spec.id), hurt: (amount, from, sure) => this.hurtHero(amount, from, sure), warn: (way) => this.coach(way),
       crashed: () => {
         this.banner("Straight into the scenery", "Dazed!", P.bulb, "Everything you say hits harder while it is down.");
         this.sound.cheer(1.2);
         this.arena.crowd.cheer(1);
       },
-    }, [0.85, 1, 1.12][bossIndex]!, bossIndex === 0);
+    });
     this.mana = MANA.start;
     this.hype = CALM;
     this.stopped = 0;
     this.drip.seconds = 0;
     this.hud.set({
-      phase: "intro", mode, mana: MANA.start, bossId: id, bossIndex, bossHp: hp, bossHpMax: hp, breath: 1, busy: null, shield: 0,
-      hp: bossIndex === 0 ? 100 : Math.min(100, this.hud.get().hp + 45),
-      used: bossIndex === 0 ? [] : this.hud.get().used, timeLeft: mode === "trial" ? TRIAL_SECONDS : null, bossLine: null, banner: null, escape: null, caught: null, anger: 0,
+      phase: "intro", mana: MANA.start, bossId: id, bossHp: hp, bossHpMax: hp, breath: 1, busy: null, shield: 0,
+      hp: 100, used: [], timeLeft: null, bossLine: null, banner: null, escape: null, caught: null, anger: 0,
     });
-    if (bossIndex === 0) this.coached = 0;
+    this.coached = 0;
     this.best = null;
     this.arena.cover.reset();
     this.runner.reset(1, SIZE.start, Math.PI);
@@ -533,7 +533,6 @@ export class Game {
     this.cam.face(Math.PI);
     this.phaseTime = 0;
     this.told = false;
-    this.clock = TRIAL_SECONDS;
     this.arena.gape = 0.12;
     this.arena.screen.show({ kind: "boss", name: this.spec.name, title: this.spec.title });
     this.arena.crowd.mood = 0.45;
@@ -647,22 +646,6 @@ export class Game {
     this.sound.intensity = 0.2;
     this.hero.rig.play(heroClips.fallen);
     this.hooks.onLost();
-  }
-
-  /** How often the hero went down against this boss. */
-  private downs = 0;
-
-  /** Back on your feet, but the boss had time to rest: a fifth of its strength returns, then less each time, so nobody is stuck forever. */
-  secondWind(): void {
-    this.hero.rig.stop(0.3);
-    const { bossHp, bossHpMax } = this.hud.get();
-    this.hud.set({ hp: 70, bossLine: null, bossHp: Math.min(bossHpMax, Math.round(bossHp + bossHpMax * ([0.2, 0.12, 0.05][this.downs++] ?? 0))) });
-    this.setPhase("fight");
-    this.moves.brain.delay(2.5);
-    this.safe = 2;
-    this.sound.intensity = 0.6;
-    this.arena.crowd.mood = 0.5;
-    this.banner("The crowd wants more", "Get up!", P.teal);
   }
 
   /* ---------------- shouting ---------------- */
@@ -801,6 +784,13 @@ export class Game {
     this.hud.set({ dry: this.hud.get().dry + 1 });
   }
 
+  /** What is lost against a boss stays lost. The word costs nothing. */
+  private incurable(name: string): void {
+    this.sound.buzz();
+    this.banner("Nothing heals you here", name, P.lip, "Try armor, a shield, or hit harder.");
+    this.hud.set({ dry: this.hud.get().dry + 1 });
+  }
+
   /** No attack at all. Nothing appears, and the breath is gone. */
   private babble(name: string): void {
     const final = this.hud.get().phase === "final";
@@ -823,6 +813,10 @@ export class Game {
     }
     if (senseOf(raw) === "nonsense") {
       this.babble(titleOf(shout));
+      return true;
+    }
+    if (restores(boostSaid(raw))) {
+      this.incurable(titleOf(shout));
       return true;
     }
     const key = ideaKey(shout);
@@ -1009,7 +1003,7 @@ export class Game {
       guard: () => {
         const { recipe } = act()!;
         if (recipe.boost) {
-          const { seconds, heals = 0, color } = BOOST[recipe.boost];
+          const { seconds } = BOOST[recipe.boost];
           // Bosses take longer than people, so boosts last longer too.
           this.boosts?.give(recipe, seconds * 1.5);
           if (recipe.boost === "fly") {
@@ -1019,14 +1013,10 @@ export class Game {
             this.hands.soar(a.entry.key, recipe);
           }
           if (recipe.boost === "blink") this.teleport();
-          if (!heals) return;
-          this.hud.set({ hp: Math.min(100, this.hud.get().hp + heals) });
-          this.popups.add(`+${heals}`, this.anchor(new Vector3()), color, 0.6);
           return;
         }
-        const s = statsFor(act()!.recipe);
-        this.hud.set({ hp: Math.min(100, this.hud.get().hp + s.heal), shield: s.shield });
-        this.popups.add(`+${s.heal}`, this.anchor(new Vector3()), "#7df0a8", 0.6);
+        this.hud.set({ shield: statsFor(recipe).shield });
+        this.popups.add("Shield", this.anchor(new Vector3()), P.teal, 0.6);
       },
     };
   }
@@ -1083,8 +1073,6 @@ export class Game {
       this.moves.brain.delay(0.8);
     }
     if (!this.moves.attacking && this.moves.dazed <= 0) this.boss.rig.play(power > 0.75 && !dull ? this.boss.clips.bigHurt : this.boss.clips.hurt);
-    const drinks = this.boosts?.drinks ?? 0;
-    if (drinks && share > 0.2) this.hud.set({ hp: Math.min(100, this.hud.get().hp + Math.max(1, Math.round((amount * drinks) / 11))) });
     if (!last) return;
     if (power > 0.95 && !dull) this.impact(0.09);
 
@@ -1116,14 +1104,9 @@ export class Game {
   }
 
   private afflict(recipe: Recipe): void {
-    // The same reasons as in a match, as far as a giant can feel them.
+    // The same reasons as in a match, as far as a giant can feel them. Only what would heal the hero is left out.
     const after = afterOf(recipe);
     if (after?.dot) this.drip = { seconds: after.seconds, amount: after.dot * 9, beat: 0 };
-    if (after?.feeds) {
-      const back = Math.max(3, Math.round(after.feeds * 24));
-      this.hud.set({ hp: Math.min(100, this.hud.get().hp + back) });
-      this.popups.add(`+${back}`, this.anchor(new Vector3()), "#7df0a8", 0.6);
-    }
     if (after?.stun && recipe.el === "none") {
       this.frozen = after.stun;
       this.moves.brain.delay(after.stun);
@@ -1170,13 +1153,14 @@ export class Game {
     this.slowFor = seconds;
   }
 
-  private hurtHero(amount: number, from: Vector3 | null): void {
+  /** `sure` finds the hero in a roll, in the air and among decoys. Shields and armor still count, and a parry takes the edge off. */
+  private hurtHero(amount: number, from: Vector3 | null, sure = false): void {
     const { phase, shield } = this.hud.get();
-    if (this.safe > 0 || phase !== "fight") return;
+    if ((this.safe > 0 && !sure) || phase !== "fight") return;
     // Mid-leap toward the boss: the hero is not standing where the blow lands.
-    if (from && this.heroOffset.lengthSq() > 1.5) return;
+    if (from && !sure && this.heroOffset.lengthSq() > 1.5) return;
     const over = this.heroBase(new Vector3()).setY(this.runner.at.y + 2.7);
-    if (from && this.runner.untouchable) {
+    if (from && !sure && this.runner.untouchable) {
       const { sharp } = this.runner;
       this.popups.add(sharp ? "Perfect dodge" : "Dodged", over, sharp ? P.bulb : P.teal, sharp ? 0.56 : 0.4);
       this.safe = 0.3;
@@ -1190,15 +1174,15 @@ export class Game {
       this.arena.crowd.cheer(0.7);
       return;
     }
-    if (from && (this.parrying > 0 || this.boosts?.has("mirror"))) return this.riposte(amount);
-    const fooled = from && this.boosts ? this.boosts.guess : null;
+    if (from && ((this.parrying > 0 && !sure) || this.boosts?.has("mirror"))) return this.riposte(amount);
+    const fooled = from && !sure && this.boosts ? this.boosts.guess : null;
     if (fooled && fooled.copy >= 0) {
       this.popups.add("Wrong one", fooled.at.clone().setY(2.7), P.teal, 0.5);
       this.boosts!.pop(fooled.copy);
       this.safe = 0.4;
       return;
     }
-    if (from && this.boosts?.has("ghost") && Math.random() < 0.6) {
+    if (from && !sure && this.boosts?.has("ghost") && Math.random() < 0.6) {
       this.popups.add("Missed", over, P.teal, 0.5);
       this.safe = 0.5;
       return;
@@ -1210,7 +1194,8 @@ export class Game {
       this.safe = 0.8;
       return;
     }
-    const taken = Math.round(amount * (this.boosts?.takes ?? 1) * this.realm.takes);
+    const braced = sure && this.parrying > 0;
+    const taken = Math.max(1, Math.round(amount * (this.boosts?.takes ?? 1) * this.realm.takes * (braced ? BRACED : 1)));
     this.realm.crack(taken);
     if (from && this.boosts?.stings) this.sting(taken * 11 * this.boosts.stings);
     const hp = Math.max(0, this.hud.get().hp - taken);
@@ -1218,6 +1203,16 @@ export class Game {
     this.popups.add(`-${taken}`, this.heroBase(new Vector3()).setY(this.runner.at.y + 2.5), P.lip, 0.5);
     this.hurtGlow = 0.75;
     this.safe = 1;
+    if (braced && hp > 0) {
+      // Both feet on the ground: it hurts, but it throws nobody over and breaks no word.
+      this.parrying = this.parryRest = 0;
+      this.mana = Math.min(MANA.full, this.mana + MANA.skill);
+      this.popups.add("Braced", over.setY(over.y + 0.7), P.tooth, 0.6);
+      this.sound.tink();
+      this.cam.shake(0.3);
+      this.freeze = 0.05;
+      return;
+    }
     this.runner.stun = 0.4;
     if (from) this.runner.knock(from, 11);
     this.sound.hurt();
@@ -1287,7 +1282,12 @@ export class Game {
   /** Spell out the escape for the first few attacks, then trust the player. */
   private coach(way: Escape): void {
     if (!way) return void this.hud.set({ escape: null });
-    if (this.hud.get().bossIndex === 0 && this.coached++ < 6) this.hud.set({ escape: way });
+    if (way === "brace") {
+      // This one is always told, because feet do not help.
+      this.say(pick(this.spec.sure), 1.6);
+      return void this.hud.set({ escape: way });
+    }
+    if (this.coached++ < 6) this.hud.set({ escape: way });
   }
 
   /** What this boss throws: its own junk, or for the Champion, your own old weapons. */
@@ -1343,9 +1343,7 @@ export class Game {
     if (this.outro?.step?.(dt)) this.endOutro();
     this.updateBoss(dt, real);
     this.updateFlow(real);
-    this.realm.update(phase === "fight" ? dt : 0, this.hero.root.position, this.facing(this.direction), this.staged, (law) => {
-      if (law.heals) this.hud.set({ hp: Math.min(100, this.hud.get().hp + law.heals) });
-    });
+    this.realm.update(phase === "fight" ? dt : 0, this.hero.root.position, this.facing(this.direction), this.staged);
 
     if (this.spec.id === "soup" && this.hud.get().phase !== "title" && Math.random() < real * 7) {
       // Steam rises behind the pot lid, never in front of the face.
@@ -1499,16 +1497,6 @@ export class Game {
         this.sting(this.drip.amount);
       }
     }
-    if (hud.timeLeft !== null && !this.stopped) {
-      this.clock -= dt;
-      this.hud.set({ timeLeft: Math.max(0, Math.ceil(this.clock)) });
-      if (this.clock <= 0) {
-        this.hud.set({ timeLeft: null });
-        this.enrage(2);
-        this.say("ENOUGH! Now I am ANGRY!", 2);
-        this.banner("Out of time", "Boss is furious", P.lip, "Faster and stronger until one of you falls.");
-      }
-    }
     // The world a power opens belongs to the player: nobody walks around in it.
     const held = this.frozen > 0 || this.stopped > 0 || this.returning !== null || this.staged;
     if (!held) this.moves.update(this.lagging * dt, false);
@@ -1577,6 +1565,13 @@ export class Game {
     const weapon = f.anim.update(Math.max(dt, 0.004), this.stage.camera.quaternion);
     if (!weapon || !f.answer) return;
     const { recipe, inventor, worldFirst, source } = f.answer;
+    if (restores(recipe.boost)) {
+      // The AI found the medicine in a new idea.
+      weapon.dispose();
+      this.forging = null;
+      this.hud.set({ busy: null });
+      return this.incurable(recipe.name);
+    }
     const final = this.hud.get().phase === "final";
     const history = this.hud.get().used;
     const guarded = this.tapes?.favorites.includes(f.entry.key) ?? false, hot = hotIn(f.entry.key, this.hot, this.usedKeys) !== null;
@@ -1836,8 +1831,7 @@ export class Game {
         this.cam.release();
         this.setPhase("fight");
         this.sound.bell();
-        if (this.hud.get().bossIndex === 0) this.banner("Your mouth is the weapon", "Say any attack", P.bulb, "A fireball. Killer bees. A flying kick. Each works only once.");
-        else this.banner("Old ideas stay used", "New ideas only", P.bulb);
+        this.banner("Your mouth is the weapon", "Say any attack", P.bulb, "A fireball. Killer bees. A flying kick. Each works only once.");
       }
     }
     // After the banner of the bell, so both can be read.
@@ -1855,7 +1849,7 @@ export class Game {
     // Nor anything this boss has trained for.
     const used = [...this.usedKeys, ...(this.tapes?.favorites ?? [])], big = this.hud.get().phase === "final" || unlocked(this.hype);
     const fresh = (list: readonly string[], n: number) => list.filter((h) => !findRepeat(ideaKey(h), used) && (big || costOf(h) !== MANA.big)).slice(0, n);
-    return this.hud.get().phase === "final" ? fresh(this.spec.hints, count) : [...fresh(this.spec.hints, count - 1), ...fresh(BOOST_WORDS, 1)];
+    return this.hud.get().phase === "final" ? fresh(this.spec.hints, count) : [...fresh(this.spec.hints, count - 1), ...fresh(BOOST_WORDS.filter((w) => !restores(boostSaid(w))), 1)];
   }
 
   get frameMs() {

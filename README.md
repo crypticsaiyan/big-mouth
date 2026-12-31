@@ -99,7 +99,7 @@ So a program that parries and dodges with perfect timing, or admits just enough 
 **Modes**
 
 - **Player against player**, with strangers or by a link to a friend. First to two knockouts, no time limit. The practice bot has three levels.
-- **Fight a boss** is one minute against one boss. **Three boss show** is Sir Rustalot, The Soup Giant and The Champion in a row. They remember you.
+- **Fight a boss.** Choose Sir Rustalot, The Soup Giant or The Champion. Each has an attack that nobody dodges: the ground turns violet, a parry softens it, and a heavy hit stops it. Nothing gives you health back, and one knockout ends the fight. They remember you.
 - **Practice.** A training dummy, where words are free and can be repeated, or a bot. The attack book lists the attacks with a scene of their own, and one tap tries them on the dummy.
 - **Request a move.** Players vote for attacks they want animated by hand. [`docs/votes.md`](docs/votes.md) tells how votes are counted without a login.
 - **Your own fighter.** Six heads, tops and legs to mix, hats, things for the back, dyes and skin colors.
@@ -148,7 +148,7 @@ What each key adds:
 
 `npx convex run hotWords:pick` fetches the hot words at once instead of waiting for the night.
 
-460 tests cover the rules, the server functions and the screens. `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` check everything, also on every push (`.github/workflows/checks.yml`). The server tests drive the real Convex functions with `convex-test`. [`docs/running.md`](docs/running.md) has the scripts that play the real game in Chrome, how to put it online, and how fast it runs.
+513 tests cover the rules, the server functions and the screens. `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` check everything, also on every push (`.github/workflows/checks.yml`). The server tests drive the real Convex functions with `convex-test`. [`docs/running.md`](docs/running.md) has the scripts that play the real game in Chrome, how to put it online, and how fast it runs.
 
 ## Where things are
 

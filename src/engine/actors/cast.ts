@@ -38,25 +38,28 @@ const SPECS: Record<BossId, WarriorSpec> = {
 
 export interface Cast {
   kit: Kit;
-  bringRest(): void;
+  /** Downloads a boss, once. Has to be done before `boss` can show it. */
+  bring(id: BossId): Promise<void>;
   boss(id: BossId): Warrior;
   /** The hero in other clothes. */
   hero(outfit: Outfit): Promise<Hero>;
 }
 
-/** Fetches everything the first frame needs. The later bosses arrive in the background while the first fight runs. */
+/** Fetches everything the first frame needs. The other bosses are fetched when somebody looks at them. */
 export async function loadCast(outfit: Outfit, first: BossId = "rustalot"): Promise<Cast & { first: Hero }> {
   const kit = await loadKit();
   const bodies = new Map<BossId, Body>();
-  const bring = async (id: BossId) => void bodies.set(id, await kit.boss(id));
+  const coming = new Map<BossId, Promise<void>>();
+  const bring = (id: BossId): Promise<void> => {
+    const known = coming.get(id);
+    if (known) return known;
+    const body = kit.boss(id).then((b) => void bodies.set(id, b));
+    coming.set(id, body);
+    // After a bad line the next click may try again.
+    body.catch(() => coming.delete(id));
+    return body;
+  };
   const hero = async (o: Outfit) => new Hero(await kit.hero(o));
   const [start] = await Promise.all([hero(outfit), bring("rustalot"), first !== "rustalot" && bring(first)]);
-  // A duel or a one-minute trial never needs the other bosses.
-  let loading = false;
-  function bringRest() {
-    if (loading) return;
-    loading = true;
-    void bring("soup").then(() => bring("champion")).catch(() => { loading = false; });
-  }
-  return { kit, bringRest, first: start, hero, boss: (id) => new Warrior({ ...SPECS[id], ...kit.build?.[id] }, bodies.get(id) ?? bodies.get("rustalot")!) };
+  return { kit, bring, first: start, hero, boss: (id) => new Warrior({ ...SPECS[id], ...kit.build?.[id] }, bodies.get(id) ?? bodies.get("rustalot")!) };
 }

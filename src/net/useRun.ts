@@ -7,7 +7,6 @@ import { hinted, senseOf } from "../../shared/sense";
 import { asAttack } from "../../shared/temper";
 import { wordWeapon } from "../../shared/wordWeapon";
 import type { ForgeAnswer, NoAnswer } from "../engine/game";
-import type { Mode } from "../engine/state";
 import { shownOutfit } from "./closet";
 import { convex, me, patient } from "./backend";
 import { noteFailure, timeShout } from "./watchdog";
@@ -19,7 +18,7 @@ const FORGE_PATIENCE = 5000;
 export const remember = (): void => localStorage.setItem("fought", "1");
 export const remembered = (): boolean => localStorage.getItem("fought") === "1";
 
-/** One show as the server sees it. Every call is fire-and-continue: the fight never waits except for a new weapon. */
+/** One boss fight as the server sees it. Every call is fire-and-continue: the fight never waits except for a new weapon. */
 export function useRun() {
   const run = useRef<Promise<Id<"runs"> | null>>(Promise.resolve(null));
 
@@ -30,9 +29,9 @@ export function useRun() {
       return work;
     };
 
-    const begin = (mode: Mode, nickname: string) => {
+    const begin = (boss: BossId, nickname: string) => {
       remember();
-      run.current = convex.mutation(api.runs.start, { me, nickname, mode, outfit: shownOutfit() }).catch(() => null);
+      run.current = convex.mutation(api.runs.start, { me, nickname, boss, outfit: shownOutfit() }).catch(() => null);
     };
 
     /** Favorites from earlier visits, if this player has been here before. */
@@ -60,7 +59,7 @@ export function useRun() {
       return { recipe: reply.recipe, inventor: reply.inventor, worldFirst: reply.worldFirst, source: reply.source };
     };
 
-    const advance = (to: BossId | "lost" | "won" | "up") =>
+    const advance = (to: "lost" | "won") =>
       void run.current.then((runId) => (runId ? convex.mutation(api.runs.advance, { runId, me, to }) : null)).catch(() => null);
 
     return { begin, study, forge, advance };

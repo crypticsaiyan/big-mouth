@@ -17,8 +17,8 @@ const shot = (n) => page.screenshot({ path: `${folder}/${mode}${phone ? "-phone"
 const card = () => page.evaluate(() => ({ title: document.querySelector("#mic-title")?.textContent ?? null, text: document.querySelector("#mic-text")?.textContent ?? null, focus: document.activeElement?.textContent?.slice(0, 30) }));
 const say = async (what) => console.log(what.padEnd(22), JSON.stringify(await card()));
 await page.goto(home);
-await page.waitForSelector("[data-go=trial]:not([disabled])");
-await page.click("[data-go=trial]");
+await page.waitForSelector("[data-go=boss]:not([disabled])");
+await page.click("[data-go=boss]"); await page.click("[data-boss=rustalot]");
 await page.waitForSelector(".mic-check");
 await page.waitForTimeout(500);
 await say("asked");

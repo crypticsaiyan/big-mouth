@@ -13,7 +13,7 @@ page.on("pageerror", (e) => errors.add(String(e.stack ?? e).slice(0, 500)));
 await page.goto(`${process.env.GAME ?? "http://localhost:5199"}/`);
 await page.waitForFunction(() => window.game, null, { timeout: 15000 });
 await page.waitForTimeout(400);
-await page.click("[data-go=trial]");
+await page.click("[data-go=boss]"); await page.click("[data-boss=rustalot]");
 await page.waitForFunction(() => document.querySelector(".phase-fight"), null, { timeout: 15000 });
 await page.evaluate(async () => {
   const { wordWeapon } = await import("/shared/wordWeapon.ts");

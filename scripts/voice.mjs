@@ -13,7 +13,7 @@ page.on("pageerror", (e) => console.log("browser:", String(e).slice(0, 300)));
 await page.goto(`${process.env.GAME ?? "http://localhost:5199"}/`);
 await page.waitForFunction(() => window.game, null, { timeout: 15000 });
 await page.waitForTimeout(500);
-await page.click("[data-go=trial]");
+await page.click("[data-go=boss]"); await page.click("[data-boss=rustalot]");
 await page.waitForSelector(".mic", { timeout: 15000 });
 await page.evaluate(() => {
   const g = window.game;

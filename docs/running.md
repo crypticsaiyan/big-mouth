@@ -18,7 +18,8 @@ Scripts that play the real game in Chrome against `npm run dev`. Each writes pic
 | `node scripts/phone.mjs <folder>` | Several thumbs at once, full screen, turning the phone, the keyboard |
 | `node scripts/pocket.mjs <folder> 844x390 tour` | Every menu as a phone shows it, with a list of what is cut off. `fight` and `duel` show the fight |
 | `node scripts/mixed.mjs <folder>` | A slow phone against a computer |
-| `node scripts/full.mjs` | The show with all three bosses |
+| `node scripts/full.mjs <url> <folder> 0.7 champion` | A whole fight against the boss you name, dodging that part of its attacks |
+| `node scripts/violet.mjs <folder> champion quake` | The boss attacks that nobody dodges, and that nothing heals |
 | `node scripts/perf.mjs` | Frame time without the 60 fps cap |
 
 ## Put it online

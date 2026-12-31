@@ -13,7 +13,7 @@ try {
     Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
   });
   await p.goto(`${process.env.GAME ?? "http://localhost:5199"}/`);
-  await p.click("[data-go=trial]:not([disabled])", { timeout: 30000 });
+  await p.click("[data-go=boss]:not([disabled])", { timeout: 30000 }); await p.click("[data-boss=rustalot]");
   await p.waitForFunction(() => window.game?.hud.get().phase !== "title", null, { timeout: 30000 });
   // From here on the clock belongs to this script, so every run ends in the same pose.
   await p.evaluate(() => {

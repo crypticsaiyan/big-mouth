@@ -45,7 +45,7 @@ describe("the math of a struggle", () => {
     expect(breakthrough(40, 26)).toBeGreaterThan(breakthrough(40, 3));
   });
   it("lets no law hurt anybody by itself", () => {
-    expect(LAWS.flatMap((l) => Object.keys(l)).filter((k) => !["name", "tells", "deals", "cost", "pace", "fists", "heals", "tax"].includes(k))).toEqual([]);
+    expect(LAWS.flatMap((l) => Object.keys(l)).filter((k) => !["name", "tells", "deals", "cost", "pace", "fists", "heals", "tax", "solo"].includes(k))).toEqual([]);
   });
   it("makes words cheap at home", () => {
     const realm = { world: worldOf(wordWeapon("domain expansion")), name: "", from: 0, until: 10, hurt: 0 };

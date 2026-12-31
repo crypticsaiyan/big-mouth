@@ -106,7 +106,7 @@ describe("nonsense in a match", () => {
 describe("nonsense against a boss", () => {
   it("is turned away before it reaches the run", async () => {
     const t = world(), asked = ai(NO);
-    const runId = await t.mutation(api.runs.start, { me: ANA, nickname: "Ana", mode: "full" });
+    const runId = await t.mutation(api.runs.start, { me: ANA, nickname: "Ana", boss: "rustalot" });
     const say = (shout: string) => t.action(api.forge.say, { runId, me: ANA, shout, final: false });
     for (const w of ["rabbit", "fridge magnet", "tax audit"]) expect(await say(w), w).toEqual({ status: "nonsense" });
     expect(asked).toHaveLength(1);
@@ -123,7 +123,7 @@ describe("the old armory", () => {
     for (const w of ["Lets Click On It", "Wet Sock", "Sock Cannon"]) await add(w);
     await add("Fine");
     expect((await t.query(api.armory.showcase)).latest).toEqual({ name: "Sock Cannon", inventor: "Old" });
-    const runId = await t.mutation(api.runs.start, { me: ANA, nickname: "Ana", mode: "full" });
+    const runId = await t.mutation(api.runs.start, { me: ANA, nickname: "Ana", boss: "rustalot" });
     expect(await t.action(api.forge.say, { runId, me: ANA, shout: "wet sock", final: false })).toEqual({ status: "nonsense" });
     expect(await t.run((ctx) => ctx.db.query("weapons").take(9))).toHaveLength(4);
   });

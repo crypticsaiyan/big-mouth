@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { BOSS_ORDER } from "../../shared/bosses";
+import { BOSS_ORDER, type BossId } from "../../shared/bosses";
 import type { HotWord } from "../../shared/hotWords";
 import { jab } from "../../shared/outfit";
 import type { GameHooks } from "../engine/game";
-import type { Mode } from "../engine/state";
 import { savedNickname } from "../net/backend";
 import { shownOutfit } from "../net/closet";
 import { useRun } from "../net/useRun";
-import { markScene } from "../net/watchdog";
+import { markScene, noteFailure } from "../net/watchdog";
 import { useMic } from "../voice/useMic";
 import type { Way } from "../net/duelLine";
 import { Actions } from "./Actions";
 import { Book } from "./Book";
+import { Bosses } from "./Bosses";
 import { Closet } from "./Closet";
 import { Cut } from "./Cut";
 import { FightMenu } from "./FightMenu";
@@ -38,12 +38,12 @@ import { useGame } from "./useGame";
 import { useAwake, useFullScreen, useKeyboardRoom } from "./usePhone";
 import { DuelCard } from "./Versus";
 
-const SHOW = ["phase", "mode", "bossIndex", "bossId", "hp", "bossHp", "bossHpMax", "duel", "busy", "used", "slow", "cut", "face", "held", "near", "boosts", "locked"] as const;
+const SHOW = ["phase", "bossId", "hp", "bossHp", "bossHpMax", "duel", "busy", "used", "slow", "cut", "face", "held", "near", "boosts", "locked"] as const;
 const NO_WORDS: HotWord[] = [];
 /** The title comes back first, then its button can have the focus. */
 const focusOn = (go: string) => setTimeout(() => document.querySelector<HTMLElement>(`[data-go="${go}"]`)?.focus());
 
-/** The whole show: title, fight, recap, next opponent. The engine owns the fight, this owns the order of events. */
+/** The whole show: title, fight, recap. The engine owns the fight, this owns the order of events. */
 export default function Show({ invited }: { /** The code in a link from a friend. */ invited?: string }) {
   const [nickname, setNickname] = useState(savedNickname);
   const [muted, setMuted] = useState(() => localStorage.getItem("muted") === "1");
@@ -55,6 +55,12 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const [learning, setLearning] = useState(false);
   const [tuning, setTuning] = useState(false);
   const [practising, setPractising] = useState(false);
+  /** The player chooses a boss, and which one is on its way. */
+  const [picking, setPicking] = useState(false);
+  const [coming, setComing] = useState<BossId | null>(null);
+  const [missing, setMissing] = useState(false);
+  /** Counts what the player started, so a boss that arrives late does not break into something else. */
+  const turn = useRef(0);
   const [reading, setReading] = useState(false);
   /** A word from the attack book, said as soon as the training begins. */
   const [wish, setWish] = useState<string | null>(null);
@@ -90,6 +96,18 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const key = useKeyNames();
   const closeBook = useCallback(() => (setReading(false), void focusOn("book")), []);
   const closePractice = useCallback(() => (setPractising(false), void focusOn("practice")), []);
+  const closeBosses = useCallback(() => {
+    turn.current++;
+    setComing(null);
+    setPicking(false);
+    focusOn("boss");
+  }, []);
+  /** They walk in while the player still chooses. */
+  const pickBoss = useCallback(() => {
+    setMissing(false);
+    setPicking(true);
+    for (const id of BOSS_ORDER) game?.bring(id).catch(() => null);
+  }, [game]);
   const closeSettings = useCallback(() => (setTuning(false), void focusOn("settings")), []);
   const closeHowTo = useCallback(() => (setLearning(false), void focusOn("howto")), []);
 
@@ -120,6 +138,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
 
   const duelNow = useCallback(
     (kind: Way, code?: string) => {
+      turn.current++;
       setCurtain(false);
       setPractising(false);
       fill();
@@ -157,38 +176,48 @@ export default function Show({ invited }: { /** The code in a link from a friend
   };
 
   const start = useCallback(
-    (mode: Mode) => {
+    async (boss: BossId) => {
       if (!game) return;
-      setCurtain(false);
+      const mine = ++turn.current;
+      // Both need the click itself, so they come before the wait.
       fill();
       game.sound.unlock();
-      run.begin(mode, nickname);
+      setMissing(false);
+      setComing(boss);
+      try {
+        await game.bring(boss);
+      } catch (error) {
+        noteFailure("graphics", error, { boss });
+        if (mine === turn.current) {
+          setComing(null);
+          setMissing(true);
+        }
+        return;
+      }
+      if (mine !== turn.current) return;
+      setComing(null);
+      setPicking(false);
+      setCurtain(false);
+      run.begin(boss, nickname);
       game.remark = jab(shownOutfit());
       game.study(null);
-      game.begin(mode);
-      void run.study().then((tapes) => game.hud.get().mode === mode && game.study(tapes));
+      game.begin(boss);
+      void run.study().then((tapes) => mine === turn.current && game.study(tapes));
     },
     [game, run, nickname, fill],
   );
 
-  const last = hud.mode === "trial" || hud.bossIndex >= BOSS_ORDER.length - 1;
-  const onward = () => {
-    if (last) {
-      if (hud.mode === "full") run.advance("won");
-      setCurtain(true);
-      return;
-    }
-    const next = hud.bossIndex + 1;
-    run.advance(BOSS_ORDER[next]!);
-    if (game) game.remark = null;
-    game?.begin("full", next);
-  };
   const toTitle = () => {
+    turn.current++;
     match.leave();
     setWish(null);
     setReading(false);
     setCurtain(false);
     game?.title();
+  };
+  const toBosses = () => {
+    toTitle();
+    pickBoss();
   };
 
   /** Against a person leaving means losing, until the last word is all that is left. */
@@ -224,7 +253,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onNext={() => duelNow("find")} onCancel={match.leave} />}
       {asking && (hud.phase === "title" || hud.phase === "recap") && !match.lobby && <Requests onBack={() => (setAsking(false), focusOn("ask"))} />}
       {hud.phase === "title" && learning && !match.lobby && <HowTo touch={touch} keyName={key} onBack={closeHowTo} />}
-      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !reading && !tuning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
+      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !picking && !reading && !tuning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onBoss={pickBoss} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
+      {hud.phase === "title" && picking && !gate && !match.lobby && <Bosses coming={coming} failed={missing} onPick={(id) => first("boss", () => void start(id))} onBack={closeBosses} />}
       {hud.phase === "title" && tuning && !gate && !match.lobby && <Settings {...choices} onMic={() => (setTuning(false), setGate({ go: () => focusOn("settings"), from: "settings" }))} onBack={closeSettings} />}
       {hud.phase === "title" && practising && !gate && !reading && !match.lobby && <Practice onTrain={() => first("practice", () => duelNow("train"))} onBot={() => first("practice", () => duelNow("bot"))} onBook={() => setReading(true)} onBack={closePractice} />}
       {reading && !gate && !match.lobby && (hud.phase === "title" || training) && <Book onTry={tryOut} onBack={closeBook} />}
@@ -243,16 +273,10 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {hud.phase === "recap" && game && duel && !asking && (
         <DuelCard duel={duel} onNext={() => duelNow("find")} onRematch={() => duelNow("again")} onTitle={toTitle} onAsk={() => setAsking(true)} />
       )}
-      {hud.phase === "recap" && game && !duel && !curtain && <Recap hud={hud} nextLabel={last ? "Finish" : "Next boss"} onNext={onward} />}
-      {curtain && <Finale hud={hud} onAgain={() => start(hud.mode)} onFull={() => start("full")} onTitle={toTitle} />}
+      {hud.phase === "recap" && game && !duel && !curtain && <Recap hud={hud} onNext={() => (run.advance("won"), setCurtain(true))} />}
+      {curtain && <Finale hud={hud} onAgain={() => void start(hud.bossId)} onOther={toBosses} onTitle={toTitle} />}
       {hud.phase === "lost" && game && (
-        <Lost
-          onUp={() => {
-            run.advance("up");
-            game.secondWind();
-          }}
-          onQuit={toTitle}
-        />
+        <Lost hud={hud} onAgain={() => void start(hud.bossId)} onOther={toBosses} onQuit={toTitle} />
       )}
       {playing && hud.phase !== "ko" && (
         <FightMenu

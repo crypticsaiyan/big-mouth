@@ -24,16 +24,15 @@ export async function ownRun(ctx: MutationCtx, runId: Id<"runs">, me: string): P
 }
 
 export const start = mutation({
-  args: { me: v.string(), nickname: v.string(), mode: v.union(v.literal("trial"), v.literal("full")), outfit: v.optional(outfitValidator) },
-  handler: async (ctx, { me, nickname, mode, outfit }) => {
+  args: { me: v.string(), nickname: v.string(), boss: bossValidator, outfit: v.optional(outfitValidator) },
+  handler: async (ctx, { me, nickname, boss, outfit }) => {
     await guest(ctx, me);
     await limits.limit(ctx, "runPlayer", { key: me, throws: true });
     const runId = await ctx.db.insert("runs", {
       playerKey: me,
       nickname: safeNickname(nickname),
-      mode,
       state: "live",
-      bossId: "rustalot",
+      bossId: boss,
       usedKeys: [],
       damage: 0,
       ...(outfit ? { outfit } : {}),
@@ -119,20 +118,15 @@ const fell = async (ctx: MutationCtx, run: Doc<"runs">) =>
       .take(200)
   ).some((s) => s.final);
 
-/** Moves the show along: next boss, a loss, or the end. */
+/** How the fight ended. */
 export const advance = mutation({
-  args: { runId: v.id("runs"), me: v.string(), to: v.union(bossValidator, v.literal("lost"), v.literal("won"), v.literal("up")) },
+  args: { runId: v.id("runs"), me: v.string(), to: v.union(v.literal("lost"), v.literal("won")) },
   handler: async (ctx, { runId, me, to }) => {
     const run = await ownRun(ctx, runId, me);
-    // Only getting up brings a finished run back.
-    if (run.state !== "live" && to !== "up") return;
-    if (to === "lost" || to === "won" || to === "up") {
-      // The boss lives in the browser. A win counts once the fight log has seen it fall.
-      if (to === "won" && !(await fell(ctx, run))) return;
-      await ctx.db.patch("runs", runId, { state: to === "up" ? "live" : to });
-      if (to === "lost") await tapeRun(ctx, run, false);
-      return;
-    }
-    await ctx.db.patch("runs", runId, { bossId: to, state: "live" });
+    if (run.state !== "live") return;
+    // The boss lives in the browser. A win counts once the fight log has seen it fall.
+    if (to === "won" && !(await fell(ctx, run))) return;
+    await ctx.db.patch("runs", runId, { state: to });
+    if (to === "lost") await tapeRun(ctx, run, false);
   },
 });

@@ -78,7 +78,7 @@ describe("hot words", () => {
     expect((await t.query(api.hotWords.today)).map((h) => h.word)).toEqual(["shark", "robot", "storm", "horse"]);
     expect(JSON.parse(calls[0]!.body)).toMatchObject({ sources: ["news"], tbs: "qdr:d" });
     // Said in a fight, it is there at once and hits harder.
-    const before = calls.length, runId = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", mode: "trial" });
+    const before = calls.length, runId = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", boss: "rustalot" });
     expect(await t.action(api.forge.say, { runId, me: ME, shout: "robot punch", final: false })).toMatchObject({ status: "ready" });
     expect(calls).toHaveLength(before);
   });
@@ -127,14 +127,14 @@ describe("bosses remember", () => {
       "/document": (body: string) => (notes.push((JSON.parse(body) as { content: string }).content), { id: "x" }),
       "/search": () => ({ results: notes.map((chunk) => ({ chunk })) }),
     });
-    const first = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", mode: "trial" });
+    const first = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", boss: "rustalot" });
     expect(await t.action(api.tapes.study, { runId: first, me: ME })).toEqual({ fights: 0, favorites: [] });
     await t.action(api.forge.say, { runId: first, me: ME, shout: "fire punch", final: false });
     await t.mutation(api.runs.advance, { runId: first, me: ME, to: "lost" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(notes).toEqual([expect.stringMatching(/^user: I fought Sir Rustalot and lost\. My attacks: fire punch\. Tape [a-z0-9]+\.$/)]);
 
-    const second = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", mode: "trial" });
+    const second = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", boss: "rustalot" });
     expect(await t.action(api.tapes.study, { runId: second, me: ME })).toEqual({ fights: 1, favorites: ["fire punch"] });
     await t.action(api.forge.say, { runId: second, me: ME, shout: "fire punch", final: false });
     const [a, b] = await t.run((ctx) => ctx.db.query("shots").collect());
@@ -153,7 +153,7 @@ describe("bosses remember", () => {
     const t = world();
     internet({ "/ns/": { results: [] } });
     for (const me of [ME, ME, OTHER]) {
-      const runId = await t.mutation(api.runs.start, { me, nickname: "Priya", mode: "trial" });
+      const runId = await t.mutation(api.runs.start, { me, nickname: "Priya", boss: "rustalot" });
       await t.action(api.forge.say, { runId, me, shout: "fire punch", final: false });
     }
     await t.action(api.tapes.forget, { me: ME });
@@ -165,7 +165,7 @@ describe("bosses remember", () => {
   it("fights on when the memory is away or has no key", async () => {
     const t = world();
     internet({});
-    const runId = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", mode: "trial" });
+    const runId = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", boss: "rustalot" });
     expect(await t.action(api.tapes.study, { runId, me: ME })).toBeNull();
     vi.stubEnv("SUPERMEMORY_API_KEY", "");
     expect(await t.action(api.tapes.study, { runId, me: ME })).toBeNull();

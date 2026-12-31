@@ -29,7 +29,7 @@ try {
   const open = async (voice) => {
     if (voice) await p.addInitScript(() => sessionStorage.setItem("voice", "type"));
     await p.goto(`${process.env.GAME ?? "http://localhost:5199"}/`);
-    await p.waitForSelector("[data-go=trial]:not([disabled])", { timeout: 40000 });
+    await p.waitForSelector("[data-go=boss]:not([disabled])", { timeout: 40000 });
     await p.waitForTimeout(900);
   };
   if (part === "tour") {
@@ -39,7 +39,7 @@ try {
     await open(false);
     await p.tap(".open-closet"); await p.waitForTimeout(900); await look("closet");
     await open(false);
-    await p.tap("[data-go=trial]"); await p.waitForTimeout(500); await look("mic");
+    await p.tap("[data-go=boss]"); await p.waitForTimeout(500); await look("bosses"); await p.tap("[data-boss=rustalot]"); await p.waitForTimeout(500); await look("mic");
     await open(true);
     await p.tap("[data-go=friend]"); await p.waitForTimeout(2500); await look("lobby");
   } else {
@@ -48,7 +48,10 @@ try {
       await p.evaluate(() => (window.game.stage.speed.held = true));
       await p.tap("[data-go=friend]"); await p.waitForTimeout(1500);
       await p.locator(".lobby button", { hasText: /bot/i }).first().tap();
-    } else await p.tap("[data-go=trial]");
+    } else {
+      await p.tap("[data-go=boss]");
+      await p.tap("[data-boss=rustalot]");
+    }
     await p.waitForFunction(() => window.game.hud.get().phase === "intro", null, { timeout: 30000 }); await p.waitForTimeout(900); await look(`${part}-intro`);
     await p.waitForFunction(() => window.game.hud.get().phase === "fight", null, { timeout: 30000 }); await p.waitForTimeout(700); await look(`${part}-start`);
     await p.waitForTimeout(3500); await look(`${part}-hints`);

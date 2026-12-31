@@ -6,8 +6,7 @@ import type { Recipe } from "../../shared/recipe";
 
 export type Phase = "title" | "intro" | "fight" | "final" | "ko" | "recap" | "lost";
 /** How to get out of the attack that is coming. */
-export type Escape = "jump" | "dodge" | "roll" | "parry" | "red" | null;
-export type Mode = "trial" | "full";
+export type Escape = "jump" | "dodge" | "roll" | "parry" | "red" | "brace" | null;
 
 export interface UsedEntry {
   key: string;
@@ -29,9 +28,7 @@ export type ForgeSource = "starter" | "armory" | "forged" | "word";
 
 export interface Hud {
   phase: Phase;
-  mode: Mode;
   bossId: BossId;
-  bossIndex: number;
   hp: number;
   bossHp: number;
   bossHpMax: number;
@@ -75,6 +72,7 @@ export interface Hud {
   /** Counts hits of the hands, so the crosshair can answer each one. */
   hit: number;
   used: UsedEntry[];
+  /** Seconds for the last word of a match. */
   timeLeft: number | null;
   banner: { id: number; top: string; text: string; tone: string; sub?: string; /** A new weapon's name goes to the corner, away from the fight. */ quiet?: boolean } | null;
   /** Film lettering over the picture while a power plays. */
@@ -125,7 +123,7 @@ export interface DuelHud {
 const NONE: readonly Reason[] = [];
 export const COLD: Fever = { fill: 0, ready: false, spent: false, used: 0 };
 export const freshHud = (): Hud => ({
-  phase: "title", mode: "trial", bossId: "rustalot", bossIndex: 0, hp: 100, bossHp: 1, bossHpMax: 1, breath: 1, mana: 0, rivalMana: 0, rivalBreath: 1, hype: COLD, rivalHype: COLD, shut: 0, stopped: null, price: 1, dry: 0, charge: null, struggle: null, realm: null, ails: NONE, rivalAils: NONE, slow: false, shield: 0, boosts: [], rivalBoosts: [], edge: false,
+  phase: "title", bossId: "rustalot", hp: 100, bossHp: 1, bossHpMax: 1, breath: 1, mana: 0, rivalMana: 0, rivalBreath: 1, hype: COLD, rivalHype: COLD, shut: 0, stopped: null, price: 1, dry: 0, charge: null, struggle: null, realm: null, ails: NONE, rivalAils: NONE, slow: false, shield: 0, boosts: [], rivalBoosts: [], edge: false,
   busy: null, held: null, near: null, hit: 0, used: [], timeLeft: null, banner: null, cut: null, bossLine: null, escape: null, anger: 0, guards: [], locked: true, face: null, caught: null, fps: 60, duel: null,
 });
 

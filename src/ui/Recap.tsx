@@ -2,8 +2,8 @@ import { BOSSES } from "../../shared/bosses";
 import type { Hud } from "../engine/state";
 
 /** What you said, in order, and how much it hurt. */
-export function Recap({ hud, nextLabel, onNext }: { hud: Pick<Hud, "used" | "bossId">; nextLabel: string; onNext(): void }) {
-  const said = hud.used.filter((u) => u.bossId === hud.bossId);
+export function Recap({ hud, onNext }: { hud: Pick<Hud, "used" | "bossId">; onNext(): void }) {
+  const said = hud.used;
   const top = Math.max(1, ...said.filter((u) => !u.final).map((u) => u.damage));
   const firsts = said.filter((u) => u.worldFirst).length;
   return (
@@ -19,21 +19,22 @@ export function Recap({ hud, nextLabel, onNext }: { hud: Pick<Hud, "used" | "bos
           </li>
         ))}
       </ol>
-      <button className="btn btn-main" onClick={onNext} autoFocus>{nextLabel}</button>
+      <button className="btn btn-main" onClick={onNext} autoFocus>Finish</button>
     </section>
   );
 }
 
-/** Zero health is not the end of the show, just an embarrassing moment in it. */
-export function Lost({ onUp, onQuit }: { onUp(): void; onQuit(): void }) {
+/** Zero health is the end. The next try starts from the beginning. */
+export function Lost({ hud, onAgain, onOther, onQuit }: { hud: Pick<Hud, "bossId" | "bossHp" | "bossHpMax">; onAgain(): void; onOther(): void; onQuit(): void }) {
   return (
     <section className="card lost" aria-label="Knocked down">
       <h2 className="verdict verdict-lost">Speechless</h2>
-      <p className="card-sub">Get back up. The boss has caught its breath, and everything you said stays spent.</p>
+      <p className="card-sub">{BOSSES[hud.bossId].name} wins, with {Math.max(1, Math.round((hud.bossHp / hud.bossHpMax) * 100))}% of its health left. Nobody gets up from this one.</p>
       <div className="row">
-        <button className="btn btn-main" onClick={onUp} autoFocus>Get up</button>
-        <button className="btn" onClick={onQuit}>Walk away</button>
+        <button className="btn btn-main" onClick={onAgain} autoFocus>Try again</button>
+        <button className="btn" onClick={onOther}>Another boss</button>
       </div>
+      <p className="card-links"><button onClick={onQuit}>Back to the title</button></p>
     </section>
   );
 }

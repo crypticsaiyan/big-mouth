@@ -15,6 +15,8 @@ export interface Ground {
   id: string;
   world: number;
   name: string;
+  /** Read instead of what the law says. */
+  tells?: string;
   mine: boolean;
   /** Seconds. */
   left: number;
@@ -64,7 +66,7 @@ export class Turf {
       this.domain.view.update(dt, stage.camera.position, on.owner, on.left);
     }
     const left = on ? Math.ceil(on.left) : 0, old = hud.get().realm, whole = on ? Math.max(0, 1 - on.hurt / REALM.breaks) : 1;
-    if (old?.id !== on?.id || old?.left !== left || old?.whole !== whole) hud.set({ realm: on && { id: on.id, name: on.name, law: LAWS[on.world]!.name, tells: LAWS[on.world]!.tells, mine: on.mine, left, whole } });
+    if (old?.id !== on?.id || old?.left !== left || old?.whole !== whole) hud.set({ realm: on && { id: on.id, name: on.name, law: LAWS[on.world]!.name, tells: on.tells ?? LAWS[on.world]!.tells, mine: on.mine, left, whole } });
   }
 
   clear(): void {

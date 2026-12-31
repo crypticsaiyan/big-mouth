@@ -22,7 +22,7 @@ const run = async (id) => {
   await p.screenshot({ path: `${dir}/c-${id}-1.png` });
   await p.click(".closet .btn-main");
   await p.waitForTimeout(900);
-  await p.click("[data-go=trial]");
+  await p.click("[data-go=boss]"); await p.click("[data-boss=rustalot]");
   await p.waitForFunction(() => document.querySelector(".phase-fight"), null, { timeout: 15000 });
   await p.waitForTimeout(900);
   await p.screenshot({ path: `${dir}/c-${id}-2.png` });

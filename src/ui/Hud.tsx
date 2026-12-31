@@ -144,7 +144,6 @@ export function Hud({ store, nickname, voice = false, touch = false }: { store: 
             <Meters store={store} />
             <Boosts chips={hud.boosts} edge={hud.edge} />
           </div>
-          {hud.timeLeft !== null && <div className={`clock ${hud.timeLeft <= 10 ? "clock-hot" : ""}`}>{hud.timeLeft}</div>}
           <div className="plate plate-boss">
             <div className="hype"><div className="plate-face"><img src={`/cards/${hud.bossId}.webp`} alt="" /></div></div>
             <span className="plate-name">{boss.name}{hud.anger > 0 && <b className="anger" aria-label={`Strengthened ${hud.anger} times`}>{"\u25c6".repeat(hud.anger)}</b>}</span>
@@ -167,7 +166,7 @@ export function Hud({ store, nickname, voice = false, touch = false }: { store: 
         </aside>
       )}
       {hud.escape && hud.phase === "fight" && (
-        <div className="jump-hint">{hud.escape === "jump" ? <>Jump <kbd>Space</kbd></> : hud.escape === "roll" ? <>Roll <kbd>Shift</kbd></> : hud.escape === "parry" ? <>Parry <kbd>F</kbd></> : hud.escape === "red" ? <>Get out of the red</> : <>Get out of the way</>}</div>
+        <div className={`jump-hint ${hud.escape === "brace" ? "jump-hint-sure" : ""}`}>{hud.escape === "jump" ? <>Jump <kbd>Space</kbd></> : hud.escape === "roll" ? <>Roll <kbd>Shift</kbd></> : hud.escape === "parry" ? <>Parry <kbd>F</kbd></> : hud.escape === "red" ? <>Get out of the red</> : hud.escape === "brace" ? <>No dodging! Parry <kbd>F</kbd></> : <>Get out of the way</>}</div>
       )}
       {live && !hud.locked && <i key={hud.hit} className={`cross ${hud.duel ? "" : "cross-low"} ${hud.hit ? "cross-hit" : ""}`} aria-hidden="true" />}
       {hud.charge && hud.phase === "fight" && <Countdown charge={hud.charge} solo={!hud.duel} answer={hud.hype.ready} />}

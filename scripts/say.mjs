@@ -6,7 +6,7 @@ const p = await b.newPage({ viewport: { width: 1440, height: 810 } });
 await p.addInitScript(() => sessionStorage.setItem("voice", "type"));
 p.on("pageerror", e => console.log("PAGE ERROR", String(e).slice(0, 300)));
 await p.goto(url); await p.waitForFunction(() => window.game); await p.waitForTimeout(500);
-await p.click("[data-go=trial]");
+await p.click("[data-go=boss]"); await p.click("[data-boss=rustalot]");
 await p.waitForFunction(() => window.game.hud.get().phase === "fight", null, { timeout: 20000 });
 await p.evaluate(() => { setInterval(() => { const h = window.game.hud.get(); window.game.moves.brain.delay(3); if (h.hp < 60) window.game.hud.set({ hp: 100 }); }, 100); });
 let i = 0;

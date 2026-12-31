@@ -89,12 +89,11 @@ kbd { display: inline-block; text-shadow: none; min-width: 1.6em; text-align: ce
 .played { justify-self: start; color: var(--lilac); text-shadow: 0 1px 3px var(--ink); }
 .played strong { color: var(--cream); }
 /* One card for each way to play */
-.modes { grid-area: modes; display: grid; grid-template-columns: 1.75fr repeat(4, 1fr); gap: 0.9rem; height: min(15rem, 32vh); }
+.modes { grid-area: modes; display: grid; grid-template-columns: 1.75fr repeat(3, 1.2fr); gap: 0.9rem; height: min(15rem, 32vh); }
 .mode { --a: #ffb300; --b: #ffcf1f; position: relative; isolation: isolate; overflow: hidden; min-width: 0; padding: 0; border: 0; border-radius: 1.1rem; background: repeating-conic-gradient(from 4deg at 62% 78%, var(--a) 0 9deg, var(--b) 9deg 18deg); box-shadow: 0 0.5rem 0 color-mix(in srgb, var(--a) 55%, #000), 0 1rem 1.6rem rgb(0 0 0 / 0.35); text-align: left; transition: transform 0.22s var(--out), box-shadow 0.22s var(--out); animation: rise 0.5s backwards var(--out); }
-.mode:nth-child(2) { animation-delay: 0.05s; } .mode:nth-child(3) { animation-delay: 0.1s; } .mode:nth-child(4) { animation-delay: 0.15s; } .mode:nth-child(5) { animation-delay: 0.2s; }
+.mode:nth-child(2) { animation-delay: 0.05s; } .mode:nth-child(3) { animation-delay: 0.1s; } .mode:nth-child(4) { animation-delay: 0.15s; }
 .mode-friend { --a: #1fae4b; --b: #35c960; }
 .mode-boss { --a: #d81f3a; --b: #f23a4d; }
-.mode-show { --a: #6a35dd; --b: #8450f2; }
 .mode-practice { --a: #0f93dd; --b: #27adf2; }
 .mode img { position: absolute; z-index: -1; right: 50%; translate: 50% 0; bottom: 14%; height: 88%; transition: transform 0.3s var(--out); transform-origin: 50% 100%; }
 .mode-player img { right: 34%; bottom: 0; height: 104%; }
@@ -330,6 +329,8 @@ button.option:hover { background: color-mix(in srgb, var(--deep) 88%, #fff); }
 @media (min-width: 761px) { .show:has(.plate-rival):has(.banner:not(.banner-quiet)) .boss-line { visibility: hidden; } }
 @keyframes pop { from { transform: scale(0.7); opacity: 0; } }
 .jump-hint { position: absolute; left: 0; right: 0; top: 40%; text-align: center; text-transform: uppercase; color: var(--cream); font-size: clamp(2rem, 4.6vw, 3.4rem); -webkit-text-stroke: 0.2em var(--lip); paint-order: stroke fill; animation: throb 0.16s infinite alternate; pointer-events: none; }
+/* Violet, like the ground under an attack that nobody dodges. */
+.jump-hint-sure { -webkit-text-stroke-color: #6a1fd0; }
 .jump-hint kbd { font-size: 0.62em; vertical-align: 0.14em; -webkit-text-stroke: 0; }
 .count { position: absolute; left: 0; right: 0; top: 14%; text-align: center; font-size: min(11rem, 30vw); color: var(--orange); -webkit-text-stroke: 0.14em var(--ink); paint-order: stroke fill; pointer-events: none; animation: slam 0.25s both var(--out); }
 .show:has(.count) .banner { top: 38%; }
@@ -422,6 +423,17 @@ button.option:hover { background: color-mix(in srgb, var(--deep) 88%, #fff); }
 .card-links button, .card-links a { color: var(--lilac); background: none; border: 0; border-radius: 0.6rem; box-shadow: inset 0 0 0 2px var(--line); padding: 0.55rem 1.05rem 0.6rem; font-size: 0.98rem; line-height: 1.1; text-decoration: none; }
 
 /* Lobby, practice, rules, requests */
+.bosses { width: min(46rem, calc(100vw - 28px)); }
+.sure { color: #cf93ff !important; }
+.boss-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.9rem; }
+.boss-list .mode { height: 15rem; }
+/* As wide as the card, so the straight edges of the portrait never show. */
+.boss-list .mode img { right: 0; translate: none; top: 0; bottom: auto; width: 100%; height: auto; }
+.boss-list .mode > span { left: 0.9rem; right: 0.5rem; }
+.boss-rustalot { --a: #d8761a; --b: #f29a34; }
+.boss-soup { --a: #1fae4b; --b: #35c960; }
+.boss-champion { --a: #6a35dd; --b: #8450f2; }
+.boss-fail { margin: 1rem 0 0; color: var(--lip); }
 .practice > .btn { display: flex; width: 100%; margin: 0.8rem 0 0; }
 .practice h2 { margin-bottom: 1.2rem; }
 .lobby-link { background: var(--deep); border-radius: var(--round); padding: 0.8rem 1rem 0.85rem; margin: 0 0 1.25rem; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; font-size: 1.1rem; }

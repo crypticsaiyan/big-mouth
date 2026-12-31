@@ -12,11 +12,11 @@ try {
   await p.addInitScript(() => sessionStorage.setItem("voice", "type"));
   const t0 = Date.now();
   await p.goto(process.env.URL ?? `${process.env.GAME ?? "http://localhost:5199"}/`);
-  await p.waitForSelector("[data-go=trial]:not([disabled])");
+  await p.waitForSelector("[data-go=boss]:not([disabled])");
   const load = Date.now() - t0;
   const cdp = await p.context().newCDPSession(p);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(slow) });
-  await p.click("[data-go=trial]");
+  await p.click("[data-go=boss]"); await p.click("[data-boss=rustalot]");
   await p.waitForSelector(".bubble input", { timeout: 30000 });
   const memory = async () => {
     await cdp.send("HeapProfiler.collectGarbage");

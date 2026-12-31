@@ -21,6 +21,8 @@ export interface BossSpec {
   /** Said when your word helps them instead. */
   gifts: string[];
   finalWord: string;
+  /** Said while the attack comes that nobody can dodge. */
+  sure: string[];
   /** Things the house crowd yells when you go quiet. All are in the starter armory. */
   hints: string[];
 }
@@ -57,6 +59,7 @@ export const BOSSES: Record<BossId, BossSpec> = {
     },
     hurt: ["OOF!", "My knees!", "CLANG!", "That was my good side!", "Who THROWS that?"],
     gifts: ["For ME? How chivalrous!", "Delicious. I feel factory new!", "Your kindness is noted. And useless."],
+    sure: ["This one has your NAME on it!", "Run! It knows where you live!"],
     finalWord: "Mercy! Or at least... something tasteful!",
     hints: ["water cannon", "lightning strike", "acid spray", "thunder punch", "sledgehammer", "electric kick"],
   },
@@ -90,6 +93,7 @@ export const BOSSES: Record<BossId, BossSpec> = {
     },
     hurt: ["SPLOSH!", "My broth!", "You spilled me!", "That was a good noodle!", "BLORP!"],
     gifts: ["Mmm! A garnish!", "You are SEASONING me!", "Second helping, please!"],
+    sure: ["BOILING OVER!", "Soup for EVERYONE!"],
     finalWord: "I'm... going... lukewarm...",
     hints: ["ice spikes", "ice punch", "blizzard", "frost breath", "ice arrow", "body slam"],
   },
@@ -108,6 +112,7 @@ export const BOSSES: Record<BossId, BossSpec> = {
     resistLines: { money: "I sleep on that.", sport: "I INVENTED that." },
     hurt: ["My jaw!", "That wasn't in the tapes!", "Not the teeth!", "Who writes your material?!", "OW! Good one!"],
     gifts: ["Fan mail! I love it!", "Even YOU cheer for me!", "I will sign that later."],
+    sure: ["Dodge THIS. Oh wait. You can't.", "Now EVERYONE listens to me!"],
     finalWord: "Say it. Say something nobody has EVER said.",
     hints: ["sonic boom", "shadow slash", "uppercut", "poison gas", "shadow punch", "rocket launcher"],
   },

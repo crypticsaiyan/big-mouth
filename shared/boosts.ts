@@ -141,5 +141,8 @@ export const boostShare = (on: Iterable<Boost>, what: "drinks" | "stings"): numb
   return all;
 };
 
+/** Gives health back. Against a boss nothing does. */
+export const restores = (b: Boost | null | undefined): boolean => !!b && !!(BOOST[b].heals || BOOST[b].drinks);
+
 /** What the crowd yells between two attacks. */
 export const BOOST_WORDS = ["wings", "energy drink", "iron armor", "health potion", "super saiyan", "invisibility cloak", "uno reverse", "slow motion", "grow giant", "decoy", "vampire", "jetpack", "pogo stick", "cactus suit", "teleport"] as const;

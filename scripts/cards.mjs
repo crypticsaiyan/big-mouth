@@ -10,7 +10,7 @@ for (const id of ["toon", "blocks", "anime", "legend"]) {
   await page.goto(`${process.env.GAME ?? "http://localhost:5199"}/?look=${id}`);
   await page.waitForFunction(() => window.game, null, { timeout: 30000 });
   await page.waitForTimeout(1200);
-  await page.click("[data-go=trial]");
+  await page.click("[data-go=boss]"); await page.click("[data-boss=rustalot]");
   await page.waitForFunction(() => document.querySelector(".phase-fight"), null, { timeout: 15000 });
   await page.evaluate(() => {
     const g = window.game;
