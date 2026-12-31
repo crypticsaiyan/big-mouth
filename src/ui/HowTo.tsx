@@ -47,6 +47,7 @@ export function HowTo({ touch, keyName, onBack }: Props) {
           <li><b>Only once.</b> A used idea is gone for both of you. Repeat it and it hurts you.</li>
           <li><b>Leave the red.</b> The ground turns red where a blow will land.</li>
           <li><b>Mind your mana.</b> Words cost mana. Time, punches and parries bring it back.</li>
+          <li><b>Make combos.</b> Soak them, then say lightning. The attack book lists all five.</li>
           <li><b>Earn your mega.</b> Fight well to fill the hype meter, then shout something huge, like "black hole".</li>
         </ol>
         <h3>Controls</h3>

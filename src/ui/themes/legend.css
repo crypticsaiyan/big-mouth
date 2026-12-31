@@ -44,7 +44,7 @@
   & .plate-face { border: 1px solid var(--orange); border-radius: 50%; background: #2a241b; }
   & .clock { background: none; font-size: 2.4rem; text-shadow: 0 1px 10px #000; }
   & .clock-hot { color: #ff8a76; }
-  & .spent h2, & .spent li, & .spent p { background: none; padding: 2px 0; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
+  & .spent h2, & .spent li, & .spent p { background: linear-gradient(90deg, rgb(9 8 7 / 0.78) 60%, transparent); padding: 3px 30px 4px 10px; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
   & .spent h2 { color: var(--orange); }
   & .spent li.caught { color: #ff8a76; }
   & .spent s { text-decoration-thickness: 1px; }

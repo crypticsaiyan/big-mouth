@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Game } from "../engine/game";
-import { DuelLine } from "../net/duelLine";
+import { DuelLine, type Way } from "../net/duelLine";
 import { remember } from "../net/useRun";
 import { noteFailure } from "../net/watchdog";
 
 /** How long a stranger may take to appear before the practice bot steps in. */
 export const PATIENCE = 9;
-export type Lobby = { kind: "find" | "host" | "join" | "again"; code: string; error: string; previous?: Id<"duels"> };
+export type Lobby = { kind: Way; code: string; error: string; previous?: Id<"duels"> };
 
 /** A second tab must not take over the controls or cancel the first tab's match. */
 function claim(): Promise<(() => void) | null> {
@@ -59,7 +59,7 @@ export function useDuel(game: Game | null, nickname: string) {
   const begin = useCallback(
     async (kind: Lobby["kind"], code = "", resume?: Id<"duels">) => {
       if (!game) return;
-      const last = line.current, bot = last?.score?.bot ?? false;
+      const last = line.current, bot = last?.score?.bot ?? false, dummy = last?.score?.training ?? false;
       const previous = kind === "again" && !bot ? last?.duelId ?? history.state?.duel?.previous : undefined;
       if (kind === "find") last?.decline();
       // Moving straight from one lobby to another keeps the same lock.
@@ -78,7 +78,7 @@ export function useDuel(game: Game | null, nickname: string) {
       if (asked !== turn.current) {
         // A late reply must not forfeit a seat another tab has already reclaimed.
         if (!made || resume) return made?.close(false);
-        if (kind === "host" || kind === "find") return made.close();
+        if (kind !== "join" && kind !== "again") return made.close();
         const cleanup = await claim().catch(() => null);
         made.close(!!cleanup);
         return cleanup?.();
@@ -91,7 +91,8 @@ export function useDuel(game: Game | null, nickname: string) {
       history.replaceState({ duel: { kind, id: made.duelId, previous } }, "", "/");
       line.current = made;
       setLobby({ kind, code: made.code, error: "", previous });
-      if (kind === "again" && bot) made.invite();
+      // The server only listens while the other seat is empty, so asking again after a reload changes nothing.
+      if (kind === "bot" || kind === "train" || (kind === "again" && bot)) made.invite(kind === "train" || dummy);
       let going = false;
       made.onScore = (score) => {
         if (score.state === "waiting") {

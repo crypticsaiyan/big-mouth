@@ -11,14 +11,18 @@ import { shownOutfit } from "../net/closet";
 import { useRun } from "../net/useRun";
 import { markScene } from "../net/watchdog";
 import { useMic } from "../voice/useMic";
+import type { Way } from "../net/duelLine";
+import { Book } from "./Book";
 import { Closet } from "./Closet";
 import { CrowdBadge } from "./CrowdBadge";
 import { Cut } from "./Cut";
+import { FightMenu } from "./FightMenu";
 import { Finale } from "./Finale";
 import { Hud } from "./Hud";
 import { Lobby } from "./Lobby";
 import { MicCheck } from "./MicCheck";
 import { Mouthpiece } from "./Mouthpiece";
+import { Practice } from "./Practice";
 import { Lost, Recap } from "./Recap";
 import { Requests } from "./Requests";
 import { ThumbPad } from "./ThumbPad";
@@ -44,6 +48,10 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const [dressing, setDressing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [learning, setLearning] = useState(false);
+  const [practising, setPractising] = useState(false);
+  const [reading, setReading] = useState(false);
+  /** A word from the attack book, said as soon as the training begins. */
+  const [wish, setWish] = useState<string | null>(null);
   /** What starts once the player has chosen between the microphone and typing, and the button that led here. */
   const [gate, setGate] = useState<{ go(): void; from: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -74,6 +82,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
   useControls(game, fighting, playing, input);
   useAwake(touch && playing);
   const key = useKeyNames();
+  const closeBook = useCallback(() => (setReading(false), void focusOn("book")), []);
+  const closePractice = useCallback(() => (setPractising(false), void focusOn("practice")), []);
   const closeHowTo = useCallback(() => (setLearning(false), void focusOn("howto")), []);
 
   const hot = useQuery(api.hotWords.today) ?? NO_WORDS;
@@ -97,8 +107,9 @@ export default function Show({ invited }: { /** The code in a link from a friend
   }, [game, fighting, hud.busy, mine, duel !== null, touch]);
 
   const duelNow = useCallback(
-    (kind: "find" | "host" | "join" | "again", code?: string) => {
+    (kind: Way, code?: string) => {
       setCurtain(false);
+      setPractising(false);
       fill();
       void match.begin(kind, code);
     },
@@ -120,6 +131,18 @@ export default function Show({ invited }: { /** The code in a link from a friend
     greeted.current = true;
     first("player", () => duelNow("join", invited));
   }, [game, invited, duelNow, first]);
+
+  const training = duel?.training ?? false;
+  useEffect(() => {
+    if (!wish || !training || hud.phase !== "fight" || hud.busy) return;
+    const t = setTimeout(() => (game?.shout(wish), setWish(null)), 350);
+    return () => clearTimeout(t);
+  }, [game, wish, training, hud.phase, hud.busy]);
+  const tryOut = (word: string) => {
+    setReading(false);
+    setWish(word);
+    if (!training) first("book", () => duelNow("train"));
+  };
 
   const start = useCallback(
     (mode: Mode) => {
@@ -150,6 +173,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
   };
   const toTitle = () => {
     match.leave();
+    setWish(null);
+    setReading(false);
     setCurtain(false);
     game?.title();
   };
@@ -164,6 +189,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
           onBack={() => {
             if (invited) history.replaceState(null, "", "/");
             setGate(null);
+            setWish(null);
             focusOn(gate.from);
           }}
           onChoice={(v) => {
@@ -176,12 +202,13 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onNext={() => duelNow("find")} onCancel={match.leave} />}
       {asking && (hud.phase === "title" || hud.phase === "recap") && !match.lobby && <Requests onBack={() => (setAsking(false), focusOn("ask"))} />}
       {hud.phase === "title" && learning && !match.lobby && <HowTo touch={touch} keyName={key} onBack={closeHowTo} />}
-      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} />}
+      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !reading && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
+      {hud.phase === "title" && practising && !gate && !reading && !match.lobby && <Practice onTrain={() => first("practice", () => duelNow("train"))} onBot={() => first("practice", () => duelNow("bot"))} onBook={() => setReading(true)} onBack={closePractice} />}
+      {reading && !gate && !match.lobby && (hud.phase === "title" || training) && <Book onTry={tryOut} onBack={closeBook} />}
       <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} touch={touch} />
       <Cut cut={hud.cut} face={hud.face} />
       {fighting && !touch && (
         <div className="keys-corner">
-          {hud.locked && <span className="keys-new">Aim: click the arena</span>}
           <span>Speak <kbd>Enter</kbd></span>
           <span>{hud.held?.grip === "wings" ? "Dive" : hud.held ? hud.held.grip === "melee" ? "Swing" : "Shoot" : "Punch"} {hud.locked ? <kbd>{key("KeyR")}</kbd> : <kbd>Click</kbd>}</span>
           <span>Run {["KeyW", "KeyA", "KeyS", "KeyD"].map((k) => <kbd key={k}>{key(k)}</kbd>)}</span>
@@ -219,12 +246,21 @@ export default function Show({ invited }: { /** The code in a link from a friend
           onQuit={toTitle}
         />
       )}
-      <div className="corner">
+      {playing && hud.phase !== "ko" && (
+        <FightMenu
+          touch={touch} muted={muted} onMute={() => setMuted((m) => !m)} full={screen} keyName={key}
+          crowd={<CrowdBadge code={crowd.code} people={crowd.people} invite={crowd.invite} />}
+          onBook={training ? () => setReading(true) : null}
+          price={duel && !duel.bot && hud.phase === "fight" ? "Leave and lose?" : null}
+          onLeave={toTitle}
+        />
+      )}
+      {!playing && <div className="corner">
         <CrowdBadge code={crowd.code} people={crowd.people} invite={crowd.invite} />
         {/* A click leaves no focus behind, or Enter and Space would press it again instead of speaking and jumping. */}
         <button className="chip" onPointerDown={(e) => e.preventDefault()} onClick={() => setMuted((m) => !m)} aria-pressed={muted}>{muted ? "Sound off" : "Sound on"}</button>
         {screen.can && <button className="chip chip-full" onPointerDown={(e) => e.preventDefault()} onClick={screen.toggle} aria-pressed={screen.on}>{screen.on ? "Exit full screen" : "Full screen"}</button>}
-      </div>
+      </div>}
     </div>
   );
 }

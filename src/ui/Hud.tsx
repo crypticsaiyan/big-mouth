@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BOSSES } from "../../shared/bosses";
 import { MANA } from "../../shared/mana";
-import { AFTER, type Reason } from "../../shared/reasons";
+import { AFTER, COMBOS, type Reason } from "../../shared/reasons";
 import type { Chip } from "../engine/actors/boosted";
 import type { Fever, Hud as HudState } from "../engine/state";
 import { iconOf, onIcons } from "../engine/weapons/armory-icons";
@@ -34,7 +34,7 @@ export function Mana({ value, label, dry }: { value: number; label: string; dry?
   return (
     <div className="mana" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={MANA.full} aria-label={label}>
       <i style={{ transform: `scaleX(${value / MANA.full})` }} />
-      <b>{value}</b>
+      <b>{value} mana</b>
       {!!dry && <s key={dry} />}
     </div>
   );
@@ -55,6 +55,9 @@ export function Countdown({ charge, solo, answer }: { charge: NonNullable<HudSta
   );
 }
 
+/** What hits harder on somebody with this ail. */
+const nextOn = (a: Reason) => COMBOS.find((c) => c.on.includes(a))?.next;
+
 /** What makes somebody stronger, and how long it lasts. The bar runs out by itself. */
 export function Boosts({ chips, edge, ails = [], mine }: { chips: readonly Chip[]; edge?: boolean; ails?: readonly Reason[]; mine?: boolean }) {
   if (!chips.length && !edge && !ails.length) return null;
@@ -62,7 +65,7 @@ export function Boosts({ chips, edge, ails = [], mine }: { chips: readonly Chip[
     <ul className="boosts" aria-label="Boosts">
       {edge && <li className="edge">Next word +30%</li>}
       {ails.map((a) => (
-        <li key={a} className="ail" style={{ "--c": AFTER[a].color } as React.CSSProperties}>{AFTER[a].title}{mine && AFTER[a].cure && <small>{AFTER[a].cure}</small>}</li>
+        <li key={a} className="ail" style={{ "--c": AFTER[a].color } as React.CSSProperties}>{AFTER[a].title}{mine ? AFTER[a].cure && <small>{AFTER[a].cure}</small> : nextOn(a) && <small>Now: {nextOn(a)}</small>}</li>
       ))}
       {chips.map((c) => (
         <li key={c.id} style={{ "--c": c.color, "--s": `${c.seconds}s` } as React.CSSProperties}>{c.title}<i aria-hidden="true" /></li>

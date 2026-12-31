@@ -22,7 +22,7 @@ export function Lobby({ lobby, onBot, onNext, onCancel }: Props) {
   const replies = useQuery(api.signals.inbox, previous ? { duelId: previous, me } : "skip");
   const declined = replies?.some((letter) => letter.data === DECLINED);
   const link = `${location.origin}/duel/${code}`;
-  const open = code !== "" && !error;
+  const open = code !== "" && !error, alone = kind === "bot" || kind === "train";
 
   useEffect(() => {
     if (!open) return;
@@ -67,12 +67,12 @@ export function Lobby({ lobby, onBot, onNext, onCancel }: Props) {
         </>
       ) : (
         <>
-          <h2>{kind === "join" ? "Stepping into the ring" : kind === "again" ? "Rematch" : "Looking for a player"}</h2>
-          <p className="card-sub">{kind === "join" ? "Your friend is waiting." : kind === "again" ? "Waiting for the other one to agree." : left > 0 ? `A practice bot steps in after ${left} seconds.` : "Nobody around. The practice bot is putting its gloves on."}</p>
+          <h2>{kind === "join" ? "Stepping into the ring" : kind === "again" ? "Rematch" : kind === "train" ? "Training" : kind === "bot" ? "Practice fight" : "Looking for a player"}</h2>
+          <p className="card-sub">{kind === "train" ? "Somebody carries the dummy into the ring." : kind === "bot" ? "The practice bot is putting its gloves on." : kind === "join" ? "Your friend is waiting." : kind === "again" ? "Waiting for the other one to agree." : left > 0 ? `A practice bot steps in after ${left} seconds.` : "Nobody around. The practice bot is putting its gloves on."}</p>
           {kind === "find" && <i className="lobby-wait" style={{ animationDuration: `${PATIENCE}s` }} key={code} aria-hidden="true" />}
         </>
       )}
-      {kind !== "join" && open && (
+      {kind !== "join" && !alone && open && (
         <div className="levels" role="group" aria-label="How strong the bot is">
           <span>Bot</span>
           {LEVELS.map((l) => (
@@ -83,7 +83,7 @@ export function Lobby({ lobby, onBot, onNext, onCancel }: Props) {
       <div className="row">
         {declined && <button className="btn btn-main" onClick={onNext}>Next player</button>}
         {kind === "host" && open && <button className="btn btn-main" onClick={() => void share()}>{copied ? "Link copied" : "Copy the link"}</button>}
-        {kind !== "join" && open && <button className="btn" onClick={onBot}>Fight the bot</button>}
+        {kind !== "join" && !alone && open && <button className="btn" onClick={onBot}>Fight the bot</button>}
         <button className="btn" onClick={onCancel}>{error ? "Back" : "Cancel"}</button>
       </div>
     </section>

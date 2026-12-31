@@ -21,6 +21,8 @@ interface Props {
   onMic(): void;
   onAsk(): void;
   onHowTo(): void;
+  onPractice(): void;
+  onBook(): void;
 }
 
 /** Bosses remember earlier fights. Whoever does not like that is a stranger again after one click. */
@@ -37,7 +39,7 @@ function Forget() {
   );
 }
 
-export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset, onMic, onAsk, onHowTo }: Props) {
+export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDuel, onCloset, onMic, onAsk, onHowTo, onPractice, onBook }: Props) {
   const armory = useQuery(api.armory.showcase);
   const latest = armory?.latest;
   return (
@@ -54,6 +56,10 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
           <button className="btn btn-main" data-go="player" onClick={() => onDuel("find")} disabled={!ready}>
             {ready ? "Fight a player" : "Warming up"}
             <small>Online, no login</small>
+          </button>
+          <button className="btn" data-go="practice" onClick={onPractice} disabled={!ready}>
+            Practice
+            <small>Free training, or a bot</small>
           </button>
           <button className="btn" data-go="friend" onClick={() => onDuel("host")} disabled={!ready}>
             Fight a friend
@@ -73,6 +79,7 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
         </label>
         <nav>
           <button data-go="howto" onClick={onHowTo}>How to play</button>
+          <button data-go="book" onClick={onBook}>Attack book</button>
           <button data-go="show" onClick={() => onStart("full")} disabled={!ready}>Three boss show</button>
           <button data-go="ask" onClick={onAsk}>Request a move</button>
           <a href="/crowd">Join a crowd</a>

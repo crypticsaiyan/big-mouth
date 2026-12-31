@@ -51,7 +51,10 @@
   .show:has(.closet) .chip-crowd { display: none; }
   /* The last line fades, so everybody sees that there is more to scroll. */
   .card-body, .closet-body { padding-bottom: 16px; mask: linear-gradient(#000 calc(100% - 26px), transparent); }
-  .phase-fight .corner, .phase-final .corner, .phase-intro .corner { display: none; }
+  .fight-menu .chip { min-height: 40px; padding: 0 18px; opacity: 0.92; }
+  .fight-menu-list { width: min(280px, 70vw); max-height: 74dvh; overflow-y: auto; }
+  .fight-menu-list .chip { min-height: 46px; }
+  .show:has(.fight-menu.is-open) :is(.moves, .mouthpiece) { visibility: hidden; }
 }
 
 /* Sideways: health in the two upper corners, the ring in the middle stays free. */
@@ -70,10 +73,12 @@
   .hype { height: 14px; margin-top: 5px; } .hype b { font-size: 11px; line-height: 14px; }
   .kos i { width: 10px; height: 10px; }
   .guards { top: auto; bottom: -28px; right: 0; max-width: 100%; font-size: 0.8rem; }
-  .boosts { margin-top: 8px; } .boosts li { font-size: 0.8rem; padding: 3px 8px 7px; } .boosts .ail { padding: 3px 8px 4px; } .ail small { display: none; }
+  .boosts { margin-top: 8px; } .boosts li { font-size: 0.8rem; padding: 3px 8px 7px; } .boosts .ail { padding: 3px 8px 4px; } .plate-you .ail small { display: none; } .plate-rival .ail small { display: inline; margin-left: 8px; font-size: 1em; }
   .clock, .show:has(.plate-rival) .clock { left: 50%; right: auto; translate: -50% 0; top: calc(8px + var(--safe-t)); padding: 5px 18px 6px; font-size: 1.35rem; }
-  .spent, .show:has(.plate-rival) .spent { left: calc(12px + var(--safe-l)); top: calc(112px + var(--safe-t)); max-width: 170px; }
-  .show:has(.plate-you .boosts) .spent { top: calc(140px + var(--safe-t)); }
+  .spent { left: calc(12px + var(--safe-l)); top: calc(112px + var(--safe-t)); max-width: 170px; }
+  .plate .spent { margin: 8px 0 0; }
+  .fight-menu, .show:has(.plate-boss) .fight-menu { left: 50%; right: auto; translate: -50% 0; top: calc(6px + var(--safe-t)); justify-items: center; }
+  .show:has(.clock) .fight-menu { left: calc(50% + 86px); }
   .spent h2, .spent p, .spent li:nth-child(n + 4) { display: none; }
   .spent li { font-size: 0.82rem; padding: 2px 9px 3px; }
 

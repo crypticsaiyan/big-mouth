@@ -19,16 +19,27 @@ export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickn
     <>
       <div className="plate plate-you">
         {hud.face && <img className="plate-face" src={hud.face} alt="" />}
-        <span className="plate-name">{nickname}<Knockouts won={duel.mine} /></span>
+        <span className="plate-name">{nickname}{!duel.training && <Knockouts won={duel.mine} />}</span>
         <Bar value={hud.hp} max={100} side="you" label="Your health" />
         <i className="breath" style={{ transform: `scaleX(${hud.breath})` }} aria-hidden="true" />
         <Mana value={hud.mana} dry={hud.dry} label="Your mana" />
         <Hype fever={hud.hype} shut={hud.shut} label="Your hype" />
         <Boosts chips={hud.boosts} edge={hud.edge} ails={hud.ails} mine />
+        {spent.length > 0 && !duel.training && (
+          <aside className="spent" aria-label="Used words">
+            <h2>Gone for both</h2>
+            <ul>
+              {spent.slice(-6).reverse().map((w, i) => (
+                <li key={w.key} className={`${w.mine ? "said-you" : "said-rival"} ${hud.caught === w.key ? "caught" : i === 0 ? "just" : ""}`}><s>{w.name}</s></li>
+              ))}
+            </ul>
+            {spent.length > 6 && <p>and {spent.length - 6} more</p>}
+          </aside>
+        )}
       </div>
       <div className="plate plate-rival">
         {rival.face && <img className="plate-face" src={rival.face} alt="" />}
-        <span className="plate-name"><Knockouts won={rival.kos} />{rival.name}</span>
+        <span className="plate-name">{!duel.training && <Knockouts won={rival.kos} />}{rival.name}</span>
         <Bar value={hud.bossHp} max={hud.bossHpMax} side="you" label={`Health of ${rival.name}`} />
         <i className="breath" style={{ transform: `scaleX(${hud.rivalBreath})` }} aria-hidden="true" />
         <Mana value={hud.rivalMana} label={`Mana of ${rival.name}`} />
@@ -38,17 +49,6 @@ export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickn
       {hud.timeLeft !== null && <div className={`clock ${hud.timeLeft <= 10 ? "clock-hot" : ""}`}>{hud.timeLeft}</div>}
       {duel.count > 0 && duel.count <= 3 && hud.phase === "intro" && <div className="count" key={duel.count}>{duel.count}</div>}
       {waiting && <p className="speechless">{rival.name} is thinking of the last word...</p>}
-      {spent.length > 0 && (
-        <aside className="spent" aria-label="Used words">
-          <h2>Gone for both</h2>
-          <ul>
-            {spent.slice(-8).reverse().map((w, i) => (
-              <li key={w.key} className={`${w.mine ? "said-you" : "said-rival"} ${hud.caught === w.key ? "caught" : i === 0 ? "just" : ""}`}><s>{w.name}</s></li>
-            ))}
-          </ul>
-          {spent.length > 8 && <p>and {spent.length - 8} more</p>}
-        </aside>
-      )}
     </>
   );
 }
