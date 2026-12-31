@@ -202,19 +202,25 @@ export class Runner {
     return landed;
   }
 
-  /** Puts the body where the feet are, tumbling around its middle during a roll. */
-  pose(offset: Vector3): void {
+  /** Puts the body where the feet are, tumbling around its middle during a roll or when `turn` says so. */
+  pose(offset: Vector3, turn = 0): void {
     const { root } = this.hero;
     this.hero.legs.floor = this.floor;
     root.position.copy(this.at).add(offset);
     root.rotation.y = this.heading;
+    if (turn) return this.tumble(turn, 0.9);
     if (this.rolling <= 0 || this.warps) return;
     const k = 1 - this.rolling / ROLL.time;
-    const spin = k * Math.PI * 2;
-    const h = 0.62;
-    root.rotation.x = spin;
+    this.tumble(k * Math.PI * 2, 0.62);
     // Curled up it is lower than it stands.
-    root.position.y += h - h * Math.cos(spin) - 0.15 * Math.sin(Math.PI * k);
+    root.position.y -= 0.15 * Math.sin(Math.PI * k);
+  }
+
+  /** Head over heels around a point `h` above the feet. */
+  private tumble(spin: number, h: number): void {
+    const { root } = this.hero;
+    root.rotation.x = spin;
+    root.position.y += h - h * Math.cos(spin);
     const back = -h * Math.sin(spin);
     root.position.x += Math.sin(this.heading) * back;
     root.position.z += Math.cos(this.heading) * back;

@@ -69,6 +69,8 @@ export interface ActWorld {
   release(): void;
   /** 0 to 1, flattens the boss. */
   squash(amount: number): void;
+  /** Holds the target away from its place and turned over, for this frame. A boss is too heavy for it. */
+  toss?(by: Vector3, turn: number): void;
   /** A one-color copy of the hero. */
   double(skin: Material): Group;
   /** Closes whatever world a power opened. */

@@ -58,6 +58,10 @@ const PARRY = { window: 0.24, rest: 0.75 };
 /** One person in the ring, whoever controls them: the feet, the word being forged and the attack it became. */
 export class Fighter implements Holder {
   readonly offset = new Vector3();
+  /** Somebody has hold of this body and throws it. */
+  held = false;
+  /** Where it is held this frame, and how far it is turned over. */
+  private thrown: { by: Vector3; turn: number } | null = null;
   private gaze = new Vector3();
   /** What this fighter looks and points at. */
   readonly eyes = new Vector3();
@@ -132,6 +136,10 @@ export class Fighter implements Holder {
   /** The hands belong to a spoken attack. */
   get occupied(): boolean {
     return this.act !== null;
+  }
+  /** Lasts one frame, so whoever throws calls it on every one. */
+  toss(by: Vector3, turn: number): void {
+    this.thrown = { by, turn };
   }
   toward = (out: Vector3): Vector3 => out.copy(this.eyes);
 
@@ -276,7 +284,10 @@ export class Fighter implements Holder {
     this.grip = MathUtils.damp(this.grip, GRIP[this.pose] ? 1 : 0, 13, dt);
     const { root } = this.hero;
     root.rotation.set(0, root.rotation.y, 0);
-    this.runner.pose(this.offset);
+    if (this.thrown) this.runner.pose(this.thrown.by, this.thrown.turn);
+    else this.runner.pose(this.offset);
+    this.held = this.thrown !== null;
+    this.thrown = null;
     root.scale.setScalar(1.12 * this.boosts.size);
     root.visible = true;
     this.hero.look = rival.boosts.center(this.gaze).setY(rival.runner.at.y + 1.6 * rival.boosts.size);

@@ -114,7 +114,7 @@ export const PLAYS: Record<Move, Play> = {
   scorpion: { ready: "invoke", held: "charge", lands: 0.8, chase: 3, reach: 1.6, push: 0.4 },
   portal: { ready: "stance", held: "charge", lands: 0.6, chase: 4, reach: 1.4, busy: true, push: -1.2 },
   ninja: { ready: "invoke", held: "charge", lands: 0.7, chase: 3.8, reach: 1.5, push: 0.5 },
-  grapple: { ready: "stance", held: "fist", lands: 0.5, chase: 3.8, reach: 1.35, busy: true, push: 1, lift: 5 },
+  grapple: { ready: "stance", held: "fist", lands: 0.62, chase: 3.8, reach: 1.35, busy: true, push: 1, lift: 5 },
 };
 
 /** What comes off the hands while a word gets ready. A rocket launcher does not burn before it is fired. */

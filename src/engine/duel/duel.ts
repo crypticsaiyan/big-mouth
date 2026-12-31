@@ -840,7 +840,7 @@ export class Duel {
     this.brawl.update(dt, t);
     this.countdowns(real, now);
     const { x, y, z } = rival.runner.at, { phase } = hud.get();
-    this.ring.place(x, y, z, fromLens(this.s, x, z), phase === "fight" && !locked && rival.offset.lengthSq() < 1, rival.boosts.decoys);
+    this.ring.place(x, y, z, fromLens(this.s, x, z), phase === "fight" && !locked && rival.offset.lengthSq() < 1 && !rival.held, rival.boosts.decoys);
     if (!this.bot && now - this.sent > 48) {
       this.sent = now;
       this.line.move(sampleOf(now, me.runner, me.hero.mouth, me.parrying > 0, this.mine, this.brawl.deed, hud.get().breath));
@@ -1179,6 +1179,9 @@ export class Duel {
         s.hud.set({ cut: null });
       },
       squash: (k) => foe.hero.root.scale.set(1 + k * 0.35, 1 - k * 0.55, 1 + k * 0.35).multiplyScalar(1.12 * foe.boosts.size),
+      toss: (to, turn) => {
+        if (this.live && this.close(by, foe) && !foe.runner.untouchable) foe.toss(to, turn);
+      },
       double: (skin) => {
         const copy = cloneBody(by.hero.root) as Group;
         copy.traverse((o: Object3D) => {

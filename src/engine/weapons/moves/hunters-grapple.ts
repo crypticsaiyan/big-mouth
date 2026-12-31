@@ -32,7 +32,7 @@ function arc(s: MoveStage, from: number, tilt: number, size: number) {
 
 /** Grab and throw over the hip into the floor. A choke squeezes three times, an RKO jumps and drives them down. */
 export const grapple: Play = (s) => {
-  const HIT = PLAYS.grapple.lands!, GRAB = 0.18, hold = holdOf(s.r.name), STAY = hold === "choke" ? 0.92 : HIT + 0.28;
+  const HIT = PLAYS.grapple.lands!, GRAB = 0.18, hold = holdOf(s.r.name), STAY = hold === "choke" ? HIT + 0.42 : HIT + 0.28;
   const squeezes = [HIT, HIT + 0.16, HIT + 0.32], share = [0.4, 0.3, 0.3];
   s.letGo();
   s.w.heroPose("tackle");
@@ -66,8 +66,14 @@ export const grapple: Play = (s) => {
   }));
   else s.at(HIT, slam);
   if (hold === "choke") s.at(STAY - 0.08, () => (s.w.heroPose("shove"), s.w.sound.whoosh(1)));
+  const lifted = new Vector3();
   return () => {
     const t = s.t;
+    // Up over the hip, head over heels, and down flat on the back where they stood. Then the legs follow.
+    if (hold === "throw" && t > GRAB && t < HIT + 0.2) {
+      const k = clamp01((t - GRAB) / (HIT - GRAB)), up = Math.sin(Math.PI * Math.pow(k, 0.8));
+      s.w.toss?.(lifted.copy(s.ahead()).multiplyScalar(-1.1 * up).setY(1.5 * up), Math.PI * (t < HIT ? 1.5 * ease(k) : 1.5 + 0.5 * ease((t - HIT) / 0.2)));
+    }
     // Pulled up long and thin, then flat on the floor. A choke only wobbles.
     if (hold === "choke") s.w.squash(t > GRAB && t < STAY ? 0.12 + 0.1 * Math.sin(t * 38) : 0);
     else s.w.squash(t < HIT ? -0.32 * ease((t - GRAB) / (HIT - GRAB - 0.08)) : 0.75 * Math.exp(-(t - HIT) * 5));
