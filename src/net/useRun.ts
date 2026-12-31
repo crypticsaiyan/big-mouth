@@ -22,8 +22,6 @@ export const remembered = (): boolean => localStorage.getItem("fought") === "1";
 /** One show as the server sees it. Every call is fire-and-continue: the fight never waits except for a new weapon. */
 export function useRun() {
   const run = useRef<Promise<Id<"runs"> | null>>(Promise.resolve(null));
-  /** Set when the fighter catches a shout from the crowd, so the right person is credited. */
-  const caught = useRef<{ text: string; id: Id<"shouts"> } | null>(null);
 
   return useMemo(() => {
     /** The fight goes on without some answers, so a late failure must not count as an unhandled one. */
@@ -44,12 +42,10 @@ export function useRun() {
     };
 
     const forge = async (shout: string, key: string, final: boolean, raw: string): Promise<ForgeAnswer | NoAnswer> => {
-      const shoutId = caught.current?.text === shout ? caught.current.id : undefined;
-      caught.current = null;
       const answer = quiet(
         run.current.then((runId) => {
           if (!runId) throw new Error("offline");
-          return convex.action(api.forge.say, { runId, me, shout: raw, final, ...(shoutId ? { shoutId } : {}) });
+          return convex.action(api.forge.say, { runId, me, shout: raw, final });
         }),
       );
       // Starter weapons are built into the game, so they never wait for the network.
@@ -67,11 +63,6 @@ export function useRun() {
     const advance = (to: BossId | "lost" | "won" | "up") =>
       void run.current.then((runId) => (runId ? convex.mutation(api.runs.advance, { runId, me, to }) : null)).catch(() => null);
 
-    const credit = (text: string, id: Id<"shouts">) => {
-      caught.current = { text, id };
-      void convex.mutation(api.crowd.grab, { me, shoutId: id }).catch(() => null);
-    };
-
-    return { begin, study, forge, advance, credit };
+    return { begin, study, forge, advance };
   }, []);
 }

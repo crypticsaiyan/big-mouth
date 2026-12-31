@@ -10,7 +10,6 @@
 
 import type * as armory from "../armory.js";
 import type * as crons from "../crons.js";
-import type * as crowd from "../crowd.js";
 import type * as duelAils from "../duelAils.js";
 import type * as duelBlows from "../duelBlows.js";
 import type * as duelClash from "../duelClash.js";
@@ -26,7 +25,6 @@ import type * as lib_assemblyai from "../lib/assemblyai.js";
 import type * as lib_bigOnes from "../lib/bigOnes.js";
 import type * as lib_design from "../lib/design.js";
 import type * as lib_drop from "../lib/drop.js";
-import type * as lib_feed from "../lib/feed.js";
 import type * as lib_fightLog from "../lib/fightLog.js";
 import type * as lib_firecrawl from "../lib/firecrawl.js";
 import type * as lib_match from "../lib/match.js";
@@ -41,7 +39,6 @@ import type * as lib_validators from "../lib/validators.js";
 import type * as lib_verdict from "../lib/verdict.js";
 import type * as limits from "../limits.js";
 import type * as moves from "../moves.js";
-import type * as presence from "../presence.js";
 import type * as reports from "../reports.js";
 import type * as requests from "../requests.js";
 import type * as runs from "../runs.js";
@@ -59,7 +56,6 @@ import type {
 declare const fullApi: ApiFromModules<{
   armory: typeof armory;
   crons: typeof crons;
-  crowd: typeof crowd;
   duelAils: typeof duelAils;
   duelBlows: typeof duelBlows;
   duelClash: typeof duelClash;
@@ -75,7 +71,6 @@ declare const fullApi: ApiFromModules<{
   "lib/bigOnes": typeof lib_bigOnes;
   "lib/design": typeof lib_design;
   "lib/drop": typeof lib_drop;
-  "lib/feed": typeof lib_feed;
   "lib/fightLog": typeof lib_fightLog;
   "lib/firecrawl": typeof lib_firecrawl;
   "lib/match": typeof lib_match;
@@ -90,7 +85,6 @@ declare const fullApi: ApiFromModules<{
   "lib/verdict": typeof lib_verdict;
   limits: typeof limits;
   moves: typeof moves;
-  presence: typeof presence;
   reports: typeof reports;
   requests: typeof requests;
   runs: typeof runs;
@@ -128,6 +122,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
-  presence: import("@convex-dev/presence/_generated/component.js").ComponentApi<"presence">;
   staticHosting: import("@convex-dev/static-hosting/_generated/component.js").ComponentApi<"staticHosting">;
 };

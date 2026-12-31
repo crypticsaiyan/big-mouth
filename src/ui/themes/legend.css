@@ -18,7 +18,7 @@
   --backdrop: url("/looks/legend/hall.webp");
 
   & body { font: 500 19px/1.35 var(--text); font-variant-numeric: lining-nums; }
-  & :is(.title h1, .banner strong, .clock, .jump-hint, .card h2, .book h2, .page h1, .logo, .loading, .btn, .cut-words, .closet h2) { font-weight: 600; text-transform: uppercase; }
+  & :is(.title h1, .banner strong, .clock, .jump-hint, .card h2, .book h2, .page h1, .loading, .btn, .cut-words, .closet h2) { font-weight: 600; text-transform: uppercase; }
   & .phase-title::after { background: linear-gradient(100deg, rgb(8 7 6 / 0.86), rgb(8 7 6 / 0.55) 36%, transparent 62%); }
   & .title h1 { transform: none; letter-spacing: 0.06em; color: #efe4c8; text-shadow: 0 0 42px rgb(221 173 84 / 0.42), 0 3px 18px #000; font-size: clamp(3.6rem, min(9vw, 17vh), 9rem); line-height: 0.9; }
   & .title h1 span { -webkit-text-stroke: 0; }
@@ -32,7 +32,7 @@
   & .btn:hover small, & .btn:focus-visible small { color: #fff; }
   & .looks button { box-shadow: 0 0 0 1px var(--gold-dim); }
   & .looks button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--orange); }
-  & .nick input, & .door input { border-bottom: 1px solid var(--orange); }
+  & .nick input { border-bottom: 1px solid var(--orange); }
   & .title nav a, & .card-links a, & .card-links button { text-decoration-thickness: 1px; }
   & .plate-name { background: none; clip-path: none; padding: 0; margin: 0 0 6px; font: 600 1.2rem/1 var(--display); text-shadow: 0 1px 6px #000, 0 0 2px #000; }
   & .plate-boss .plate-name { font-size: 1.4rem; }
@@ -69,7 +69,6 @@
   & .hints span { background: none; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
   & .hints button { background: var(--veil); border-bottom: 1px solid var(--gold-dim); padding: 6px 14px 7px; }
   & .hints button:hover { background: rgb(130 95 35 / 0.8); color: #fff; }
-  & .crowd-shouts button { border-color: var(--teal); color: #cfeae6; }
   & kbd { background: var(--veil); color: var(--cream); border: 1px solid var(--gold-dim); border-radius: 0; }
   & .keys-corner span { background: none; padding: 1px 0; text-shadow: 0 1px 5px #000, 0 0 3px #000; }
   & .stick, & .moves button { border: 1px solid var(--orange); background: var(--veil); }

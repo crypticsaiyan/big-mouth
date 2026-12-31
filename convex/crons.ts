@@ -4,8 +4,7 @@ import { DAILY } from "./hotWords";
 
 const crons = cronJobs();
 
-// Feeds, unclaimed shouts and finished fights are worthless after a day. Weapons stay forever.
-crons.interval("sweep the arena", { hours: 1 }, internal.sweep.rooms, {});
+// Finished fights are worthless after a day. Weapons stay forever.
 crons.interval("sweep the matches", { hours: 1 }, internal.sweep.matches, {});
 crons.interval("sweep the fights", { hours: 1 }, internal.sweep.fights, {});
 

@@ -14,13 +14,9 @@ export const limits = new RateLimiter(components.rateLimiter, {
   skillSeat: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 5 },
   duelPlayer: { kind: "token bucket", rate: 12, period: MINUTE, capacity: 8 },
   runPlayer: { kind: "token bucket", rate: 10, period: MINUTE, capacity: 6 },
-  /** Starting matches, fights and rooms costs us only rows, so this one is generous: a whole school may play. */
+  /** Starting matches and fights costs us only rows, so this one is generous: a whole school may play. */
   guestNetwork: { kind: "token bucket", rate: 120, period: MINUTE, capacity: 120 },
   shoutPlayer: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 30 },
-  /** Everybody who yells or cheers from one connection. */
-  crowdNetwork: { kind: "token bucket", rate: 600, period: MINUTE, capacity: 200 },
-  crowdShout: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 3 },
-  crowdRoom: { kind: "token bucket", rate: 90, period: MINUTE, capacity: 30 },
   tapesPlayer: { kind: "token bucket", rate: 60, period: HOUR, capacity: 20 },
   tapesNetwork: { kind: "token bucket", rate: 400, period: DAY, capacity: 100 },
   tapesWorld: { kind: "fixed window", rate: 1500, period: DAY },

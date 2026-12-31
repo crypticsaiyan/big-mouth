@@ -5,7 +5,6 @@ import { hotIn } from "../../shared/hotWords";
 import { resolveHit } from "../../shared/power";
 import type { Recipe } from "../../shared/recipe";
 import { latest } from "../hotWords";
-import { postEvent } from "./feed";
 import { tapeRun } from "./reel";
 import { bump } from "./totals";
 
@@ -14,7 +13,6 @@ export interface Said {
   recipe: Recipe;
   source: "starter" | "armory" | "forged" | "word";
   final: boolean;
-  calledBy?: string;
 }
 
 /** The rest may have been punches and swings, which only the browser sees. */
@@ -60,17 +58,10 @@ export async function logShot(ctx: MutationCtx, run: Doc<"runs">, said: Said): P
     verdict: outcome.verdict,
     final,
     source: said.source,
-    ...(said.calledBy ? { calledBy: said.calledBy } : {}),
   });
   await ctx.db.patch("runs", run._id, { damage: run.damage + damage });
   if (final) {
     await tapeRun(ctx, run, true);
     await bump(ctx, "knockouts");
   }
-  await postEvent(ctx, run.roomId, {
-    kind: final ? "ko" : said.calledBy ? "caught" : "said",
-    text: said.recipe.name,
-    by: said.calledBy ?? run.nickname,
-    damage,
-  });
 }

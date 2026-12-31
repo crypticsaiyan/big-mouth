@@ -149,7 +149,6 @@ export function useDuel(game: Game | null, nickname: string) {
   return useMemo(
     () => ({
       lobby, duelId, begin, leave,
-      credit: (text: string, id: Id<"shouts">) => line.current?.credit(text, id),
       invite: () => line.current?.invite(),
     }),
     [lobby, duelId, begin, leave],

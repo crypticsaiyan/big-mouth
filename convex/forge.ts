@@ -21,13 +21,13 @@ export type Answer =
 
 /** One shout in the boss show in, one weapon out. A known idea is a single database transaction, a new one goes to the AI. */
 export const say = action({
-  args: { runId: v.id("runs"), me: v.string(), shout: v.string(), final: v.boolean(), shoutId: v.optional(v.id("shouts")) },
+  args: { runId: v.id("runs"), me: v.string(), shout: v.string(), final: v.boolean() },
   handler: async (ctx, args): Promise<Answer> => {
     if (isDecent(args.shout) && senseOf(args.shout) === "nonsense") return { status: "nonsense" };
     const claim = await ctx.runMutation(internal.runs.claim, args);
     if (claim.status === "ready") return { ...claim, worldFirst: false, aiMs: 0 };
     if (claim.status === "repeat" || claim.status === "refused") return claim;
-    const { key, calledBy, refund } = claim;
+    const { key, refund } = claim;
     const made = await design(ctx, { ...claim, said: args.shout }, claim.status === "forge");
     if (typeof made === "string") {
       await ctx.runMutation(internal.runs.release, { runId: args.runId, refund, key });
@@ -40,7 +40,6 @@ export const say = action({
       recipe: made.recipe,
       source: made.source,
       final: args.final,
-      calledBy,
     });
     return { status: "ready", ...made };
   },

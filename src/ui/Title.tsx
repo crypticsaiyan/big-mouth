@@ -84,7 +84,6 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
           <button data-go="book" onClick={onBook}>Attack book</button>
           <button data-go="show" onClick={() => onStart("full")} disabled={!ready}>Three boss show</button>
           <button data-go="ask" onClick={onAsk}>Request a move</button>
-          <a href="/crowd">Join a crowd</a>
           <button data-go="ears" onClick={onMic} disabled={!ready}>Microphone</button>
         </nav>
       </div>

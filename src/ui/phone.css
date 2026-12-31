@@ -42,13 +42,11 @@
   .hot-title { flex-wrap: wrap; }
   .hot-title > span { display: revert; }
   .mouthpiece :is(.hot, .hints) button { flex: none; min-height: 40px; padding: 0 13px; font-size: 0.95rem; white-space: nowrap; }
-  .crowd-shouts { position: static; flex-flow: row; width: auto; }
   /* While the keyboard is up there is only room for the line itself. */
   .show:has(.bubble input:focus) :is(.moves, .held, .spent, .mouthpiece .hot, .mouthpiece .hints) { visibility: hidden; }
 
   .jump-hint { pointer-events: none; }
   .chip { min-height: 40px; }
-  .show:has(.closet) .chip-crowd { display: none; }
   /* The last line fades, so everybody sees that there is more to scroll. */
   .card-body, .closet-body { padding-bottom: 16px; mask: linear-gradient(#000 calc(100% - 26px), transparent); }
   .fight-menu .chip { min-height: 40px; padding: 0 18px; opacity: 0.92; }

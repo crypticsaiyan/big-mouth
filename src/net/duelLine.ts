@@ -97,18 +97,9 @@ export class DuelLine implements Line {
     void convex.mutation(api.duels.invite, { duelId: this.duelId, me, ...(training && { training }) }).catch(() => {});
   }
 
-  /** The next word came from the crowd. */
-  private caught: { text: string; id: Id<"shouts"> } | null = null;
-  credit(text: string, id: Id<"shouts">): void {
-    this.caught = { text, id };
-    void convex.mutation(api.crowd.grab, { me, shoutId: id }).catch(() => {});
-  }
-
   async say(shout: string, bot: boolean, spot: number[]): Promise<Reply> {
-    const shoutId = !bot && this.caught?.text === shout ? this.caught.id : undefined;
-    if (shoutId) this.caught = null;
     const began = performance.now();
-    const reply = await patient<Reply, Reply>(convex.action(api.duelWords.say, { duelId: this.duelId, me, shout, bot, spot, ...(shoutId ? { shoutId } : {}) }), 7000, { status: "offline" });
+    const reply = await patient<Reply, Reply>(convex.action(api.duelWords.say, { duelId: this.duelId, me, shout, bot, spot }), 7000, { status: "offline" });
     if (!bot) timeShout("duel", began, reply.status);
     return reply;
   }

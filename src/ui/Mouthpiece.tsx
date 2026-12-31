@@ -1,5 +1,4 @@
 import { useEffect, useState, type RefObject } from "react";
-import type { Id } from "../../convex/_generated/dataModel";
 import { cleanShout } from "../../shared/idea";
 import { hotLeft, type HotWord } from "../../shared/hotWords";
 import { costOf, MANA } from "../../shared/mana";
@@ -16,9 +15,6 @@ interface Props {
   hints: string[];
   hot: readonly HotWord[];
   mic: { state: MicState; why: string; partial: string; toggle(): void };
-  /** Live from the crowd's phones. */
-  shouts: { id: Id<"shouts">; text: string; by: string }[];
-  onCatch(shout: { id: Id<"shouts">; text: string }): void;
   touch: boolean;
   onThinking(on: boolean): void;
   onShout(text: string): void;
@@ -39,7 +35,7 @@ function Cost({ word, mana, price, ready }: { word: string; mana: number; price:
 const foreign = (text: string) => /[^ -~\s]/.test(text) && cleanShout(text).length < 2;
 
 /** The speech bubble at the bottom of the screen. Type or talk, it all ends up here. */
-export function Mouthpiece({ store, input, hints, hot, mic, touch, shouts, onCatch, onThinking, onShout }: Props) {
+export function Mouthpiece({ store, input, hints, hot, mic, touch, onThinking, onShout }: Props) {
   const hud = useHud(store, SPEECH);
   const [text, setText] = useState("");
   /** Said in letters the game cannot read. Without this the word would just vanish. */
@@ -67,16 +63,7 @@ export function Mouthpiece({ store, input, hints, hot, mic, touch, shouts, onCat
     <footer className={`mouthpiece ${final ? "mouthpiece-final" : ""}`}>
       {mic.why && <p className="mic-why" role="status">{mic.why}</p>}
       {unread && !mic.why && <p className="mic-why" role="status">Attacks are read in English letters, like "fireball".</p>}
-      {shouts.length > 0 && !hud.busy && (
-        <div className="hints crowd-shouts">
-          {shouts.map((s) => (
-            <button key={s.id} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => onCatch(s)}>
-              {s.text}! <small>{s.by}</small>
-            </button>
-          ))}
-        </div>
-      )}
-      {hints.length > 0 && shouts.length === 0 && !hud.busy && (
+      {hints.length > 0 && !hud.busy && (
         <div className="hints">
           <span>The crowd yells</span>
           {hints.map((h) => (

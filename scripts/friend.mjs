@@ -1,4 +1,4 @@
-// A friend opens the duel link on a phone while a crowd phone yells. Pictures of every stage.
+// A friend opens the duel link on a phone. Pictures of every stage.
 // node scripts/friend.mjs <folder> [look of the host] [look of the phone]
 import { chromium } from "playwright-core";
 const [folder, look = "blocks", other = "anime"] = process.argv.slice(2);
@@ -28,15 +28,7 @@ await guest.waitForFunction(() => window.game?.duel);
 log("friend in the ring");
 await guest.waitForTimeout(1200);
 await guest.shot("phone-intro");
-await host.click(".chip-crowd", { force: true });
-const code = await (await host.waitForFunction(() => document.querySelector(".chip-crowd")?.textContent?.match(/Crowd ([A-Z]{4})/)?.[1])).jsonValue();
-const fan = await open("Fan", phone, `/crowd/${code}`);
 await Promise.all([host, guest].map((p) => p.waitForFunction(() => window.game.hud.get().phase === "fight")));
-await fan.fill(".yell .bubble input", "singing toaster");
-await fan.click(".say");
-await host.getByText(/singing toaster/i).first().waitFor();
-log("yell arrived at the host");
-await host.shot("host-crowd");
 const say = (p, w) => p.evaluate((w) => window.game.shout(w), w);
 await guest.tap(".bubble input");
 await guest.fill(".bubble input", "grand piano");
@@ -49,10 +41,10 @@ while (Date.now() - t0 < 85000) {
   const s = await host.evaluate(() => { const h = window.game.hud.get(); return { phase: h.phase, foe: h.bossHp, hp: h.hp, busy: h.busy }; });
   if (s.phase !== last) { log((last = s.phase), s.hp, s.foe); await guest.shot(`phone-${s.phase}-${n}`); }
   if (s.phase === "recap") break;
-  if (!s.busy && Date.now() > next && words[n] && ["fight", "final"].includes(s.phase) && (await say(host, words[n]))) { n++; next = Date.now() + 1800; if (n === 5) await fan.shot("crowd"); if (n === 4) await guest.shot("phone-hit"); }
+  if (!s.busy && Date.now() > next && words[n] && ["fight", "final"].includes(s.phase) && (await say(host, words[n]))) { n++; next = Date.now() + 1800; if (n === 4) await guest.shot("phone-hit"); }
   await host.waitForTimeout(120);
 }
 await guest.waitForTimeout(1200);
-await Promise.all([guest.shot("phone-card"), host.shot("host-card"), fan.shot("crowd-end")]);
+await Promise.all([guest.shot("phone-card"), host.shot("host-card")]);
 log("end");
 await b.close();

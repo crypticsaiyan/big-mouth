@@ -47,7 +47,6 @@ export default defineSchema({
     outfit: v.optional(outfitValidator),
     /** What the boss knows from earlier visits. See tapes.ts. */
     tapes: v.optional(tapesValidator),
-    roomId: v.optional(v.id("rooms")),
   }).index("by_player", ["playerKey"]),
 
   /** The fight log: what was said, to whom, and how much it hurt. */
@@ -60,8 +59,6 @@ export default defineSchema({
     verdict: v.string(),
     final: v.boolean(),
     source: sourceValidator,
-    /** Set when someone in the crowd shouted it. */
-    calledBy: v.optional(v.string()),
   })
     .index("by_run", ["runId"])
     .index("by_fight", ["runId", "bossId"]),
@@ -163,51 +160,6 @@ export default defineSchema({
 
   /** Letters between two browsers that want to talk to each other directly. */
   signals: defineTable({ duelId: v.id("duels"), from: v.number(), data: v.string() }).index("by_duel", ["duelId"]),
-
-  /** A fighter's crowd. Friends join with the code. */
-  rooms: defineTable({
-    code: v.string(),
-    playerKey: v.string(),
-    nickname: v.string(),
-    phase: v.string(),
-    bossId: bossValidator,
-    /** 0 to 1. Updated once per hit, not per frame. */
-    bossHealth: v.number(),
-    health: v.number(),
-    runId: v.optional(v.id("runs")),
-    /** Set while the fighter plays against another player. */
-    duelId: v.optional(v.id("duels")),
-    touchedAt: v.number(),
-  })
-    .index("by_code", ["code"])
-    .index("by_player", ["playerKey"])
-    .index("by_touched", ["touchedAt"]),
-
-  /** The live feed the crowd watches. */
-  events: defineTable({
-    roomId: v.id("rooms"),
-    kind: v.union(
-      v.literal("said"),
-      v.literal("caught"),
-      v.literal("repeat"),
-      v.literal("boss"),
-      v.literal("ko"),
-      v.literal("lost"),
-      v.literal("won"),
-    ),
-    text: v.string(),
-    by: v.string(),
-    damage: v.optional(v.number()),
-  }).index("by_room", ["roomId"]),
-
-  /** Weapons shouted by the crowd, waiting for the fighter to catch them. */
-  shouts: defineTable({
-    roomId: v.id("rooms"),
-    nickname: v.string(),
-    text: v.string(),
-    key: v.string(),
-    caught: v.boolean(),
-  }).index("by_room", ["roomId", "caught"]),
 
   /** Where a player is, for pairs whose networks forbid a direct line between the browsers. One row per seat, overwritten. */
   moves: defineTable({ duelId: v.id("duels"), seat: v.number(), data: v.string() }).index("by_duel", ["duelId", "seat"]),

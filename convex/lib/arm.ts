@@ -10,7 +10,6 @@ import { LAWS, priceIn, REALM, stands } from "../../shared/realm";
 import type { Recipe } from "../../shared/recipe";
 import { latest } from "../hotWords";
 import { countdown } from "./bigOnes";
-import { postEvent } from "./feed";
 import { boostsOf, editPlayer, gain } from "./match";
 import { over } from "./verdict";
 
@@ -102,15 +101,5 @@ export async function arm(
   });
   if (worth.big && !cast.final && duel.state === "live")
     duel = await countdown(ctx, duel, { ...cast, worth, recipe: made.recipe as never });
-  const { nickname } = speaker;
-  for (const p of duel.players) {
-    const room = await ctx.db
-      .query("rooms")
-      .withIndex("by_player", (q) => q.eq("playerKey", p.key))
-      .order("desc")
-      .first();
-    if (room?.duelId === duel._id)
-      await postEvent(ctx, room._id, { kind: cast.final ? "ko" : "said", text: made.recipe.name, by: nickname });
-  }
   if (cast.final && duel.state === "final") await over(ctx, duel, cast.seat, { lastWord: made.recipe.name });
 }

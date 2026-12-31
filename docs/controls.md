@@ -13,7 +13,7 @@
 | Jump, or climb while flying | Space | Jump |
 | Push when two big attacks meet | Any key, or scream | Tap anywhere, or scream |
 | Crosshair, or camera locked on the rival | Q | Always locked on |
-| Menu: sound, full screen, crowd, leave the fight | Tab | The Menu button |
+| Menu: sound, full screen, picture quality, leave the fight | Tab | The Menu button |
 
 A fight fills the screen by itself, on a phone with the first button. "Exit full screen" in the menu turns that off for good, Esc only for now. iPhones do not let a page fill the screen: open the game in Safari, choose Share, then Add to Home Screen, and start it from there. Phones are best held sideways.
 

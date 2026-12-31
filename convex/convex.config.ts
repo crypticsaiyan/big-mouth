@@ -1,6 +1,5 @@
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
-import presence from "@convex-dev/presence/convex.config.js";
 import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 import staticHosting from "@convex-dev/static-hosting/convex.config";
 
@@ -23,8 +22,6 @@ const app = defineApp({
 
 // Caps AI spend per player and per day.
 app.use(rateLimiter);
-// Counts who is in the crowd right now.
-app.use(presence);
 // Serves the built game from <deployment>.convex.site.
 app.use(staticHosting, { httpPrefix: "/" });
 

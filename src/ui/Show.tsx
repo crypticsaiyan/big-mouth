@@ -14,7 +14,6 @@ import { useMic } from "../voice/useMic";
 import type { Way } from "../net/duelLine";
 import { Book } from "./Book";
 import { Closet } from "./Closet";
-import { CrowdBadge } from "./CrowdBadge";
 import { Cut } from "./Cut";
 import { FightMenu } from "./FightMenu";
 import { savedPicture, savePicture } from "../engine/gfx/pace";
@@ -30,7 +29,6 @@ import { ThumbPad } from "./ThumbPad";
 import { Title } from "./Title";
 import { HowTo } from "./HowTo";
 import { useControls, useKeyNames } from "./useControls";
-import { useCrowd } from "./useCrowd";
 import { useDuel } from "./useDuel";
 import { useHud } from "./useHud";
 import { useGame } from "./useGame";
@@ -82,7 +80,6 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const fighting = hud.phase === "fight" || (hud.phase === "final" && duel?.won !== false);
   // It opens a moment before the bell, so the first word counts, and stays open while somebody lies on the floor.
   const mic = useMic(game, fighting || hud.phase === "intro" || (hud.phase === "ko" && duel?.won === null), (text) => game?.shout(text));
-  const crowd = useCrowd(hud, nickname, match.duelId);
   const playing = ["intro", "fight", "final", "ko"].includes(hud.phase);
   useControls(game, fighting, playing, input);
   useAwake(touch && playing);
@@ -232,11 +229,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {touch && hud.phase === "intro" && <p className="turn-phone">Turn your phone sideways to see more</p>}
       {fighting && game && (
         <Mouthpiece
-          store={store} input={input} hints={hints} hot={hot} touch={touch} mic={mic} shouts={crowd.shouts}
-          onCatch={(s) => {
-            (duel ? match : run).credit(s.text, s.id);
-            game.shout(s.text);
-          }}
+          store={store} input={input} hints={hints} hot={hot} touch={touch} mic={mic}
           onThinking={(on) => (game.thinking = on)}
           onShout={(t) => game.shout(t)}
         />
@@ -258,14 +251,12 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {playing && hud.phase !== "ko" && (
         <FightMenu
           touch={touch} muted={muted} onMute={() => setMuted((m) => !m)} picture={picture} onPicture={setPicture} full={screen} keyName={key}
-          crowd={<CrowdBadge code={crowd.code} people={crowd.people} invite={crowd.invite} />}
           onBook={training ? () => setReading(true) : null}
           price={duel && !duel.bot && hud.phase === "fight" ? "Leave and lose?" : null}
           onLeave={toTitle}
         />
       )}
       {!playing && <div className="corner">
-        <CrowdBadge code={crowd.code} people={crowd.people} invite={crowd.invite} />
         {/* A click leaves no focus behind, or Enter and Space would press it again instead of speaking and jumping. */}
         <button className="chip" onPointerDown={(e) => e.preventDefault()} onClick={() => setMuted((m) => !m)} aria-pressed={muted}>{muted ? "Sound off" : "Sound on"}</button>
         {screen.can && <button className="chip chip-full" onPointerDown={(e) => e.preventDefault()} onClick={screen.toggle} aria-pressed={screen.on}>{screen.on ? "Exit full screen" : "Full screen"}</button>}

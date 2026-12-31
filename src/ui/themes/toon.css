@@ -41,5 +41,5 @@
   & .card { border: 4px solid #fff; border-radius: 22px; box-shadow: 0 0 0 4px var(--ink); background: color-mix(in srgb, var(--ink) 94%, transparent); }
   & .recap li, & .recap li i { border-radius: 10px; }
   & .subtitle, & .press-wait, &   & .page { background: linear-gradient(rgb(20 35 92 / 0.25), var(--ink) 78vh), var(--backdrop) center top / auto 80vh, var(--ink); }
-  & .rant, & .versus, & .feed li { border-radius: 14px; overflow: hidden; }
+  & .rant { border-radius: 14px; overflow: hidden; }
 }

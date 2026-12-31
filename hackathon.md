@@ -7,7 +7,7 @@
 - **Repo:** https://github.com/crypticsaiyan/big-mouth
 - **Frontend:** Convex static hosting
 - **Convex deployment:** https://frugal-axolotl-455.convex.cloud
-- **Components:** @convex-dev/rate-limiter, @convex-dev/presence, @convex-dev/static-hosting
+- **Components:** @convex-dev/rate-limiter, @convex-dev/static-hosting
 - **Partner stack:** convex, firecrawl, assemblyai, supermemory, sentry
 - **Convex features:** schema, indexes, queries, realtime queries, mutations, actions, scheduled functions, crons
 - **Auth:** none
@@ -17,7 +17,7 @@
 
 ## Partner evidence
 
-- **Convex:** matchmaking, the shared list of spent words, health and rounds, weapons on the floor, the WebRTC handshake and its backup path, the armory, crowd rooms, votes, nightly job and hosting (`convex/schema.ts`, `convex/duels.ts`, `convex/duelWords.ts`, `convex/duelBlows.ts`, `convex/duelItems.ts`, `convex/duelClash.ts`, `convex/duelAils.ts`, `convex/signals.ts`, `convex/crowd.ts`, `convex/requests.ts`, `convex/crons.ts`)
+- **Convex:** matchmaking, the shared list of spent words, health and rounds, weapons on the floor, the WebRTC handshake and its backup path, the armory, votes, nightly job and hosting (`convex/schema.ts`, `convex/duels.ts`, `convex/duelWords.ts`, `convex/duelBlows.ts`, `convex/duelItems.ts`, `convex/duelClash.ts`, `convex/duelAils.ts`, `convex/signals.ts`, `convex/crowd.ts`, `convex/requests.ts`, `convex/crons.ts`)
 - **Firecrawl:** a daily Convex cron searches the news of the last day. Five words from the headlines hit harder for everybody until the next day, once per fight, so matches become a race for them (`convex/hotWords.ts`, `convex/lib/firecrawl.ts`, `shared/hotWords.ts`)
 - **AssemblyAI:** live speech with a one-minute token made on the server, and weapon recipes through the LLM gateway (`src/voice/mic.ts`, `convex/voice.ts`, `convex/lib/assemblyai.ts`, `convex/lib/design.ts`)
 - **Supermemory:** every finished fight is filed under a hash of an anonymous key. Before the next one the boss looks it up, names your favorite attack and takes 40% less from your top three. "Forget me" deletes it (`convex/tapes.ts`, `convex/lib/supermemory.ts`, `convex/lib/reel.ts`)

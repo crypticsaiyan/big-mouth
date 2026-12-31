@@ -1,4 +1,3 @@
-import presenceTest from "@convex-dev/presence/test";
 import limiterTest from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +13,6 @@ const OTHER = "other-key-0123456789abcdefg";
 function world() {
   const t = convexTest(schema, modules);
   limiterTest.register(t);
-  presenceTest.register(t);
   return t;
 }
 type World = ReturnType<typeof world>;
@@ -190,24 +188,5 @@ describe("old fights", () => {
     const left = await t.run(async (ctx) => ({ runs: await ctx.db.query("runs").collect(), shots: await ctx.db.query("shots").collect(), duels: await ctx.db.query("duels").collect(), casts: await ctx.db.query("casts").collect() }));
     expect(left.runs.map((r) => r._id)).toEqual([fresh]);
     expect(left).toMatchObject({ shots: [{ runId: fresh }], duels: [], casts: [] });
-  });
-});
-
-describe("the crowd", () => {
-  it("lets friends throw words, bounces spent ones and credits whoever yelled", async () => {
-    const t = world();
-    const code = await t.mutation(api.crowd.open, { me: ME, nickname: "Priya" });
-    const run = await begin(t);
-    await say(t, run, "frozen trout");
-    const yell = (text: string) => t.mutation(api.crowd.shout, { code, me: OTHER, nickname: "Sam", text });
-    expect(await yell("frozen trout")).toBe("spent");
-    expect(await yell("sock cannon")).toBe("thrown");
-    expect(await yell("wet sock")).toBe("refused");
-    const shoutId = (await t.query(api.crowd.incoming, { me: ME }))!.shouts[0]!.id;
-    gateway(() => SOCK);
-    expect(await t.action(api.forge.say, { runId: run, me: ME, shout: "sock cannon", final: false, shoutId })).toMatchObject({ inventor: "Sam", worldFirst: true });
-    const view = await t.query(api.crowd.view, { code });
-    expect(view!.events[0]).toMatchObject({ kind: "caught", by: "Sam", text: "Sock Cannon" });
-    expect(JSON.stringify(view)).not.toContain(ME);
   });
 });

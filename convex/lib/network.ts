@@ -30,9 +30,3 @@ export async function guest(ctx: MutationCtx, me: string): Promise<void> {
   const { ip } = await ctx.meta.getRequestMetadata();
   if (ip) await limits.limit(ctx, "guestNetwork", { key: await network(ctx), throws: true });
 }
-
-/** May this connection yell or cheer once more? */
-export async function crowdMay(ctx: MutationCtx): Promise<boolean> {
-  const { ip } = await ctx.meta.getRequestMetadata();
-  return !ip || (await limits.limit(ctx, "crowdNetwork", { key: await network(ctx) })).ok;
-}

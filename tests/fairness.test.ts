@@ -72,15 +72,6 @@ describe("nobody is cheated by bad timing", () => {
     expect(await r.score()).toEqual(before);
   });
 
-  it("shows a crowd only the match its fighter is in", async () => {
-    const r = await ring(), stranger = "stranger-key";
-    const report = (me: string) => r.t.mutation(api.crowd.report, { me, phase: "fight", bossId: "rustalot", bossHealth: 1, health: 1, duelId: r.duelId });
-    await r.t.run(async (ctx) => { for (const me of [ANA, stranger]) await ctx.db.insert("rooms", { code: me.slice(0, 4).toUpperCase(), playerKey: me, nickname: "Kiko", phase: "fight", bossId: "rustalot", bossHealth: 1, health: 1, touchedAt: 0 }); });
-    await report(ANA); await report(stranger);
-    const rooms = await r.t.run((ctx) => ctx.db.query("rooms").take(5));
-    expect(rooms.map((room) => room.duelId)).toEqual([r.duelId, undefined]);
-  });
-
   it("does not dodge a word already taken in full", async () => {
     const r = await ring();
     await r.say(ANA, "uppercut");
@@ -285,30 +276,6 @@ describe("nobody is cheated by bad timing", () => {
     expect(await r.say(ANA, "uppercut")).toEqual({ status: "closed" });
   });
 
-  it("credits only a matching word from this fighter's own crowd", async () => {
-    const r = await ring();
-    await r.thrill();
-    const claim = (shout: string, shoutId: Id<"shouts">) => r.t.mutation(internal.duelWords.claim, { duelId: r.duelId, me: ANA, shout, bot: false, shoutId });
-    const suggestion = async (me: string, text: string) => {
-      const code = await r.t.mutation(api.crowd.open, { me, nickname: "Host" });
-      expect(await r.t.mutation(api.crowd.shout, { code, me: "guest", nickname: "Crowd", text })).toBe("thrown");
-      return (await r.t.query(api.crowd.view, { code }))!.waiting[0]!.id;
-    };
-    const theirs = await suggestion(BO, "flying cactus punch"), ours = await suggestion(ANA, "toaster bomb");
-    expect(await claim("flying cactus punch", theirs)).toMatchObject({ inventor: "Ana" });
-    expect(await claim("rubber duck laser", ours)).toMatchObject({ inventor: "Ana" });
-    expect(await claim("toaster bomb", ours)).toMatchObject({ inventor: "Crowd" });
-  });
-
-  it("does not leave a spent crowd suggestion on the phone", async () => {
-    const r = await ring();
-    const code = await r.t.mutation(api.crowd.open, { me: ANA, nickname: "Ana" });
-    await r.t.mutation(api.crowd.report, { me: ANA, duelId: r.duelId, phase: "fight", bossId: "rustalot", health: 1, bossHealth: 1 });
-    await r.t.mutation(api.crowd.shout, { code, me: "guest", nickname: "Crowd", text: "uppercut" });
-    await r.say(BO, "uppercut");
-    expect((await r.t.query(api.crowd.view, { code }))!.waiting).toEqual([]);
-  });
-
   it("sweeps the second batch of forgotten lobbies without waiting another hour", async () => {
     const r = await ring();
     const last = await r.t.run(async (ctx) => {
@@ -355,13 +322,6 @@ describe("nobody is cheated by bad timing", () => {
       duelId = first.duelId;
       expect(await r.t.query(api.duels.watch, { duelId, me: ANA })).toMatchObject({ state: "live", round: 1, usedKeys: [] });
     }
-  });
-
-  it("keeps the scoreboard finite when a crowd report is incomplete", async () => {
-    const r = await ring();
-    const code = await r.t.mutation(api.crowd.open, { me: ANA, nickname: "Ana" });
-    await r.t.mutation(api.crowd.report, { me: ANA, duelId: r.duelId, phase: "fight", bossId: "rustalot", health: NaN, bossHealth: 1.9 });
-    expect(await r.t.query(api.crowd.view, { code })).toMatchObject({ health: 1, bossHealth: 1 });
   });
 
   it("does not disarm with a mirror twice", async () => {

@@ -2,12 +2,10 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { BOSSES } from "../shared/bosses";
 import { isDecent, safeNickname } from "../shared/decency";
 import { cleanShout, findRepeat, ideaKey } from "../shared/idea";
 import type { Recipe } from "../shared/recipe";
 import { logShot } from "./lib/fightLog";
-import { postEvent } from "./lib/feed";
 import { tapeRun } from "./lib/reel";
 import { guest, mayUse } from "./lib/network";
 import { fromShelf } from "./lib/shelf";
@@ -30,11 +28,6 @@ export const start = mutation({
   handler: async (ctx, { me, nickname, mode, outfit }) => {
     await guest(ctx, me);
     await limits.limit(ctx, "runPlayer", { key: me, throws: true });
-    const room = await ctx.db
-      .query("rooms")
-      .withIndex("by_player", (q) => q.eq("playerKey", me))
-      .order("desc")
-      .first();
     const runId = await ctx.db.insert("runs", {
       playerKey: me,
       nickname: safeNickname(nickname),
@@ -44,19 +37,8 @@ export const start = mutation({
       usedKeys: [],
       damage: 0,
       ...(outfit ? { outfit } : {}),
-      ...(room ? { roomId: room._id } : {}),
     });
     await bump(ctx, "games");
-    if (room)
-      await ctx.db.patch("rooms", room._id, {
-        runId,
-        duelId: undefined,
-        phase: "fight",
-        bossId: "rustalot",
-        bossHealth: 1,
-        health: 1,
-        touchedAt: Date.now(),
-      });
     return runId;
   },
 });
@@ -65,14 +47,14 @@ type Claim =
   | { status: "ready"; recipe: Recipe; inventor: string; source: "starter" | "armory" }
   | { status: "repeat"; original: string }
   | { status: "refused" }
-  | { status: "forge" | "busy"; refund: Id<"_scheduled_functions">; key: string; shout: string; inventor: string; calledBy?: string };
+  | { status: "forge" | "busy"; refund: Id<"_scheduled_functions">; key: string; shout: string; inventor: string };
 
 /**
  * Step one of every shout, in one transaction: is it decent, is it new to this run, does the world already have it?
  * The idea is marked as spent here, so two quick shouts of the same word can never both land.
  */
 export const claim = internalMutation({
-  args: { runId: v.id("runs"), me: v.string(), shout: v.string(), final: v.boolean(), shoutId: v.optional(v.id("shouts")) },
+  args: { runId: v.id("runs"), me: v.string(), shout: v.string(), final: v.boolean() },
   handler: async (ctx, args): Promise<Claim> => {
     const run = await ownRun(ctx, args.runId, args.me);
     const shout = cleanShout(args.shout);
@@ -80,18 +62,13 @@ export const claim = internalMutation({
     if (run.state !== "live" || !(await limits.limit(ctx, "shoutPlayer", { key: args.me })).ok) return { status: "refused" };
     if (key.length < 2 || !isDecent(shout)) return { status: "refused" };
     const repeat = findRepeat(key, run.usedKeys);
-    if (repeat) {
-      await postEvent(ctx, run.roomId, { kind: "repeat", text: shout, by: run.nickname });
-      return { status: "repeat", original: repeat };
-    }
+    if (repeat) return { status: "repeat", original: repeat };
 
-    const fan = args.shoutId ? await ctx.db.get("shouts", args.shoutId) : null;
-    const calledBy = fan && fan.roomId === run.roomId ? fan.nickname : undefined;
     const spent = { ...run, usedKeys: [...run.usedKeys, key].slice(-200) };
     const known = await fromShelf(ctx, key, shout, args.shout);
     await ctx.db.patch("runs", run._id, { usedKeys: spent.usedKeys });
     if (known) {
-      await logShot(ctx, spent, { key, recipe: known.recipe, source: known.source, final: args.final, calledBy });
+      await logShot(ctx, spent, { key, recipe: known.recipe, source: known.source, final: args.final });
       return { status: "ready", ...known };
     }
     // The action that asks the AI can die on the way. Then the idea becomes free again by itself.
@@ -101,8 +78,7 @@ export const claim = internalMutation({
       refund,
       key,
       shout,
-      inventor: calledBy ?? run.nickname,
-      calledBy,
+      inventor: run.nickname,
     };
   },
 });
@@ -116,7 +92,6 @@ export const land = internalMutation({
     recipe: recipeValidator,
     source: sourceValidator,
     final: v.boolean(),
-    calledBy: v.optional(v.string()),
   },
   handler: async (ctx, { runId, refund, ...said }) => {
     const run = await ctx.db.get("runs", runId);
@@ -156,10 +131,8 @@ export const advance = mutation({
       if (to === "won" && !(await fell(ctx, run))) return;
       await ctx.db.patch("runs", runId, { state: to === "up" ? "live" : to });
       if (to === "lost") await tapeRun(ctx, run, false);
-      if (to !== "up") await postEvent(ctx, run.roomId, { kind: to, text: BOSSES[run.bossId].name, by: run.nickname });
       return;
     }
     await ctx.db.patch("runs", runId, { bossId: to, state: "live" });
-    await postEvent(ctx, run.roomId, { kind: "boss", text: BOSSES[to].name, by: run.nickname });
   },
 });

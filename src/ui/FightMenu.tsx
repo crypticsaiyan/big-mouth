@@ -8,8 +8,6 @@ interface Props {
   picture: Picture;
   onPicture(picture: Picture): void;
   full: { can: boolean; on: boolean; toggle(): void };
-  /** The crowd button, which looks after itself. */
-  crowd: React.ReactNode;
   /** In training the attack book is one tap away. */
   onBook: (() => void) | null;
   /** What leaving costs. Null when it costs nothing. */
@@ -19,7 +17,7 @@ interface Props {
 }
 
 /** Everything that is not fighting, behind one small button, so nothing lies over the ring. The fight goes on meanwhile. */
-export function FightMenu({ touch, muted, onMute, picture, onPicture, full, crowd, onBook, price, onLeave, keyName }: Props) {
+export function FightMenu({ touch, muted, onMute, picture, onPicture, full, onBook, price, onLeave, keyName }: Props) {
   const [open, setOpen] = useState(false);
   const [sure, setSure] = useState(false);
   useEffect(() => {
@@ -56,7 +54,6 @@ export function FightMenu({ touch, muted, onMute, picture, onPicture, full, crow
             <span>Picture</span>
             {PICTURES.map((p) => <button key={p} className="chip" {...quiet} onClick={() => onPicture(p)} aria-pressed={p === picture}>{p}</button>)}
           </div>
-          {crowd}
           {!touch && (
             <dl>
               <div><dt>Speak</dt><dd><kbd>Enter</kbd></dd></div>

@@ -44,7 +44,6 @@ export const claim = internalMutation({
     me: v.string(),
     shout: v.string(),
     bot: v.boolean(),
-    shoutId: v.optional(v.id("shouts")),
     spot: v.optional(v.array(v.number())),
   },
   handler: async (ctx, args): Promise<Claim> => {
@@ -101,10 +100,7 @@ export const claim = internalMutation({
     }
     // The action can disappear between claim and armed. Only a word still being made can be refused.
     await ctx.scheduler.runAt(final ? duel.since + LAST_WORD_MS : now + FORGE_MS, internal.duelWords.armed, { castId, made: null });
-    // Somebody in the crowd yelled it, so it is their invention.
-    const fan = args.shoutId && !byBot(duel, seat) ? await ctx.db.get("shouts", args.shoutId) : null;
-    const room = fan?.key === key ? await ctx.db.get("rooms", fan.roomId) : null;
-    const inventor = byBot(duel, seat) ? "the house" : room?.playerKey === args.me ? fan!.nickname : duel.players[seat]!.nickname;
+    const inventor = byBot(duel, seat) ? "the house" : duel.players[seat]!.nickname;
     return { status: (await mayUse(ctx, "forge", args.me)) ? "forge" : "busy", castId, key, shout, inventor };
   },
 });
@@ -155,7 +151,6 @@ export const say = action({
     me: v.string(),
     shout: v.string(),
     bot: v.boolean(),
-    shoutId: v.optional(v.id("shouts")),
     spot: v.optional(v.array(v.number())),
   },
   handler: async (ctx, args): Promise<{ status: "said" | "nonsense" } | Exclude<Claim, { status: "ready" | "forge" | "busy" }>> => {

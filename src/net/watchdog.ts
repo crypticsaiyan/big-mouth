@@ -32,7 +32,7 @@ function tell(say: (s: Sentry) => void): void {
 }
 if (typeof window !== "undefined") window.addEventListener("load", () => setTimeout(() => tell(() => {}), 3000));
 
-type Part = "forge" | "voice" | "graphics" | "crowd" | "duel";
+type Part = "forge" | "voice" | "graphics" | "duel";
 
 /** Something failed but the show went on with a fallback. Worth knowing about all the same. */
 export function noteFailure(part: Part, error: unknown, extra: Record<string, string | number | boolean> = {}): void {

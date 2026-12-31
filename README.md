@@ -46,7 +46,7 @@ The same idea decides everything two people can reach for at once: the last free
 | **Supermemory** | The memory of the bosses. They look up your earlier fights, name your favorite attack and take 40% less from your top three | "Fight a boss" twice and use the same attack in both. The second time the boss tells you | [`tapes.ts`](convex/tapes.ts), [`supermemory.ts`](convex/lib/supermemory.ts) |
 | **Sentry** | The alarm. Errors from browser and server, the time from every shout to its weapon, and a monitor on the nightly job | [What it recorded](docs/sentry.md): the times of 307 shouts and the monitor of the nightly job. It reported our first failed news search before we looked | [`watchdog.ts`](src/net/watchdog.ts), [`sentry.ts`](convex/lib/sentry.ts) |
 
-Convex also brings three components (rate limiter, presence and static hosting), scheduled functions that end countdowns and give back words the AI never answered, and crons for the hot words and for clearing old fights.
+Convex also brings two components (rate limiter and static hosting), scheduled functions that end countdowns and give back words the AI never answered, and crons for the hot words and for clearing old fights.
 
 When a partner is down or has no key, the game goes on without that part. [`hackathon.md`](hackathon.md) is the build log, with measured results and what went wrong.
 
@@ -97,7 +97,6 @@ So a cheater can make themselves hard to beat. A real ranking would need a serve
 
 - **Player against player**, with strangers or by a link to a friend. First to two knockouts, no time limit. The practice bot has three levels.
 - **Fight a boss** is one minute against one boss. **Three boss show** is Sir Rustalot, The Soup Giant and The Champion in a row. They remember you.
-- **The crowd.** Friends join by link on a phone and shout weapons for the fighter to catch.
 - **Practice.** A training dummy, where words are free and can be repeated, or a bot. The attack book lists the attacks with a scene of their own, and one tap tries them on the dummy.
 - **Request a move.** Players vote for attacks they want animated by hand. [`docs/votes.md`](docs/votes.md) tells how votes are counted without a login.
 - **Your own fighter.** Six heads, tops and legs to mix, hats, things for the back, dyes and skin colors.
@@ -152,7 +151,7 @@ What each key adds:
 
 | Folder | What is in it |
 |---|---|
-| `convex/` | The server: matches, words, items, armory, crowd, votes, partners |
+| `convex/` | The server: matches, words, items, armory, votes, partners |
 | `shared/` | The rules as plain functions. Server and browser run the same files |
 | `src/engine/` | The 3D game: fighters, bosses, weapons, effects, camera, sound |
 | `src/net/`, `src/voice/`, `src/ui/` | Connection, microphone, and everything in React |
