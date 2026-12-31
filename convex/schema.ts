@@ -74,6 +74,8 @@ export default defineSchema({
     state: v.union(v.literal("waiting"), v.literal("live"), v.literal("final"), v.literal("over")),
     /** Seat 1 is a practice bot, played by the browser of seat 0. */
     bot: v.boolean(),
+    /** Against a dummy: everything is free and nobody is knocked out. */
+    training: v.optional(v.boolean()),
     players: v.array(
       v.object({
         key: v.string(),

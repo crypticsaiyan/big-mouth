@@ -8,6 +8,8 @@ import { pulse } from "./pulse";
 import { timeShout } from "./watchdog";
 
 const BEAT_MS = 2500;
+/** How a match begins: with a stranger, a friend, the same person again, the practice bot, or a dummy that stands still. */
+export type Way = "find" | "host" | "join" | "again" | "bot" | "train";
 export const DECLINED = JSON.stringify({ kind: "decline" });
 
 /** One match as this browser sees it: live score and words from Convex, movement from the other browser. */
@@ -66,7 +68,7 @@ export class DuelLine implements Line {
     void tick();
   }
 
-  static async open(kind: "find" | "host" | "join" | "again", nickname: string, code: string, last: Id<"duels"> | null): Promise<DuelLine | null> {
+  static async open(kind: Way, nickname: string, code: string, last: Id<"duels"> | null): Promise<DuelLine | null> {
     const who = { me, nickname, outfit: shownOutfit() };
     const made = await (kind === "again" && last ? convex.mutation(api.duels.again, { ...who, duelId: last }) : kind === "join" ? convex.mutation(api.duels.join, { ...who, code }) : convex.mutation(kind === "find" ? api.duels.find : api.duels.host, who));
     return made && new DuelLine(made.duelId, made.code);
@@ -91,8 +93,8 @@ export class DuelLine implements Line {
 
   now = (): number => performance.now() + this.skew;
 
-  invite(): void {
-    void convex.mutation(api.duels.invite, { duelId: this.duelId, me }).catch(() => {});
+  invite(training = false): void {
+    void convex.mutation(api.duels.invite, { duelId: this.duelId, me, ...(training && { training }) }).catch(() => {});
   }
 
   /** The next word came from the crowd. */

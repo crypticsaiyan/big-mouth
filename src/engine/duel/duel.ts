@@ -9,7 +9,8 @@ import { itemOf } from "../../../shared/items";
 import { BREAK, costOf, MANA, manaNow } from "../../../shared/mana";
 import { statsFor } from "../../../shared/power";
 import { soundsLikePower } from "../../../shared/scene";
-import { afterOf, bite, has, reasonOf } from "../../../shared/reasons";
+import { afterOf, bite, comboOf, has, openings, reasonOf } from "../../../shared/reasons";
+import { find } from "../found";
 import { isDomain, knuckles, LAWS, rateIn, REALM, stands, type Realm } from "../../../shared/realm";
 import type { Recipe } from "../../../shared/recipe";
 import { senseOf } from "../../../shared/sense";
@@ -132,12 +133,12 @@ export class Duel {
   }
 
   private tell(patch: Partial<DuelHud>): void {
-    const { players, bot, round, winner, walkover, lastWord, seat } = this.score;
+    const { players, bot, training, round, winner, walkover, lastWord, seat } = this.score;
     const old = this.s.hud.get().duel;
     this.s.hud.set({
       duel: {
         spent: old?.spent ?? [], won: winner === null ? null : winner === seat, count: old?.count ?? 0, ...patch,
-        bot, round, walkover, lastWord, rematch: this.score.rematch, mine: players[seat]!.kos, rival: { name: this.rival?.name ?? players[1 - seat]!.nickname, kos: players[1 - seat]!.kos, face: this.faces.rival },
+        bot, training, round, walkover, lastWord, rematch: this.score.rematch, mine: players[seat]!.kos, rival: { name: this.rival?.name ?? players[1 - seat]!.nickname, kos: players[1 - seat]!.kos, face: this.faces.rival },
       },
     });
   }
@@ -166,6 +167,11 @@ export class Duel {
     const theirs = score.players[1 - score.seat]!.hp, lost = old.players[1 - score.seat]!.hp - theirs;
     this.s.hud.set({ bossHp: this.lying?.theirs ?? theirs });
     if (lost > 0 && score.round === old.round) this.number(this.rival, -this.brawl.counted(lost));
+    // The dummy gets up at once, so it is told in a word.
+    if (score.training && lost < -30) {
+      this.s.popups.add("Knocked out!", this.rival.base(new Vector3()).setY(4), P.bulb, 0.7, 1.6, 1);
+      this.s.arena.crowd.cheer(1);
+    }
     if (score.state === "final" && (!this.synced || old.state === "live")) this.lastCall(old, score);
     this.synced = true;
     if (score.state === "over" && old.state !== "over") {
@@ -244,6 +250,7 @@ export class Duel {
     const { recipe, worth } = w;
     if (!recipe || !worth) return;
     const mine = by === this.me;
+    if (mine) find(recipe);
     if (w.clash) {
       this.s.banner(mine ? "You answer with" : `${by.name} answers with`, recipe.name, mine ? P.bulb : P.lip, "Get ready to push!");
       return;
@@ -649,6 +656,9 @@ export class Duel {
       return Array.from({ length: Math.min(n, left.length) }, (_, i) => left[(from + i) % left.length]!);
     };
     if (this.score.state === "final") return fresh(IDEAS, count);
+    // What the last hit left on them is worth more than any new idea.
+    const [chance] = openings(this.rival.ails), next = chance ? fresh(chance.say, 1) : [];
+    if (next.length) return [...next, ...fresh(IDEAS.filter((w) => costOf(w) !== MANA.big), count - 1)];
     // One idea that hurts, one that helps. With a full meter, one that ends rounds.
     const big = this.mayBig(this.me), small = IDEAS.filter((w) => costOf(w) !== MANA.big);
     return [...(big ? fresh(IDEAS.filter((w) => costOf(w) === MANA.big), 1) : fresh(small, count - 1)), ...fresh(BOOST_WORDS, 1)];
@@ -661,7 +671,7 @@ export class Duel {
     const mine = this.me.runner.at.z > 0 ? 1 : -1;
     this.s.cam.face(mine > 0 ? Math.PI : 0);
     this.s.cam.play({ from: new Vector3(3.4 * mine, 1.3, (4.4 - SIZE.corner) * mine), to: new Vector3(2.2 * mine, 1.25, (3.2 - SIZE.corner) * mine), look: new Vector3(0, 1.35, -SIZE.corner * mine), fov: 44, time: 1.9, hold: true });
-    this.s.arena.screen.show({ kind: "boss", name: `${this.me.name} vs ${this.rival.name}`, title: "First to two knockouts" });
+    this.s.arena.screen.show({ kind: "boss", name: `${this.me.name} vs ${this.rival.name}`, title: this.score.training ? "Say anything, it is free" : "First to two knockouts" });
     this.s.arena.crowd.mood = 0.5;
     this.s.sound.startMusic();
     this.s.sound.intensity = 0.4;
@@ -816,7 +826,11 @@ export class Duel {
     for (const f of [me, rival]) if ((!locked || f.staged) && f !== frozen) this.fight(f, dt);
     const free = (state === "live" && this.live && !locked) || (state === "final" && !locked);
     me.update(pace(me), real, t, yaw, rival, free && me !== frozen, null);
-    if (this.bot) {
+    if (this.score.training) {
+      // It stands there and takes it.
+      rival.runner.want.x = rival.runner.want.y = 0;
+      rival.update(pace(rival), real, t, Math.atan2(me.runner.at.x - rival.runner.at.x, me.runner.at.z - rival.runner.at.z), me, free && rival !== frozen, null);
+    } else if (this.bot) {
       const at = rival.runner.at, foe = me.boosts.guess.at;
       const speaks = rival === frozen ? false : state === "live" ? this.live : state === "final" && this.score.winner !== seat && now > since + 2200;
       this.bot.update(real, rival, me, speaks, leadOf(players[1 - seat]!.kos - players[seat]!.kos, players[1 - seat]!.hp - players[seat]!.hp), this.score.usedKeys, (w) => void this.utter(rival, w), this.brawl, this.mana(rival), this.realm(me) !== null || frozen === me, this.mayBig(rival));
@@ -1388,8 +1402,13 @@ export class Duel {
 
   /** Names what the first hit of a word does to a body. */
   private label(who: Fighter, recipe: Recipe): void {
-    const effect = afterOf(recipe), at = who.base(new Vector3()), wet = has(who.ails, "wet");
-    if (effect) this.s.popups.add(wet && recipe.el === "ice" ? "Frozen solid" : wet && recipe.el === "electric" ? "Water and lightning!" : effect.title, at.setY(at.y + 3), effect.color, 0.5, 1.4, 1);
+    const effect = afterOf(recipe), at = who.base(new Vector3()), combo = comboOf(recipe, who.ails);
+    if (combo) {
+      this.s.popups.add(combo.title, at.setY(at.y + 4), combo.color, 0.74, 1.7, 1);
+      this.s.particles.ring(at.setY(at.y - 2.8), 4.2, combo.color, 0.5, this.s.stage.camera.quaternion);
+      this.s.particles.burst({ at, bit: "star", count: 18, color: [combo.color, "#ffffff"], speed: 14, size: 0.4, gravity: 12, life: 0.55 });
+      this.s.arena.crowd.cheer(0.8);
+    } else if (effect) this.s.popups.add(has(who.ails, "wet") && recipe.el === "ice" ? "Frozen solid" : effect.title, at.setY(at.y + 3.7), effect.color, 0.5, 1.4, 1);
   }
 
   /** Shows the loss at once. The server's number replaces it as soon as every report has been counted. */

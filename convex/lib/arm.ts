@@ -79,7 +79,8 @@ export async function arm(
     place *
     (hot ? HOT.duel : 1) *
     despair(made.recipe, speaker.hp);
-  const worth = duelHit(made.recipe, await earlier(ctx, duel, cast.seat, made.recipe), power);
+  // In training a word is worth the same every time.
+  const worth = duelHit(made.recipe, duel.training ? [] : await earlier(ctx, duel, cast.seat, made.recipe), power);
   if (hot && worth.amount > 0) worth.hot = true;
   worth.cost = priceIn(worth.cost, realm, duel.players[1 - cast.seat]!.realm, now);
   if (speaker.edge && worth.amount > 0) duel = await editPlayer(ctx, duel, cast.seat, { edge: false });
@@ -88,7 +89,7 @@ export async function arm(
     // Nobody knew what a new idea would cost. It takes what is there, and is worth as much.
     if (have < worth.cost) worth.amount = Math.round(worth.amount * Math.max(0.4, have / worth.cost));
     duel = await editPlayer(ctx, duel, cast.seat, gain(duel, cast.seat, -worth.cost, worth.variety > 2 ? HYPE.varied : 0));
-    if (worth.big) duel = await editPlayer(ctx, duel, cast.seat, { hype: spendHype(duel.players[cast.seat]!.hype ?? CALM) });
+    if (worth.big && !duel.training) duel = await editPlayer(ctx, duel, cast.seat, { hype: spendHype(duel.players[cast.seat]!.hype ?? CALM) });
   }
   await ctx.db.patch("casts", cast._id, {
     state: "ready",

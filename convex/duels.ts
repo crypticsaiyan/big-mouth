@@ -8,7 +8,7 @@ import { CALM } from "../shared/hype";
 import { MANA } from "../shared/mana";
 import { randomOutfit, type Outfit } from "../shared/outfit";
 import { alive, seen } from "./lib/alive";
-import { editPlayer, lastCall, seated, seatOf } from "./lib/match";
+import { editPlayer, ENDLESS, lastCall, seated, seatOf } from "./lib/match";
 import { guest } from "./lib/network";
 import { over } from "./lib/verdict";
 import { outfitValidator } from "./lib/validators";
@@ -154,19 +154,20 @@ export const again = mutation({
 
 /** Nobody came. A practice bot takes the empty seat, under a name that says so. */
 export const invite = mutation({
-  args: { duelId: v.id("duels"), me: v.string() },
-  handler: async (ctx, { duelId, me }) => {
+  args: { duelId: v.id("duels"), me: v.string(), training: v.optional(v.boolean()) },
+  handler: async (ctx, { duelId, me, training }) => {
     const { duel } = await seated(ctx, duelId, me);
     if (duel.state !== "waiting") return;
     const bot = {
       key: "bot",
-      nickname: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]!,
+      nickname: training ? "Dummy" : BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]!,
       outfit: randomOutfit(),
       hp: FULL,
       kos: 0,
       seenAt: Date.now(),
     };
-    await start(ctx, duelId, [{ ...duel.players[0]!, seenAt: bot.seenAt }, bot], true);
+    if (training) await ctx.db.patch("duels", duelId, { training });
+    await start(ctx, duelId, [{ ...duel.players[0]!, seenAt: bot.seenAt }, bot].map((p) => (training ? { ...p, ...ENDLESS } : p)), true);
   },
 });
 
@@ -258,6 +259,7 @@ export const watch = query({
       code: duel.code,
       state: duel.state,
       bot: duel.bot,
+      training: duel.training ?? false,
       round: duel.round,
       winner: duel.winner ?? null,
       lastWord: duel.lastWord ?? null,

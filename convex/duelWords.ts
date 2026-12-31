@@ -62,7 +62,7 @@ export const claim = internalMutation({
       await waste(ctx, duel, seat);
       return { status: "nonsense" };
     }
-    const repeat = findRepeat(key, duel.usedKeys);
+    const repeat = duel.training ? null : findRepeat(key, duel.usedKeys);
     if (repeat) {
       const first = (
         await ctx.db
@@ -82,7 +82,7 @@ export const claim = internalMutation({
     // Too tired for this word. It stays free, for both.
     if (!final && manaNow(duel.players[seat]!.mana, duel.since, Date.now()) < need - 1)
       return { status: "dry", name: known?.recipe.name ?? titleOf(shout), need };
-    const spent = { ...duel, usedKeys: [...duel.usedKeys, key] };
+    const spent = duel.training ? duel : { ...duel, usedKeys: [...duel.usedKeys, key] };
     await ctx.db.patch("duels", duel._id, { usedKeys: spent.usedKeys });
     const castId = await ctx.db.insert("casts", {
       duelId: duel._id,

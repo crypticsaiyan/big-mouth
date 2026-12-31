@@ -82,8 +82,10 @@ export async function editPlayer(
   return { ...duel, players };
 }
 
+/** Training never runs dry. */
+export const ENDLESS = { mana: { left: MANA.full, at: 0 }, hype: { points: HYPE.full, used: 0 } };
 /** Mana for skill, or for a broken attack, and how much the crowd liked it. */
-export const gain = (duel: Doc<"duels">, seat: number, mana: number, points = 0) => ({
+export const gain = (duel: Doc<"duels">, seat: number, mana: number, points = 0) => duel.training ? ENDLESS : ({
   mana: pour(duel.players[seat]!.mana, duel.since, Date.now(), mana),
   hype: cheer(duel.players[seat]!.hype ?? CALM, points),
 });
@@ -142,6 +144,11 @@ const LYING_MS = 2600;
 
 /** Gives a round to `winner`, or to nobody, and starts the next round or the time for the last word. */
 export async function endRound(ctx: MutationCtx, duel: Doc<"duels">, winner: number | null): Promise<void> {
+  // A dummy gets up at once, and so does whoever trains with it.
+  if (duel.training) {
+    const up = duel.players.map((p) => (p.hp > 0 ? p : { ...p, hp: FULL, ails: [] }));
+    return ctx.db.patch("duels", duel._id, { players: up, struggle: duel.struggle, halt: duel.halt, idle: duel.idle });
+  }
   const players = duel.players.map((p, i) => ({
     ...p,
     kos: p.kos + (i === winner ? 1 : 0),

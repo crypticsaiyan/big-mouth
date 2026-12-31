@@ -54,6 +54,8 @@ export interface Score {
   code: string;
   state: "waiting" | "live" | "final" | "over";
   bot: boolean;
+  /** Against a dummy that stands still. Nothing costs anything. */
+  training: boolean;
   round: number;
   /** Server time at which this round starts, or at which the time for the last word began. */
   since: number;

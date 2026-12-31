@@ -17,6 +17,7 @@ import { EDGE, RIPOSTE } from "../../shared/duel";
 import { FIST, FISTS, itemOf } from "../../shared/items";
 import { afterOf, reasonOf } from "../../shared/reasons";
 import { Boosted } from "./actors/boosted";
+import { find } from "./found";
 import type { BossActor } from "./actors/boss";
 import type { Cast } from "./actors/cast";
 import { freeBody, GRIP, heroClips, LEAPS, type Hero, type HeroPose } from "./actors/hero";
@@ -1562,6 +1563,7 @@ export class Game {
       this.forging = null;
       this.hands.drop(entry.key, recipe, item, weapon, outcome.amount);
       this.hud.set({ used: [...history, entry], busy: null });
+      find(recipe);
       this.hooks.onUsed(entry);
       this.banner("Pick it up", recipe.name, worldFirst ? P.lip : P.bulb, recipe.line, true);
       return;
@@ -1573,6 +1575,7 @@ export class Game {
       this.omen = new Omen({ root: this.weapons, particles: this.particles, sound: this.sound }, () => this.heroBase(new Vector3()), recipe.el === "none" ? P.amber : ELEMENT_COLOR[recipe.el]!);
     } else if (attack && recipe.atk !== "power") this.setPose(readyOf(recipe));
     this.hud.set({ used: [...history, entry] });
+    find(recipe);
     this.hooks.onUsed(entry);
     if (outcome.side === "boost") this.banner("You power up", recipe.name, P.teal, BOOST[recipe.boost!].tells, true);
     else if (!attack) this.banner(outcome.side === "gift" ? "That is no weapon" : "That only hurts you", recipe.name, outcome.side === "gift" ? P.teal : P.lip, outcome.side === "gift" ? `${this.spec.name} loves it.` : "Choose words that hit.");

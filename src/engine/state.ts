@@ -106,6 +106,7 @@ export interface Fever {
 
 export interface DuelHud {
   bot: boolean;
+  training: boolean;
   round: number;
   mine: number;
   rival: { name: string; kos: number; face: string | null };
