@@ -8,11 +8,13 @@ import { BODY, type Play } from "./body";
 import { ELEMENTS } from "./elements";
 import { GEAR } from "./gear";
 import { HEAVY } from "./heavy";
+import { HUNTERS } from "./hunters";
+import { MACHINES } from "./machines";
 import { MYTH } from "./myth";
 import { MoveStage } from "./stage";
 import { WILD } from "./wild";
 
-const ALL: Record<Move, Play> = { ...BODY, ...ARMS, ...ELEMENTS, ...WILD, ...GEAR, ...MYTH, ...HEAVY, bite };
+const ALL: Record<Move, Play> = { ...BODY, ...ARMS, ...ELEMENTS, ...WILD, ...GEAR, ...MYTH, ...HEAVY, ...MACHINES, ...HUNTERS, bite };
 
 /** Real fighting moves. Short, no camera of their own, nobody is held: you can see them coming and get out of the way. */
 export function performMove(w: ActWorld, weapon: BuiltWeapon, recipe: Recipe): (dt: number) => boolean {

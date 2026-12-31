@@ -114,7 +114,7 @@ const DONE_BY: Record<Exclude<Recipe["atk"], "power" | "guard">, Reason> = {
   swing: "breaker", throw: "disarm", shoot: "flak", drop: "flat", beam: "melt", swarm: "pester", bomb: "blast", trap: "snare", charge: "wreck",
 };
 
-const ITS_OWN: Partial<Record<Move, Reason>> = { whip: "reel", gravity: "heavy", ufo: "taken" };
+const ITS_OWN: Partial<Record<Move, Reason>> = { whip: "reel", gravity: "heavy", ufo: "taken", grapple: "flat", minefield: "blast" };
 
 /** What an attack leaves behind. Null for words that are no attack. */
 export function reasonOf(r: Recipe): Reason | null {

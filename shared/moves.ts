@@ -15,6 +15,8 @@ export const MOVES = [
   "whip", "boomerang", "drill", "train", "ufo", "swordrain", "gravity", "web",
   "snake", "golem", "shards", "feathers", "reaper", "haunt", "starfall", "quicksand",
   "piano", "tank", "mech", "chopper", "wrecker", "cage", "lasergrid", "skybeam",
+  "turret", "minefield", "catapult", "guillotine", "sawblade", "firewall", "broadside", "biker", "nunchucks", "ballgame",
+  "zombies", "sandworm", "trex", "whale", "wolves", "gorilla", "scorpion", "portal", "ninja", "grapple",
 ] as const;
 export type Move = (typeof MOVES)[number];
 
@@ -95,6 +97,26 @@ const KINDS: Record<Move, Kind> = {
   cage: { atk: "trap", mat: "metal", size: 4, wt: 3, tags: ["metal"], lines: ["No visitors!", "Straight to jail!"] },
   lasergrid: { atk: "beam", mat: "glass", size: 3, wt: 1, n: 3, tags: ["tech", "light"], lines: ["Limbo or jump!", "Mind the red lines!"] },
   skybeam: { atk: "beam", el: "light", mat: "glass", size: 4, wt: 2, tags: ["tech", "light"], lines: ["Smile for the satellite!", "Bright idea, straight down!"] },
+  turret: { atk: "shoot", mat: "metal", size: 3, wt: 3, n: 12, tags: ["bullet", "tech", "metal"], lines: ["It never blinks!", "Somebody left the gun running."] },
+  minefield: { atk: "trap", mat: "metal", size: 3, wt: 3, n: 5, tags: ["explosive", "metal"], lines: ["Watch your step!", "Do not step on anything. Anything."] },
+  catapult: { atk: "drop", mat: "stone", size: 4, wt: 3, tags: ["stone", "wooden", "blunt"], lines: ["Medieval mail!", "Lever, meet face."] },
+  guillotine: { atk: "drop", mat: "metal", size: 4, wt: 3, tags: ["blade", "metal"], lines: ["Just a little off the top!", "Heads will roll!"] },
+  sawblade: { atk: "charge", mat: "metal", size: 3, wt: 3, tags: ["blade", "metal"], lines: ["It cuts corners!", "Going round in circles, toward you!"] },
+  firewall: { atk: "trap", el: "fire", mat: "glass", size: 4, wt: 2, tags: ["fire"], lines: ["You shall not pass!", "No entry. Very hot."] },
+  broadside: { atk: "bomb", mat: "wood", size: 4, wt: 3, n: 5, tags: ["explosive", "wooden", "vehicle"], lines: ["Fire at will! Sorry, Will.", "Shiver your timbers!"] },
+  biker: { atk: "charge", mat: "metal", size: 3, wt: 3, tags: ["vehicle", "metal"], lines: ["No brakes!", "Move or be parked on!"] },
+  nunchucks: { atk: "swing", mat: "wood", size: 2, wt: 2, tags: ["wooden", "blunt"], lines: ["Two sticks, one chain, no mercy!", "Be like water. With sticks."] },
+  ballgame: { atk: "throw", mat: "cloth", size: 2, wt: 2, tags: ["blunt"], lines: ["Goal!", "Heads up!"] },
+  zombies: { atk: "swarm", mat: "flesh", size: 3, wt: 2, n: 5, tags: ["dark", "gross"], lines: ["They only want your brain!", "Dead tired. Still walking."] },
+  sandworm: { atk: "trap", mat: "flesh", size: 4, wt: 3, tags: ["animal", "heavy"], lines: ["The ground is hungry!", "Do not walk in rhythm!"] },
+  trex: { atk: "drop", mat: "flesh", size: 4, wt: 3, tags: ["animal", "heavy"], lines: ["Tiny arms, huge opinion!", "Extinct? Tell him that."] },
+  whale: { atk: "drop", el: "water", mat: "flesh", size: 5, wt: 5, tags: ["animal", "heavy", "water"], lines: ["Whale, hello there!", "Thar she falls!"] },
+  wolves: { atk: "swarm", mat: "flesh", size: 3, wt: 2, n: 3, tags: ["animal"], lines: ["The whole pack is hungry!", "Who let them out?"] },
+  gorilla: { atk: "swing", mat: "flesh", size: 4, wt: 4, tags: ["animal", "heavy", "blunt"], lines: ["No banana, no mercy!", "He skipped no arm day!"] },
+  scorpion: { atk: "trap", el: "poison", mat: "flesh", size: 4, wt: 3, tags: ["animal", "poison", "pierce"], lines: ["Mind the tail!", "Two claws and a point!"] },
+  portal: { atk: "swing", el: "magic", mat: "flesh", size: 3, wt: 3, tags: ["blunt"], lines: ["Knock knock. From behind.", "Long arm, short cut!"] },
+  ninja: { atk: "swarm", mat: "metal", size: 3, wt: 2, n: 3, tags: ["blade"], lines: ["You saw nothing!", "They were here the whole time."] },
+  grapple: { atk: "swing", mat: "flesh", size: 3, wt: 3, tags: ["blunt"], lines: ["Down you go!", "The floor says hello!"] },
 };
 
 /** Phrases, singular, longest wins. A colon adds an element, a number changes how many there are, @ sets the weight. */
@@ -137,7 +159,7 @@ const SAID: Record<Move, string> = {
   vines: "vine, vine whip, vine trap, thorn vine, thorn whip, root trap, entangle, bramble, wood style, wood jutsu, plant attack, poison ivy:poison, venus flytrap, venus fly trap, grass knot, leech seed:poison, overgrowth, nature wrath, wrath of nature, thorn trap",
   geyser: "geyser, water geyser, water pillar, water spout, waterspout, steam vent:wind, lava geyser:fire, lava pillar:fire, volcano:fire, eruption:fire, volcanic eruption:fire, volcano eruption:fire, fire pillar:fire, pillar of fire:fire, flame pillar:fire, magma pillar:fire, fire geyser:fire, acid geyser:poison, oil geyser:sticky",
   swarm: "swarm, bee swarm, swarm of bee, killer bee, angry bee, bee attack, wasp swarm, wasp attack, hornet swarm, hornet nest, locust swarm, locust plague, swarm of locust, bat swarm:dark, swarm of bat:dark, bat attack:dark, crow swarm:dark, murder of crow:dark, crow attack:dark, insect swarm, bug swarm, spider swarm, swarm of spider, rat swarm, swarm of rat, piranha attack:water, piranha swarm:water, firefly swarm:fire, nanobot, nanobot swarm:electric, angry wasp",
-  stampede: "stampede, bull stampede, bull charge, charging bull, angry bull, raging bull, rhino charge, charging rhino, rhino attack, elephant stampede, elephant charge, buffalo stampede, horse stampede, cavalry, cavalry charge, wild horse, goat attack, bull attack, boar charge, wolf pack, animal stampede",
+  stampede: "stampede, bull stampede, bull charge, charging bull, angry bull, raging bull, rhino charge, charging rhino, rhino attack, elephant stampede, elephant charge, buffalo stampede, horse stampede, cavalry, cavalry charge, wild horse, goat attack, bull attack, boar charge, animal stampede",
   roller: "avalanche, rolling snowball, snow boulder, rolling boulder:none, rolling rock:none, bowling ball:none, bowling:none, rolling thunder:electric, rolling stone:none, fire wheel:fire, wheel of fire:fire, flame wheel:fire, rolling fireball:fire, road roller:none, steamroller:none, steam roller:none, rollout:none, wrecking wheel:none",
   whip: "whip, whip crack, whiplash, chain whip, chain, chain pull, fire whip, flame whip, lasso, grappling hook, grapple hook, grapple, scorpion spear, get over here, meat hook, hook shot, hookshot, hook and chain, bullwhip, chain hook, kusarigama, rope dart, chain of blade",
   boomerang: "boomerang, razor boomerang, boomerang throw, shield throw, captain america shield, frisbee, disc throw, throwing disc, hammer throw, returning axe, batarang, glaive throw, flying guillotine, tron disc:light, discus, discus throw",
@@ -163,6 +185,26 @@ const SAID: Record<Move, string> = {
   cage: "cage, steel cage, iron cage, jail, prison, jail cell, prison cell, lock up, cage trap, cage drop, iron maiden, behind bar, arrest, imprison, cage match, spike cage, ice cage:ice, ice prison:ice, lightning cage:electric",
   lasergrid: "laser grid, laser net, laser cage, laser wall, laser trap, laser fence, laser tripwire, laser web, laser maze, laser sweep, laser line, light grid",
   skybeam: "satellite laser, satellite beam, satellite strike, space laser, orbital laser, orbital beam, laser from space, sky beam, sky laser, beam from sky, light pillar, pillar of light, heaven beam, judgement beam, sun strike, sunstrike, sun beam",
+  turret: "turret, sentry gun, auto turret, gun turret, sentry turret, machine gun turret, laser turret:light, flame turret:fire, ice turret:ice, sentry, defense turret",
+  minefield: "minefield, mine field, naval mine, sea mine, proximity mine, field of mine, land mine field, mine trap, bear mine",
+  catapult: "catapult, trebuchet, siege weapon, ballista, catapult shot, slingshot, sling shot, mangonel, flaming catapult:fire",
+  guillotine: "guillotine, guillotine drop, execution, falling axe, falling blade, executioner, executioner axe, beheading, behead",
+  sawblade: "rolling saw, rolling blade, circular saw, spinning saw, rolling saw blade, saw, ripsaw, spinning blade, rolling sawblade, blade wheel",
+  firewall: "fire wall, wall of fire, firewall, wall of flame, flame wall, ring of fire, circle of fire, fire ring, fire circle, fire barrier, ice wall:ice, wall of ice:ice, wall of lightning:electric, lightning wall:electric, electric wall:electric",
+  broadside: "pirate ship, broadside, cannon broadside, pirate attack, battleship, warship, war ship, pirate, ghost ship:dark, viking ship, cannon barrage, cannon volley, ship cannon, destroyer ship, navy strike, naval strike",
+  biker: "motorcycle, motorbike, motor bike, dirt bike, biker, biker gang, motorcycle crash, race car, racing car, monster truck, monster truck attack, sports car, ghost rider:fire, hit and run, run over, car, drift, tractor, steamroller, steam roller, bulldozer",
+  nunchucks: "nunchuck, nunchaku, nun chuck, bo staff, staff, quarterstaff, quarter staff, staff spin, three section staff, tonfa, escrima, stick fighting, baton",
+  ballgame: "football, soccer ball, soccer kick, basketball, slam dunk, dodgeball, dodge ball, volleyball, volleyball spike, baseball, home run, penalty kick, free kick, cannon shot kick, tennis ball, tennis serve, rugby ball, golf ball, cricket ball, hockey puck, fastball, fast ball, curveball, curve ball",
+  zombies: "zombie, zombie horde, zombie army, horde of zombie, zombie apocalypse, undead army, undead, army of dead, army of the dead, skeleton army, skeleton, skeleton warrior, walking dead, mummy, mummy attack, raise dead, raise the dead, necromancy",
+  sandworm: "sandworm, sand worm, worm, death worm, earth worm, earthworm, burrow, underground attack, dune worm, tremor worm",
+  trex: "t rex, trex, tyrannosaurus, tyrannosaurus rex, dinosaur, dinosaur attack, dino, dino attack, raptor, raptor attack, velociraptor, triceratop, godzilla, jurassic",
+  whale: "whale, whale drop, falling whale, blue whale, whale splash, orca, orca attack, killer whale, whale slam, moby dick, flying whale",
+  wolves: "wolf, wolf pack, wolve, pack of wolf, pack of wolve, werewolf, werewolf attack, hell hound:fire, hellhound:fire, ice wolf:ice, shadow wolf:dark, spirit wolf:magic, dire wolf, attack dog, guard dog, dog attack, angry dog, pack of dog, hyena, tiger, tiger attack, lion, lion attack, panther, leopard, jaguar, cheetah",
+  gorilla: "gorilla, gorilla smash, gorilla punch, king kong, kong, ape, angry gorilla, monkey, monkey attack, monkey king, yeti:ice, yeti attack:ice, bigfoot, bear, bear attack, bear hug, polar bear:ice, grizzly, grizzly bear, angry bear",
+  scorpion: "scorpion, scorpion sting, scorpion attack, scorpion tail, crab:none, crab attack:none, crab claw:none, lobster:none, lobster claw:none",
+  portal: "portal, portal punch, portal attack, portal kick, portal gun, portal strike, wormhole, wormhole punch, dimension door, magic portal, dark portal:dark, fire portal:fire, sneak portal, trans dimensional punch",
+  ninja: "ninja, ninja attack, ninja ambush, ninja strike, ninja army, ninja assassin, ambush, assassin, assassinate, assassination, backstab, back stab, sneak attack, surprise attack, stealth attack, shinobi, stealth kill, samurai, samurai strike, samurai slash",
+  grapple: "judo, judo throw, hip throw, wrestling, wrestle, wrestling move, grapple throw, grab, grab and throw, headlock, head lock, choke, choke hold, chokehold, sleeper hold, arm bar, armbar, body throw, shoulder throw, back throw, tombstone, rko, stone cold stunner, f5, toss, bear throw, neck break, neck breaker, backbreaker, back breaker",
 };
 
 /** Words in front of a move that change its element. "Ice punch", "poison arrow", "holy sword". */
@@ -253,4 +295,6 @@ export const FIGHT_WORDS = [
   "dragon strike", "phoenix", "kraken", "vine whip", "volcano", "bee swarm", "stampede", "avalanche", "chain whip", "boomerang", "giga drill", "freight train", "alien abduction", "sword rain", "gravity crush", "spider web",
   "cobra strike", "stone golem", "crystal storm", "feather storm", "grim reaper", "poltergeist", "shooting star", "quicksand",
   "falling piano", "battle tank", "mech punch", "attack helicopter", "wrecking ball", "steel cage", "laser grid", "satellite laser",
+  "sentry turret", "minefield", "catapult", "guillotine", "rolling saw", "wall of fire", "pirate ship", "monster truck", "nunchucks", "dodgeball",
+  "zombie horde", "sandworm", "t rex", "whale drop", "wolf pack", "gorilla smash", "scorpion sting", "portal punch", "ninja ambush", "judo throw",
 ] as const;
