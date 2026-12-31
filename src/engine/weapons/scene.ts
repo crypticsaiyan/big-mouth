@@ -1,9 +1,9 @@
-import { Group, Vector3 } from "three";
+import { Vector3 } from "three";
 import { beatsOf } from "../../../shared/scene";
 import type { Recipe } from "../../../shared/recipe";
 import type { ActWorld } from "./attacks";
 import type { BuiltWeapon } from "./builder";
-import { strikeSet } from "./live";
+import { stageSet, strikeSet } from "./live";
 import { startEffect, type Fx, type Stagehand } from "./powers";
 
 const CLOSE = 0.32;
@@ -15,8 +15,7 @@ const CALL = 0.95;
 /** Plays a power the way a drawn film would: the shout, the wide shot, each beat on its cue, then the world it opened breaks. */
 export function playScene(w: ActWorld, weapon: BuiltWeapon, recipe: Recipe): (dt: number) => boolean {
   const beats = beatsOf(recipe);
-  const root = new Group();
-  w.root.add(root);
+  const root = stageSet(w.root);
   const hand: Stagehand = { w: { ...w, clear: () => (closing ||= 0.001) }, weapon, recipe, root };
   const live: { fx: Fx; t: number; hit: number }[] = [];
   let next = 0;

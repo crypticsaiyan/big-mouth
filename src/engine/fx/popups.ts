@@ -1,6 +1,6 @@
 import { Color, Group, Mesh, MeshBasicMaterial, Vector3, type Camera } from "three";
 import { look } from "../looks/look";
-import { letterGeometry } from "./letters";
+import { letterGeometry, popupGeometry } from "./letters";
 
 export interface WordMesh {
   root: Group;
@@ -37,8 +37,15 @@ export function wordMesh(word: string, color: string, glow = 1): WordMesh {
   };
 }
 
+const paint = new MeshBasicMaterial({ vertexColors: true, fog: false });
+
+function remove({ mesh }: Popup): void {
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+}
+
 interface Popup {
-  word: WordMesh;
+  mesh: Mesh;
   live: number;
   life: number;
   size: number;
@@ -51,32 +58,35 @@ export class Popups {
   private items: Popup[] = [];
 
   add(text: string, at: Vector3, color: string, size = 0.7, life = 0.95, rise = 2.2): void {
-    const word = wordMesh(text, color);
-    word.root.position.copy(at);
-    this.root.add(word.root);
-    this.items.push({ word, live: life, life, size: size * 0.92, vel: new Vector3((Math.random() - 0.5) * 0.8, rise * 0.7, 0) });
-    if (this.items.length > 14) this.items.shift()!.word.dispose();
+    const mesh = new Mesh(popupGeometry(text, color), paint);
+    mesh.renderOrder = 9;
+    mesh.position.copy(at);
+    this.root.add(mesh);
+    this.items.push({ mesh, live: life, life, size: size * 0.92, vel: new Vector3((Math.random() - 0.5) * 0.8, rise * 0.7, 0) });
+    if (this.items.length > 14) remove(this.items.shift()!);
   }
 
   clear(): void {
-    for (const i of this.items) i.word.dispose();
-    this.items = [];
+    for (const i of this.items) remove(i);
+    this.items.length = 0;
   }
 
   update(dt: number, camera: Camera): void {
-    this.items = this.items.filter((p) => {
+    let n = 0;
+    for (const p of this.items) {
       p.live -= dt;
       if (p.live <= 0) {
-        p.word.dispose();
-        return false;
+        remove(p);
+        continue;
       }
       const k = 1 - p.live / p.life;
       p.vel.y *= Math.exp(-dt * 2.4);
-      p.word.root.position.addScaledVector(p.vel, dt);
-      p.word.root.quaternion.copy(camera.quaternion);
-      p.word.root.rotateZ(0.09);
-      p.word.root.scale.setScalar(p.size * (1 + 0.5 * Math.exp(-k * 22)) * Math.min(1, (1 - k) * 5));
-      return true;
-    });
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.quaternion.copy(camera.quaternion);
+      p.mesh.rotateZ(0.09);
+      p.mesh.scale.setScalar(p.size * (1 + 0.5 * Math.exp(-k * 22)) * Math.min(1, (1 - k) * 5));
+      this.items[n++] = p;
+    }
+    this.items.length = n;
   }
 }

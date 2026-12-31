@@ -32,6 +32,8 @@ export interface Mark {
 /** Everything drawn on the floor during a fight: danger zones and the shock waves you jump over. */
 export class Marks {
   readonly root = new Group();
+  private skipped = 0;
+  private step = 0;
   private live: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; time: number; life: number }[] = [];
   private waves: { mesh: Mesh<RingGeometry, ShaderMaterial>; last: number }[] = [];
 
@@ -45,7 +47,7 @@ export class Marks {
     mesh.renderOrder = 1;
     mesh.frustumCulled = false;
     this.root.add(mesh);
-    this.live.push({ mesh, time: 0, life });
+    this.live.push({ mesh, time: -this.skipped, life });
     return {
       place(x, z, angle = 0) {
         mesh.position.set(x, 0.04, z);
@@ -78,7 +80,7 @@ export class Marks {
       w.mesh.renderOrder = 2;
       this.root.add(w.mesh);
     }
-    w.last = 2;
+    w.last = this.step;
     w.mesh.position.set(x, 0.06, z);
     w.mesh.scale.set(radius, 1, radius);
     w.mesh.material.uniforms.uFade!.value = fade;
@@ -90,20 +92,32 @@ export class Marks {
       mesh.removeFromParent();
       mesh.material.dispose();
     }
-    this.live = [];
-    for (const w of this.waves) if (w) w.last = 0;
+    this.live.length = this.skipped = 0;
+    for (const w of this.waves) if (w) w.last = -1;
+  }
+
+  /** A newly painted warning only ages from the step that made it. */
+  skip(dt: number): void {
+    this.skipped += dt;
+    this.step++;
   }
 
   update(dt: number, t: number): void {
-    this.live = this.live.filter((m) => {
+    dt += this.skipped;
+    let n = 0;
+    for (const m of this.live) {
       m.time += dt;
       m.mesh.material.uniforms.uK!.value = Math.min(1, m.time / m.life);
       m.mesh.material.uniforms.uTime!.value = t;
-      if (m.time < m.life + 0.1) return true;
-      m.mesh.removeFromParent();
-      m.mesh.material.dispose();
-      return false;
-    });
-    for (const w of this.waves) if (w) w.mesh.visible = --w.last > 0;
+      if (m.time < m.life + 0.1) this.live[n++] = m;
+      else {
+        m.mesh.removeFromParent();
+        m.mesh.material.dispose();
+      }
+    }
+    this.live.length = n;
+    for (const w of this.waves) if (w) w.mesh.visible = w.last === this.step;
+    this.step++;
+    this.skipped = 0;
   }
 }

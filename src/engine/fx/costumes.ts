@@ -1,4 +1,4 @@
-import { BackSide, CylinderGeometry, Group, type Material, Mesh, type Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
+import { SkinnedMesh, BackSide, CylinderGeometry, Group, type Material, Mesh, type Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
 import { clone as cloneBody } from "three/addons/utils/SkeletonUtils.js";
 import type { Boost } from "../../../shared/boosts";
 import type { Hero } from "../actors/hero";
@@ -127,6 +127,9 @@ class Echo {
   }
   end(): void {
     this.root.removeFromParent();
+    this.root.traverse((o) => {
+      if (o instanceof SkinnedMesh) o.skeleton.dispose();
+    });
   }
 }
 

@@ -9,7 +9,7 @@ type Touch = React.PointerEvent<HTMLElement>;
  * Phones: the left thumb runs, the right thumb looks around and presses the buttons. Every finger is followed on its own,
  * so a third one on the glass changes nothing. The stick is moved by hand, because React has enough to do in a fight.
  */
-export function ThumbPad({ game, hud }: { game: Game; hud: Hud }) {
+export function ThumbPad({ game, hud }: { game: Game; hud: Pick<Hud, "held" | "near" | "boosts"> }) {
   const stick = useRef<HTMLElement>(null);
   const foot = useRef<{ id: number; x: number; y: number } | null>(null);
   const eye = useRef<{ id: number; x: number; y: number } | null>(null);

@@ -20,7 +20,8 @@ import { Boosted } from "./actors/boosted";
 import { find } from "./found";
 import type { BossActor } from "./actors/boss";
 import type { Cast } from "./actors/cast";
-import { freeBody, GRIP, heroClips, LEAPS, type Hero, type HeroPose } from "./actors/hero";
+import { freeOutfit } from "./outfit";
+import { GRIP, heroClips, LEAPS, type Hero, type HeroPose } from "./actors/hero";
 import { EDGE as FENCE, Runner } from "./actors/runner";
 import { Sound } from "./audio/sound";
 import { BossMoves } from "./bossMoves";
@@ -92,6 +93,7 @@ export class Game {
   private marks = new Marks();
   private weapons = new Group();
   private hero: Hero;
+  private cast: Cast;
   private dressing = 0;
   /** Said by the boss at the start instead of its own line, when the hero wears something silly. */
   remark: string | null = null;
@@ -168,9 +170,10 @@ export class Game {
     return this.hud.get().used.map((u) => u.key);
   }
 
-  constructor(canvas: HTMLCanvasElement, private hooks: GameHooks, private cast: Cast & { first: Hero }) {
+  constructor(canvas: HTMLCanvasElement, private hooks: GameHooks, { first, ...cast }: Cast & { first: Hero }) {
     this.stage = new Stage(canvas);
-    this.hero = cast.first;
+    this.cast = cast;
+    this.hero = first;
     this.runner = new Runner(this.hero);
     const { scene, camera } = this.stage;
     this.arena = cast.kit.world(scene, this.stage.renderer);
@@ -193,7 +196,10 @@ export class Game {
     // whoever looks away could not be hurt.
     this.stopPulse = pulse(50, () => {
       const now = performance.now();
-      if (this.duel && now - this.last > 90) this.advance(now, false);
+      if (!this.duel || now - this.last <= 90) return;
+      this.advance(now, false);
+      // The crowd follows the score, also while this player looks away.
+      this.hud.flush();
     });
     let run = 0;
     this.stage.onRestore = () => {
@@ -217,10 +223,15 @@ export class Game {
     if (this.disposed) return;
     let left = Math.min(this.duel ? MOST_AT_ONCE : STEP, Math.max(0.001, (now - this.last) / 1000));
     this.last = now;
-    this.blind = true;
-    for (; left > STEP; left -= STEP) this.frame(STEP);
-    this.blind = !draw;
-    this.frame(left);
+    this.hud.defer();
+    try {
+      this.blind = true;
+      for (; left > STEP; left -= STEP) this.frame(STEP);
+      this.blind = !draw;
+      this.frame(left);
+    } finally {
+      this.hud.flush(draw);
+    }
   }
 
   private solo(): SoloHands {
@@ -279,12 +290,12 @@ export class Game {
   async dress(outfit: Outfit): Promise<void> {
     const turn = ++this.dressing;
     const hero = await this.cast.hero(outfit);
-    if (turn !== this.dressing || this.disposed) return;
+    if (turn !== this.dressing || this.disposed) return freeOutfit(hero);
     const { root } = this.hero;
     hero.root.position.copy(root.position);
     hero.root.rotation.copy(root.rotation);
     this.stage.scene.remove(root);
-    freeBody(root);
+    freeOutfit(this.hero);
     this.stage.scene.add(hero.root);
     this.runner.become(hero);
     this.wake(hero);
@@ -312,6 +323,7 @@ export class Game {
     this.stage.renderer.setAnimationLoop(null);
     this.stopPulse();
     this.clearFight();
+    freeOutfit(this.hero);
     releasePhotos(this.stage.renderer);
     this.arena.dispose();
     this.stage.dispose();
@@ -347,6 +359,7 @@ export class Game {
   }
 
   private clearFight(): void {
+    this.elapsed = this.motion = this.sparkTime = this.popupTime = this.worldTime = 0;
     this.hands.clear();
     this.handled.clear();
     this.boosts?.clear();
@@ -403,8 +416,12 @@ export class Game {
   }
 
   /** A match against another player. Resolves when both have been dressed and photographed. */
-  async face(line: Line, score: Score): Promise<Duel> {
+  async face(line: Line, score: Score, current: () => boolean): Promise<Duel | null> {
     const other = await this.cast.hero(score.players[1 - score.seat]!.outfit);
+    if (this.disposed || !current()) {
+      freeOutfit(other);
+      return null;
+    }
     this.closet = false;
     this.clearFight();
     this.boss.root.visible = false;
@@ -938,14 +955,16 @@ export class Game {
     if (this.grip < 0.01 || !this.act) return out;
     // Once it is forged it sits in the hands: over the right one before a throw, at the right side to shoot, so it never hides the boss.
     const size = this.act.weapon.root.scale.x, { rig } = this.hero;
-    const hand = rig.get("handR").getWorldPosition(new Vector3());
-    if (GRIP[this.pose] === 2) hand.lerp(rig.get("handL").getWorldPosition(new Vector3()), 0.5).addScaledVector(this.facing(new Vector3()), -0.3 * size).add(new Vector3(-Math.cos(yaw) * 0.5 * size, 0, Math.sin(yaw) * 0.5 * size));
-    else hand.add(new Vector3(-Math.cos(yaw) * 0.2 * size, 0.16 + 0.36 * size, Math.sin(yaw) * 0.2 * size));
+    const hand = rig.get("handR").getWorldPosition(this.hand);
+    if (GRIP[this.pose] === 2) hand.lerp(rig.get("handL").getWorldPosition(this.shift), 0.5).addScaledVector(this.facing(this.shift), -0.3 * size).add(this.shift.set(-Math.cos(yaw) * 0.5 * size, 0, Math.sin(yaw) * 0.5 * size));
+    else hand.add(this.shift.set(-Math.cos(yaw) * 0.2 * size, 0.16 + 0.36 * size, Math.sin(yaw) * 0.2 * size));
     return out.lerp(hand, this.grip);
   };
 
   /** 0 the word hangs in the air beside the hero, 1 the weapon is in the hands. */
   private grip = 0;
+  private hand = new Vector3();
+  private shift = new Vector3();
 
   private setPose(pose: HeroPose): void {
     this.pose = pose;
@@ -1280,6 +1299,7 @@ export class Game {
       w.root.scale.setScalar(2);
       const g = new Group();
       g.add(w.root);
+      g.addEventListener("removed", () => w.dispose());
       return g;
     }
     return this.junk.make(this.spec.id);
@@ -1323,34 +1343,19 @@ export class Game {
     if (this.outro?.step?.(dt)) this.endOutro();
     this.updateBoss(dt, real);
     this.updateFlow(real);
-    this.realm.update(phase === "fight" ? dt : 0, this.hero.root.position, this.facing(new Vector3()), this.staged, (law) => {
+    this.realm.update(phase === "fight" ? dt : 0, this.hero.root.position, this.facing(this.direction), this.staged, (law) => {
       if (law.heals) this.hud.set({ hp: Math.min(100, this.hud.get().hp + law.heals) });
     });
 
-    this.particles.update(dt, this.stage.camera.position, this.stage.camera.quaternion);
-    const card = this.hud.get().phase === "recap", lost = this.hud.get().phase === "lost";
-    const tall = this.stage.camera.aspect < 1;
-    // In a fight the picture moves up a little, so the hero stands clear of the speech line.
-    this.cam.slide(card && !tall ? 0.36 : 0, card && tall ? 0.42 : this.live || lost ? 0.13 : 0, dt);
-    this.arena.screen.plain = this.stage.camera.aspect < 1;
-    this.popups.update(dt || real * 0.2, this.stage.camera);
-    this.marks.update(dt, this.time);
     if (this.spec.id === "soup" && this.hud.get().phase !== "title" && Math.random() < real * 7) {
       // Steam rises behind the pot lid, never in front of the face.
       const at = this.facing(new Vector3()).multiplyScalar(-1.5).add(this.boss.root.position).add(new Vector3((Math.random() - 0.5) * 2.4, 5.6, (Math.random() - 0.5) * 0.8));
       this.particles.burst({ at, bit: "puff", count: 1, color: [P.tooth, "#c3b6e6"], speed: 0.7, size: 0.3, gravity: -2.6, drag: 1.2, grow: 1.8, life: 1.3 });
     }
-    this.arena.stand(0, this.boss.root.position, this.boss.height, 1.05);
-    this.arena.stand(1, this.hero.root.position, 1.9, 0.4);
     if (!this.stopped) this.stoodAt = this.time;
-    this.arena.update(this.stopped ? 0 : real * (canSlow ? 0.4 : 1), this.stoodAt);
     this.cam.bulk = this.live ? (this.boosts?.size ?? 1) : 1;
     if (phase === "fight" || phase === "final" || phase === "lost") this.cam.follow(this.runner.at, this.boss.root.position, this.boss.height, 9, real);
-    this.arena.center(this.runner.at, this.boss.root.position);
-    this.arena.carry(this.hero.root.position, this.stage.camera.position, this.live, real);
-    this.cam.update(real, this.time);
-    this.finish(real, canSlow);
-    if (!this.blind) this.draw(real);
+    this.picture(dt, real, this.stopped ? 0 : real * (canSlow ? 0.4 : 1), canSlow, this.boss.root.position);
   }
 
   /** A match: two people, no slow motion while thinking, because the other one does not wait. */
@@ -1365,32 +1370,73 @@ export class Game {
       dt = 0;
     }
     this.breath = MathUtils.clamp(this.breath + (this.runner.busy ? 0 : real / 5), 0, 1);
-    this.hud.set({ breath: Math.round(this.breath * 40) / 40, slow: false, shield: duel.me.shield });
+    const breath = Math.round(this.breath * 40) / 40;
+    if (!this.blind) this.hud.set({ breath, slow: false, shield: duel.me.shield });
     this.replay(dt);
     duel.me.loudness = this.loudness * 0.9;
-    duel.update(dt, real, this.time, this.cam.yaw);
-    const { phase } = this.hud.get(), { camera } = this.stage;
-    this.particles.update(dt, camera.position, camera.quaternion);
-    const card = phase === "recap", tall = camera.aspect < 1;
-    this.cam.slide(card && !tall ? 0.36 : 0, card && tall ? 0.42 : this.live ? 0.2 : 0, dt);
-    this.arena.screen.plain = tall;
-    this.popups.update(dt || real * 0.2, camera);
-    this.marks.update(dt, this.time);
+    duel.update(dt, real, this.time, this.cam.yaw, breath);
+    const { phase } = this.hud.get();
     const a = duel.me.runner.at, b = duel.rival.boosts.center(this.focus);
-    this.arena.stand(0, duel.rival.hero.root.position, 1.9, 0.4);
-    this.arena.stand(1, this.hero.root.position, 1.9, 0.4);
     if (!duel.still) this.stoodAt = this.time;
-    this.arena.update(duel.still ? 0 : real, this.stoodAt);
     // With doubles of my own the lens holds the middle of them, so none stands in front of it.
     const doubles = duel.me.boosts.has("clones");
     this.cam.wide = doubles ? 2.6 : 0;
     this.cam.bulk = duel.me.boosts.size;
     if (this.live || phase === "intro") this.cam.follow((doubles ? duel.me.boosts.center(this.gaze).setY(a.y) : this.gaze.copy(a)).addScaledVector(duel.me.offset, 0.55), b, 1.9, 9, real);
-    this.arena.center(a, b);
+    this.picture(dt, real, duel.still ? 0 : real, false, b);
+  }
+
+  private elapsed = 0;
+  private motion = 0;
+  private sparkTime = 0;
+  private popupTime = 0;
+  private worldTime = 0;
+
+  /** Follow and aim on every step. Only pose the lens and move the scenery for a picture. */
+  private picture(dt: number, real: number, world: number, slow: boolean, target: Vector3): void {
+    this.cam.step(real);
+    this.elapsed += real;
+    this.motion += dt;
+    this.sparkTime += dt;
+    this.popupTime += dt || real * 0.2;
+    this.worldTime += world;
+    if (this.blind) {
+      if (!this.duel) this.status(real);
+      this.marks.skip(dt);
+      // In small bites, or old numbers and sparks would still hang in the air when a hidden tab comes back.
+      if (Math.max(this.popupTime, this.worldTime) > 0.1) this.age();
+      return;
+    }
+
+    this.marks.update(dt, this.time);
+    const step = real;
+    real = this.elapsed;
+    dt = this.motion;
+    const { camera } = this.stage, { phase } = this.hud.get(), tall = camera.aspect < 1, card = phase === "recap";
+    this.duel?.present();
+    const lift = this.live ? (this.duel ? 0.2 : 0.13) : phase === "lost" ? 0.13 : 0;
+    this.cam.slide(card && !tall ? 0.36 : 0, card && tall ? 0.42 : lift, dt);
+    this.arena.screen.plain = tall;
+    if (this.duel) this.arena.stand(0, this.duel.rival.hero.root.position, 1.9, 0.4);
+    else this.arena.stand(0, this.boss.root.position, this.boss.height, 1.05);
+    this.arena.stand(1, this.hero.root.position, 1.9, 0.4);
+    this.age();
+    this.arena.center(this.runner.at, target);
     this.arena.carry(this.hero.root.position, camera.position, this.live, real);
-    this.cam.update(real, this.time);
-    this.finish(real, false);
-    if (!this.blind) this.draw(real);
+    this.cam.update(this.time);
+    this.finish(real, slow);
+    if (!this.duel) this.status(step);
+    this.elapsed = this.motion = 0;
+    this.draw(Math.min(0.12, real));
+  }
+
+  /** Everything loose in the air, and the ring itself, live through the time since the last call. */
+  private age(): void {
+    const { camera } = this.stage;
+    this.particles.update(this.sparkTime, camera.position, camera.quaternion);
+    this.popups.update(this.popupTime, camera);
+    this.arena.update(this.worldTime, this.stoodAt);
+    this.sparkTime = this.popupTime = this.worldTime = 0;
   }
 
   private draw(real: number): void {
@@ -1401,6 +1447,7 @@ export class Game {
   }
 
   private linesNow = 0;
+  private direction = new Vector3();
   private focus = new Vector3();
   private gaze = new Vector3();
   private spot = new Vector2();
@@ -1421,6 +1468,9 @@ export class Game {
     this.stage.hurt = this.hurtGlow;
     for (const m of this.boss.skin) m.matter.uFlash.value *= Math.exp(-real * 16);
     this.hero.skin[0]!.matter.uFlash.value *= Math.exp(-real * 12);
+  }
+
+  private status(real: number): void {
     if (this.frozen > 0) this.frozen -= real;
     if (this.burn > 0) {
       this.burn -= real;
@@ -1478,7 +1528,7 @@ export class Game {
 
   private updateHero(dt: number): void {
     const { phase } = this.hud.get();
-    const f = this.facing(new Vector3());
+    const f = this.facing(this.direction);
     this.safe = Math.max(0, this.safe - dt);
     // Drawing out a heavy word slows the feet.
     this.parrying = Math.max(0, this.parrying - dt);
@@ -1510,7 +1560,7 @@ export class Game {
     this.hero.update(dt, this.time);
     if (this.boosts) this.bossAim(this.boosts.focus);
     this.boosts?.update(phase === "fight" || phase === "final" ? dt : 0, this.time);
-    this.act?.weapon.carry?.(this.hero.rig, this.bossAim(new Vector3()));
+    this.act?.weapon.carry?.(this.hero.rig, this.bossAim(this.direction));
     this.hands.update(dt, this.time);
   }
 

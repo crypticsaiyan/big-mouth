@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from "three";
 import type { Rig } from "../actors/rig";
 import { asset } from "../looks/look";
+import { slim } from "./detail";
 
 interface Header {
   joints: { name: string; parent: string | null; at: [number, number, number] }[];
@@ -67,7 +68,7 @@ export function assemble(clay: Clay, rig: Rig, paint: (part: Piece) => Material)
   const meshes = new Map<string, Mesh>();
   for (const part of clay.parts) {
     const { joint, geometry } = part;
-    const mesh = new Mesh(geometry, paint(part));
+    const mesh = slim(new Mesh(geometry, paint(part)));
     mesh.castShadow = mesh.receiveShadow = true;
     rig.get(joint).add(mesh);
     meshes.set(joint, mesh);

@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Game, type GameHooks } from "../engine/game";
 import { loadCast } from "../engine/actors/cast";
 import { loadLetters } from "../engine/fx/letters";
 import { look } from "../engine/looks/look";
 import { savedOutfit } from "../net/closet";
 import { noteFailure } from "../net/watchdog";
-import { freshHud, type Hud } from "../engine/state";
+import { HudStore } from "../engine/state";
 
-const empty = freshHud();
+const empty = new HudStore();
 
 /** Owns the engine for as long as the canvas is mounted. Hooks may change between renders without a restart. */
 export function useGame(hooks: GameHooks) {
@@ -46,8 +46,5 @@ export function useGame(hooks: GameHooks) {
     };
   }, []);
 
-  const hud: Hud = useSyncExternalStore(game ? game.hud.subscribe : noop, game ? game.hud.get : () => empty);
-  return { canvas, game, hud, failed };
+  return { canvas, game, store: game?.hud ?? empty, failed };
 }
-
-const noop = () => () => {};

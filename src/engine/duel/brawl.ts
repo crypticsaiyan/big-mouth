@@ -91,7 +91,8 @@ export class Brawl {
 
   /** Is there health that the server has not taken off yet? */
   get owing(): boolean {
-    return [...this.owed.values()].some((o) => o.victim === this.bout.me);
+    for (const o of this.owed.values()) if (o.victim === this.bout.me) return true;
+    return false;
   }
 
   clear(): void {
@@ -197,8 +198,7 @@ export class Brawl {
   private target(by: Fighter, foe: Fighter, tolerance: number): { at: Vector3; hit: boolean } {
     const aim = this.bout.aim(by), { at: body, copy } = foe.boosts.guess, chest = body.clone().add(new Vector3(0, 1.1 * foe.boosts.size, 0));
     if (by === this.bout.me && aim.on !== AUTO) {
-      const bodies = [foe.runner.at, ...foe.boosts.decoys].map((at) => ({ at, tall: 1.9 * foe.boosts.size, wide: 0.36 * foe.boosts.size + tolerance }));
-      const sight = sightOf(this.s.cam, by.runner.at, bodies, this.s.arena.cover);
+      const sight = sightOf(this.s.cam, by.runner.at, foe.targets(tolerance), this.s.arena.cover);
       if (sight.on > 0) this.pop(foe, sight.on - 1);
       return { at: sight.at, hit: sight.on === 0 };
     }
@@ -490,7 +490,13 @@ export class Brawl {
       this.deed = d;
     }
     this.blows.update(dt);
-    if (this.ends.length) this.ends = this.ends.filter((step) => !step(dt));
+    if (this.ends.length) {
+      // A round can end in the middle of a step, and then there is a new list.
+      const { ends } = this;
+      let n = 0;
+      for (const step of ends) if (!step(dt)) ends[n++] = step;
+      ends.length = n;
+    }
     for (const thing of things.all.values()) {
       const word = bout.known.get(thing.id);
       if (word && !this.ahead.has(thing.id)) this.agree(thing, word);
@@ -521,9 +527,13 @@ export class Brawl {
 
   private show(): void {
     const { me } = this.bout, { hud } = this.s, held = this.things.held(me), wings = this.wings(me), near = held && this.things.near(me.runner.at);
-    const now = held ? { name: held.recipe.name, left: Math.max(0, held.item.uses - held.used), uses: held.item.uses, grip: held.item.grip as Grip } : wings ? { name: "Dive", left: wings.left, uses: 3, grip: "wings" as Grip } : null;
     const old = hud.get().held;
-    if (now?.name !== old?.name || now?.left !== old?.left) hud.set({ held: now });
+    if (held) {
+      const name = held.recipe.name, left = Math.max(0, held.item.uses - held.used);
+      if (name !== old?.name || left !== old.left) hud.set({ held: { name, left, uses: held.item.uses, grip: held.item.grip as Grip } });
+    } else if (wings) {
+      if (old?.name !== "Dive" || wings.left !== old.left) hud.set({ held: { name: "Dive", left: wings.left, uses: 3, grip: "wings" } });
+    } else if (old) hud.set({ held: null });
     if ((near?.recipe.name ?? null) !== hud.get().near) hud.set({ near: near?.recipe.name ?? null });
   }
 }

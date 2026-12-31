@@ -71,9 +71,31 @@ function lean(g: BufferGeometry): Lean {
   return made;
 }
 
+/** The room inside a block, as seen from the block: half its size, a little less than the block because of its round corners. */
+interface Solid {
+  half: V3;
+  back: ArrayLike<number>;
+}
+const solids = new WeakMap<BufferGeometry, V3>();
+const block = (g: BufferGeometry, r: number, size: V3): BufferGeometry => {
+  solids.set(g, size.map((v) => v / 2 - r * 0.7 - 1e-4) as V3);
+  return g;
+};
+type Reach = [number, number, number, number, number, number];
+const reach = (pos: ArrayLike<number>): Reach => {
+  const out: Reach = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pos.length; i++) {
+    const k = i % 3;
+    if (pos[i]! < out[k]!) out[k] = pos[i]!;
+    if (pos[i]! > out[k + 3]!) out[k + 3] = pos[i]!;
+  }
+  return out;
+};
+const meets = (a: Reach, b: Reach) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
+
 /** Collects painted pieces and bakes them into one mesh: one draw call however many pieces. */
 export class Sculpt {
-  private bits: { pos: Float32Array; nor: Float32Array; rgb: Float32Array; fx: [number, number, number, number]; sheet: ArrayLike<number> | null; index: Uint32Array }[] = [];
+  private bits: { pos: Float32Array; nor: Float32Array; rgb: Float32Array; fx: [number, number, number, number]; sheet: ArrayLike<number> | null; index: Uint32Array; solid?: Solid }[] = [];
   private corners = 0;
 
   add(source: BufferGeometry, o: PieceOptions, parent?: Matrix4): this {
@@ -103,13 +125,44 @@ export class Sculpt {
       index[t + 1] = tri ? tri[b]! : b;
       index[t + 2] = tri ? tri[c]! : c;
     }
-    this.bits.push({ pos, nor, rgb, fx: [o.metal ?? 0, o.gloss ?? 0, o.glow ?? 0, o.wear ?? 0], sheet: uv, index });
+    this.bits.push({ pos, nor, rgb, fx: [o.metal ?? 0, o.gloss ?? 0, o.glow ?? 0, o.wear ?? 0], sheet: uv, index, solid: solids.has(source) ? { half: solids.get(source)!, back: m.clone().invert().elements } : undefined });
     this.corners += count;
     return this;
   }
 
   get empty() {
     return this.corners === 0;
+  }
+
+  /** Leaves out every triangle that lies inside one of the other blocks: studs under the next brick, backs of windows in a wall. Nobody can ever see them. */
+  bury(): this {
+    const walls = this.bits.flatMap((b, i) => (b.solid ? [{ ...b.solid, i }] : []));
+    for (const [i, bit] of this.bits.entries()) {
+      const { pos, index } = bit, hidden = new Uint8Array(index.length / 3), box = reach(pos);
+      for (const w of walls) {
+        if (w.i === i || !meets(box, reach(this.bits[w.i]!.pos))) continue;
+        const inside = new Uint8Array(pos.length / 3);
+        for (let c = 0; c < inside.length; c++) {
+          const x = pos[c * 3]!, y = pos[c * 3 + 1]!, z = pos[c * 3 + 2]!;
+          let all = 1;
+          for (let k = 0; k < 3 && all; k++) if (Math.abs(w.back[k]! * x + w.back[4 + k]! * y + w.back[8 + k]! * z + w.back[12 + k]!) > w.half[k]!) all = 0;
+          inside[c] = all;
+        }
+        for (let t = 0; t < hidden.length; t++) if (inside[index[t * 3]!] && inside[index[t * 3 + 1]!] && inside[index[t * 3 + 2]!]) hidden[t] = 1;
+      }
+      if (!hidden.includes(1)) continue;
+      // Only the corners that are still needed move on.
+      const place = new Int32Array(pos.length / 3).fill(-1), used: number[] = [], keep: number[] = [];
+      index.forEach((c, k) => {
+        if (hidden[Math.floor(k / 3)]) return;
+        if (place[c]! < 0) place[c] = used.push(c) - 1;
+        keep.push(place[c]!);
+      });
+      const pack = (from: ArrayLike<number>, size: number) => Float32Array.from({ length: used.length * size }, (_, k) => from[used[Math.floor(k / size)]! * size + (k % size)]!);
+      this.corners += used.length - pos.length / 3;
+      Object.assign(bit, { pos: pack(pos, 3), nor: pack(bit.nor, 3), rgb: pack(bit.rgb, 3), sheet: bit.sheet && pack(bit.sheet, 2), index: Uint32Array.from(keep) });
+    }
+    return this;
   }
 
   geometry(): BufferGeometry {
@@ -165,7 +218,7 @@ const once = (key: string, make: () => BufferGeometry) => {
 export const G = {
   ball: (seg = 20) => once(`ball${seg}`, () => new SphereGeometry(0.5, seg, Math.round(seg * 0.7))),
   gem: (d = 0) => once(`gem${d}`, () => new IcosahedronGeometry(0.5, d)),
-  box: (r = 0.12, x = 1, y = 1, z = 1) => once(`box${r},${x},${y},${z}`, () => new RoundedBoxGeometry(x, y, z, 3, r)),
+  box: (r = 0.12, x = 1, y = 1, z = 1) => once(`box${r},${x},${y},${z}`, () => block(new RoundedBoxGeometry(x, y, z, 3, r), r, [x, y, z])),
   rod: (top = 0.5, bottom = 0.5, seg = 18) => once(`rod${top},${bottom},${seg}`, () => new CylinderGeometry(top, bottom, 1, seg, 1)),
   cone: (seg = 18) => once(`cone${seg}`, () => new ConeGeometry(0.5, 1, seg, 1)),
   pill: () => once("pill", () => new CapsuleGeometry(0.5, 1, 8, 16).scale(1, 0.5, 1)),
@@ -206,7 +259,7 @@ export const bevel = (r: number, x: number, y: number, z: number): BufferGeometr
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute("normal", new BufferAttribute(new Float32Array(nor), 3));
   g.setIndex(idx);
-  return g;
+  return block(g, r, [x, y, z]);
 });
 
 /** A round stud without the bottom, which nobody can see. */
@@ -256,6 +309,28 @@ export function trim(g: BufferGeometry, eyes: readonly Vector3[]): BufferGeometr
   out.setIndex(new BufferAttribute(n > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1));
   out.computeBoundingSphere();
   return out;
+}
+
+/** Cuts scenery that surrounds the ring into slices like a cake, so that only those in the picture are drawn. */
+export function slices(g: BufferGeometry, count: number): BufferGeometry[] {
+  const pos = g.getAttribute("position").array, from = g.index!.array, lists = Array.from({ length: count }, (): number[] => []);
+  for (let t = 0; t < from.length; t += 3) {
+    const [a, b, c] = [from[t]! * 3, from[t + 1]! * 3, from[t + 2]! * 3];
+    const way = Math.atan2(pos[a]! + pos[b]! + pos[c]!, pos[a + 2]! + pos[b + 2]! + pos[c + 2]!) / (Math.PI * 2) + 1;
+    lists[Math.floor(way * count) % count]!.push(from[t]!, from[t + 1]!, from[t + 2]!);
+  }
+  return lists.filter((l) => l.length).map((list) => {
+    const used = [...new Set(list)], place = new Map(used.map((i, at) => [i, at])), out = new BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes)) {
+      const { array, itemSize, normalized } = a as BufferAttribute, to = new (array.constructor as Float32ArrayConstructor)(used.length * itemSize);
+      used.forEach((i, at) => { for (let k = 0; k < itemSize; k++) to[at * itemSize + k] = array[i * itemSize + k]!; });
+      out.setAttribute(name, new BufferAttribute(to, itemSize, normalized));
+    }
+    const index = list.map((i) => place.get(i)!);
+    out.setIndex(new BufferAttribute(used.length > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
+    out.computeBoundingSphere();
+    return out;
+  });
 }
 
 /** Lathe from [radius, height] points. `cap` closes the bottom. */

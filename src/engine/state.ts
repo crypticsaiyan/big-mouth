@@ -128,18 +128,54 @@ export const freshHud = (): Hud => ({
   busy: null, held: null, near: null, hit: 0, used: [], timeLeft: null, banner: null, cut: null, bossLine: null, escape: null, anger: 0, guards: [], locked: true, face: null, caught: null, fps: 60, duel: null,
 });
 
-/** Minimal store: the engine writes, React reads. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  for (const k in left) if (!(k in right) || left[k] !== right[k]) return false;
+  for (const k in right) if (!(k in left)) return false;
+  return true;
+}
+
+/** The engine reads every change immediately. React only needs the last picture. */
 export class HudStore {
   private state = freshHud();
   private listeners = new Set<() => void>();
+  private pending = false;
+  private deferred = false;
   get = (): Hud => this.state;
+
   set(patch: Partial<Hud>): void {
-    let changed = false;
-    for (const k in patch) if (patch[k as keyof Hud] !== this.state[k as keyof Hud]) changed = true;
-    if (!changed) return;
-    this.state = { ...this.state, ...patch };
+    let next: Hud | undefined;
+    for (const key in patch) {
+      const k = key as keyof Hud;
+      if (same(patch[k], this.state[k])) continue;
+      next ??= { ...this.state };
+      (next as Record<keyof Hud, unknown>)[k] = patch[k];
+    }
+    if (!next) return;
+    this.state = next;
+    this.pending = true;
+    if (!this.deferred) this.flush();
+  }
+
+  defer(): void {
+    this.deferred = true;
+  }
+
+  flush(draw = true): void {
+    this.deferred = false;
+    if (!draw || !this.pending) return;
+    this.pending = false;
     for (const l of this.listeners) l();
   }
+
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

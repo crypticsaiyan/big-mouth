@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Vector3 } from "three";
+import { Box3, BufferAttribute, BufferGeometry, Color, Vector3 } from "three";
 import { Font, type FontData } from "three/examples/jsm/loaders/FontLoader.js";
 import { look } from "../looks/look";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
@@ -35,7 +35,11 @@ function glyph(char: string) {
 
 /** Every letter a word can have. Making one takes a few milliseconds on a slow machine, too much for a whole word in one frame. */
 export const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?&'.-";
-export const prepare = (char: string): void => void (font && glyph(char));
+export function prepare(char: string): void {
+  if (!font) return;
+  glyph(char);
+  small(char);
+}
 
 /** Centered letters for a word. `size` is cap height. */
 export function letterGeometry(word: string, size = 1): { geometry: BufferGeometry; back: BufferGeometry; x: number; char: string }[] {
@@ -53,4 +57,64 @@ export function letterGeometry(word: string, size = 1): { geometry: BufferGeomet
   }
   const mid = x / 2;
   return out.map((o) => ({ geometry: size === 1 ? o.geometry : o.geometry.clone().scale(size, size, size), back: o.back, x: (o.x - mid) * size, char: o.char }));
+}
+
+const ink = new Color(look.letters.line);
+const smalls = new Map<string, { face: Float32Array; line: Float32Array; width: number }>();
+
+/** A popup always faces the lens. Keep just the front of each shape, out to the lip of the bevel. */
+function small(char: string) {
+  let hit = smalls.get(char);
+  if (hit) return hit;
+  if (!font) throw new Error("letters are not loaded yet");
+  const cap = (fat: number, z: number) => {
+    const g = new TextGeometry(char, { font: font!, size: 1, depth: 0, curveSegments: 2, bevelEnabled: true, bevelSegments: 1, bevelSize: 0, bevelOffset: fat });
+    const p = g.getAttribute("position"), out: number[] = [];
+    for (const { start, count, materialIndex } of g.groups) {
+      if (materialIndex !== 0) continue;
+      for (let i = start + count / 2; i < start + count; i++) out.push(p.getX(i), p.getY(i) - 0.31, z);
+    }
+    return new Float32Array(out);
+  };
+  const face = cap(0.012, 0.03), line = cap(look.letters.fat, -0.11);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < face.length; i += 3) {
+    lo = Math.min(lo, face[i]!);
+    hi = Math.max(hi, face[i]!);
+  }
+  for (const points of [face, line]) for (let i = 0; i < points.length; i += 3) points[i]! -= (lo + hi) / 2;
+  smalls.set(char, hit = { face, line, width: Math.max(hi - lo, 0.2) });
+  return hit;
+}
+
+export function popupGeometry(text: string, color: string): BufferGeometry {
+  const chars = text.replace(/[^A-Z0-9 !?&'.-]/gi, ""), fill = new Color(color);
+  let width = 0, length = 0;
+  for (const c of chars) {
+    if (c === " ") width += 0.5;
+    else {
+      const g = small(c);
+      width += g.width + 0.09;
+      length += g.face.length + g.line.length;
+    }
+  }
+  const pos = new Float32Array(length), rgb = new Float32Array(length);
+  let x = -width / 2, i = 0;
+  function put(points: Float32Array, tint: Color, center: number) {
+    pos.set(points, i);
+    for (const end = i + points.length; i < end; i += 3) {
+      pos[i]! += center;
+      tint.toArray(rgb, i);
+    }
+  }
+  for (const c of chars) {
+    if (c === " ") x += 0.5;
+    else {
+      const g = small(c);
+      put(g.line, ink, x + g.width / 2);
+      put(g.face, fill, x + g.width / 2);
+      x += g.width + 0.09;
+    }
+  }
+  return new BufferGeometry().setAttribute("position", new BufferAttribute(pos, 3)).setAttribute("color", new BufferAttribute(rgb, 3));
 }

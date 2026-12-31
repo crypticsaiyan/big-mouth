@@ -31,10 +31,12 @@ import { HowTo } from "./HowTo";
 import { useControls, useKeyNames } from "./useControls";
 import { useCrowd } from "./useCrowd";
 import { useDuel } from "./useDuel";
+import { useHud } from "./useHud";
 import { useGame } from "./useGame";
 import { useAwake, useFullScreen, useKeyboardRoom } from "./usePhone";
 import { DuelCard } from "./Versus";
 
+const SHOW = ["phase", "mode", "bossIndex", "bossId", "hp", "bossHp", "bossHpMax", "duel", "busy", "used", "slow", "cut", "face", "held", "near", "boosts", "locked"] as const;
 const NO_WORDS: HotWord[] = [];
 /** The title comes back first, then its button can have the focus. */
 const focusOn = (go: string) => setTimeout(() => document.querySelector<HTMLElement>(`[data-go="${go}"]`)?.focus());
@@ -70,7 +72,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
     onBossDown() {},
     onLost: () => run.advance("lost"),
   };
-  const { canvas, game, hud, failed } = useGame(hooks);
+  const { canvas, game, store, failed } = useGame(hooks);
+  const hud = useHud(store, SHOW);
   const { duel } = hud;
   const match = useDuel(game, nickname);
   // In a match only the winner has something left to say at the end.
@@ -205,7 +208,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !reading && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onStart={(mode) => first(mode === "full" ? "show" : "trial", () => start(mode))} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onMic={() => setGate({ go: () => focusOn("ears"), from: "ears" })} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
       {hud.phase === "title" && practising && !gate && !reading && !match.lobby && <Practice onTrain={() => first("practice", () => duelNow("train"))} onBot={() => first("practice", () => duelNow("bot"))} onBook={() => setReading(true)} onBack={closePractice} />}
       {reading && !gate && !match.lobby && (hud.phase === "title" || training) && <Book onTry={tryOut} onBack={closeBook} />}
-      <Hud hud={hud} nickname={nickname} voice={mic.state === "on"} touch={touch} />
+      <Hud store={store} nickname={nickname} voice={mic.state === "on"} touch={touch} />
       <Cut cut={hud.cut} face={hud.face} />
       {fighting && !touch && (
         <div className="keys-corner">
@@ -223,7 +226,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
       {touch && hud.phase === "intro" && <p className="turn-phone">Turn your phone sideways to see more</p>}
       {fighting && game && (
         <Mouthpiece
-          hud={hud} input={input} hints={hints} hot={hot} touch={touch} mic={mic} shouts={crowd.shouts}
+          store={store} input={input} hints={hints} hot={hot} touch={touch} mic={mic} shouts={crowd.shouts}
           onCatch={(s) => {
             (duel ? match : run).credit(s.text, s.id);
             game.shout(s.text);

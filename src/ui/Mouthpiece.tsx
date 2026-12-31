@@ -4,11 +4,14 @@ import { cleanShout } from "../../shared/idea";
 import { hotLeft, type HotWord } from "../../shared/hotWords";
 import { costOf, MANA } from "../../shared/mana";
 import { senseOf } from "../../shared/sense";
-import type { Hud } from "../engine/state";
+import { useHud } from "./useHud";
+import type { HudStore } from "../engine/state";
 import type { MicState } from "../voice/mic";
 
+const SPEECH = ["phase", "duel", "used", "busy", "mana", "price", "hype"] as const;
+
 interface Props {
-  hud: Hud;
+  store: HudStore;
   input: RefObject<HTMLInputElement | null>;
   hints: string[];
   hot: readonly HotWord[];
@@ -36,7 +39,8 @@ function Cost({ word, mana, price, ready }: { word: string; mana: number; price:
 const foreign = (text: string) => /[^ -~\s]/.test(text) && cleanShout(text).length < 2;
 
 /** The speech bubble at the bottom of the screen. Type or talk, it all ends up here. */
-export function Mouthpiece({ hud, input, hints, hot, mic, touch, shouts, onCatch, onThinking, onShout }: Props) {
+export function Mouthpiece({ store, input, hints, hot, mic, touch, shouts, onCatch, onThinking, onShout }: Props) {
+  const hud = useHud(store, SPEECH);
   const [text, setText] = useState("");
   /** Said in letters the game cannot read. Without this the word would just vanish. */
   const [unread, setUnread] = useState("");

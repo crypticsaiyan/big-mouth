@@ -3,8 +3,9 @@ import { BOSSES } from "../../shared/bosses";
 import { MANA } from "../../shared/mana";
 import { AFTER, COMBOS, type Reason } from "../../shared/reasons";
 import type { Chip } from "../engine/actors/boosted";
-import type { Fever, Hud as HudState } from "../engine/state";
+import type { Fever, Hud as HudState, HudStore } from "../engine/state";
 import { iconOf, onIcons } from "../engine/weapons/armory-icons";
+import { useHud } from "./useHud";
 import { Versus } from "./Versus";
 
 export function Bar({ value, max, side, label }: { value: number; max: number; side: "you" | "boss"; label?: string }) {
@@ -26,6 +27,18 @@ export function Hype({ fever, shut, label }: { fever: Fever; shut?: number; labe
       <b>{spent ? "No megas left" : ready ? "Mega ready" : used ? "Second mega" : "Mega"}</b>
       {!!shut && <s key={shut} />}
     </div>
+  );
+}
+
+const MINE = ["breath", "mana", "dry"] as const, THEIRS = ["rivalBreath", "rivalMana"] as const;
+
+export function Meters({ store, rival }: { store: HudStore; rival?: string }) {
+  const hud = useHud(store, rival === undefined ? MINE : THEIRS);
+  return (
+    <>
+      <i className="breath" style={{ transform: `scaleX(${rival === undefined ? hud.breath : hud.rivalBreath})` }} aria-hidden="true" />
+      {rival === undefined ? <Mana value={hud.mana} dry={hud.dry} label="Your mana" /> : <Mana value={hud.rivalMana} label={`Mana of ${rival}`} />}
+    </>
   );
 }
 
@@ -103,20 +116,30 @@ function Realm({ realm }: { realm: NonNullable<HudState["realm"]> }) {
   );
 }
 
-export function Hud({ hud, nickname, voice = false, touch = false }: { hud: HudState; nickname: string; voice?: boolean; touch?: boolean }) {
+const CONTEST = ["struggle", "realm", "charge", "stopped"] as const;
+function Contest({ store, voice, touch }: { store: HudStore; voice: boolean; touch: boolean }) {
+  const { struggle, realm, charge, stopped } = useHud(store, CONTEST);
+  if (struggle) return <Struggle struggle={struggle} voice={voice} touch={touch} />;
+  return realm && !charge && !stopped ? <Realm realm={realm} /> : null;
+}
+
+const PLATES = ["phase", "bossId", "duel", "face", "hp", "bossHp", "bossHpMax", "timeLeft", "anger", "guards", "hype", "shut", "boosts", "edge", "used", "caught", "escape", "locked", "hit", "charge", "stopped", "ails", "held", "near", "banner", "bossLine", "rivalHype", "rivalBoosts", "rivalAils"] as const;
+export type Plates = Pick<HudState, typeof PLATES[number]>;
+
+export function Hud({ store, nickname, voice = false, touch = false }: { store: HudStore; nickname: string; voice?: boolean; touch?: boolean }) {
+  const hud = useHud(store, PLATES);
   const boss = BOSSES[hud.bossId];
   const live = hud.phase === "fight" || hud.phase === "final";
   return (
     <>
-      {hud.duel && (live || hud.phase === "intro" || (hud.phase === "ko" && hud.duel.won === null)) && <Versus hud={hud} duel={hud.duel} nickname={nickname} />}
+      {hud.duel && (live || hud.phase === "intro" || (hud.phase === "ko" && hud.duel.won === null)) && <Versus store={store} hud={hud} duel={hud.duel} nickname={nickname} />}
       {live && !hud.duel && (
         <>
           <div className="plate plate-you">
             {hud.face && <img className="plate-face" src={hud.face} alt="" />}
             <span className="plate-name">{nickname}</span>
             <Bar value={hud.hp} max={100} side="you" />
-            <i className="breath" style={{ transform: `scaleX(${hud.breath})` }} aria-hidden="true" />
-            <Mana value={hud.mana} dry={hud.dry} label="Your mana" />
+            <Meters store={store} />
             <Hype fever={hud.hype} shut={hud.shut} label="Your hype" />
             <Boosts chips={hud.boosts} edge={hud.edge} />
           </div>
@@ -146,7 +169,7 @@ export function Hud({ hud, nickname, voice = false, touch = false }: { hud: HudS
       )}
       {live && !hud.locked && <i key={hud.hit} className={`cross ${hud.duel ? "" : "cross-low"} ${hud.hit ? "cross-hit" : ""}`} aria-hidden="true" />}
       {hud.charge && hud.phase === "fight" && <Countdown charge={hud.charge} solo={!hud.duel} answer={hud.hype.ready} />}
-      {hud.struggle && live && <Struggle struggle={hud.struggle} voice={voice} touch={touch} />}
+      {live && <Contest store={store} voice={voice} touch={touch} />}
       {hud.stopped && live && (
         <div className={`stopped ${hud.stopped.mine ? "" : "stopped-out"}`} role="alert">
           <b key={hud.stopped.left}>{hud.stopped.left}</b>
@@ -154,7 +177,6 @@ export function Hud({ hud, nickname, voice = false, touch = false }: { hud: HudS
           <span>{hud.stopped.mine ? "Only you can move. Go and hit them." : "Nothing you can do. Think of your next word."}</span>
         </div>
       )}
-      {hud.realm && live && !hud.charge && !hud.struggle && !hud.stopped && <Realm realm={hud.realm} />}
       {live && hud.ails.some((a) => AFTER[a].blind) && <div className="blind" style={{ "--c": hud.ails.includes("dazzle") ? "#fffbe8" : "#0a0618" } as React.CSSProperties} aria-label="You cannot see" />}
       {live && hud.held && (
         <div className="held" aria-label={`In your hand: ${hud.held.name}, ${hud.held.left} left`}>

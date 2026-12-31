@@ -5,6 +5,7 @@ import { has, pace as paceOf, type Reason } from "../../../shared/reasons";
 import { Boosted } from "../actors/boosted";
 import { GRIP, heroClips, LEAPS, type Hero, type HeroPose } from "../actors/hero";
 import { Runner } from "../actors/runner";
+import type { Target } from "../aim";
 import type { BuiltWeapon } from "../weapons/builder";
 import type { Zone } from "../weapons/live";
 import type { Holder } from "../weapons/things";
@@ -95,6 +96,8 @@ export class Fighter implements Holder {
     return this.poseTime;
   }
   private grip = 0;
+  private hand = new Vector3();
+  private shift = new Vector3();
   private glow = 0;
 
   /** Everything this fighter's attacks put into the world. */
@@ -109,6 +112,21 @@ export class Fighter implements Holder {
     this.boosts = new Boosted(hero, runner, { root: s.weapons, particles: s.particles }, changed);
     s.weapons.add(this.stage);
     this.boosts.things = () => [this.stage, ...(this.forging?.anim.shown ?? []), ...(this.act && !this.staged ? [this.act.weapon.root] : []), ...this.carried()];
+  }
+
+  private bodies: Target[] = [];
+  /** In sight order, so a copy still has the same number after another one pops. */
+  targets(tolerance = 0): readonly Target[] {
+    const { size, decoys } = this.boosts;
+    for (let i = 0; i <= decoys.length; i++) {
+      const at = i ? decoys[i - 1]! : this.runner.at;
+      const body = this.bodies[i] ??= { at, tall: 0, wide: 0 };
+      body.at = at;
+      body.tall = 1.9 * size;
+      body.wide = 0.36 * size + tolerance;
+    }
+    this.bodies.length = decoys.length + 1;
+    return this.bodies;
   }
 
   get busy(): boolean {
@@ -169,9 +187,9 @@ export class Fighter implements Holder {
     out.set(at.x + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 1.5, at.y + 2.1, at.z + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 1.5);
     if (this.grip < 0.01 || !this.act) return out;
     const size = this.act.weapon.root.scale.x, { rig } = this.hero;
-    const hand = rig.get("handR").getWorldPosition(new Vector3());
-    if (GRIP[this.pose] === 2) hand.lerp(rig.get("handL").getWorldPosition(new Vector3()), 0.5).add(new Vector3(Math.sin(yaw) * 0.3 * size, 0, Math.cos(yaw) * 0.3 * size));
-    else hand.add(new Vector3(-Math.cos(yaw) * 0.2 * size, 0.16 + 0.36 * size, Math.sin(yaw) * 0.2 * size));
+    const hand = rig.get("handR").getWorldPosition(this.hand);
+    if (GRIP[this.pose] === 2) hand.lerp(rig.get("handL").getWorldPosition(this.shift), 0.5).add(this.shift.set(Math.sin(yaw) * 0.3 * size, 0, Math.cos(yaw) * 0.3 * size));
+    else hand.add(this.shift.set(-Math.cos(yaw) * 0.2 * size, 0.16 + 0.36 * size, Math.sin(yaw) * 0.2 * size));
     return out.lerp(hand, this.grip);
   };
   base = (out: Vector3): Vector3 => out.copy(this.runner.at);
@@ -294,16 +312,16 @@ export class Fighter implements Holder {
     this.hero.mouth = Math.max(this.forging ? 1 : this.act ? 0.75 : 0, mouth);
     if ((this.glow -= real) <= 0) for (const m of this.hero.skin) m.matter.uStatus.value *= Math.exp(-real * 6);
     for (const m of this.hero.skin) m.matter.uFlash.value *= Math.exp(-real * 13);
-    if (this.shield > 0 && Math.random() < real * 16) this.s.particles.element("light", this.base(new Vector3()).add(new Vector3((Math.random() - 0.5) * 1.4, Math.random() * 1.9, (Math.random() - 0.5) * 1.4)), 1, 0.45);
-    if (rival.boosts.has("slow") && Math.random() < real * 14) this.s.particles.burst({ at: this.base(new Vector3()).add(new Vector3((Math.random() - 0.5) * 1.2, Math.random() * 1.8, (Math.random() - 0.5) * 1.2)), bit: "snowflake", count: 1, color: "#9d7bff", speed: 0.4, size: 0.26, gravity: 1.5, life: 0.6 });
+    if (this.shield > 0 && Math.random() < real * 16) this.s.particles.element("light", this.base(this.hand).add(this.shift.set((Math.random() - 0.5) * 1.4, Math.random() * 1.9, (Math.random() - 0.5) * 1.4)), 1, 0.45);
+    if (rival.boosts.has("slow") && Math.random() < real * 14) this.s.particles.burst({ at: this.base(this.hand).add(this.shift.set((Math.random() - 0.5) * 1.2, Math.random() * 1.8, (Math.random() - 0.5) * 1.2)), bit: "snowflake", count: 1, color: "#9d7bff", speed: 0.4, size: 0.26, gravity: 1.5, life: 0.6 });
     for (const ail of this.ails) {
       const el = SHOWN[ail];
-      if (el && Math.random() < real * 13) this.s.particles.element(el, this.base(new Vector3()).add(new Vector3((Math.random() - 0.5) * 0.9, 0.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.9)), 1, 0.42);
+      if (el && Math.random() < real * 13) this.s.particles.element(el, this.base(this.hand).add(this.shift.set((Math.random() - 0.5) * 0.9, 0.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.9)), 1, 0.42);
     }
     this.hero.update(dt, t);
     this.boosts.focus.copy(point);
     this.boosts.update(dt, t);
-    this.act?.weapon.carry?.(this.hero.rig, rival.base(new Vector3()).add(new Vector3(0, 1.15, 0)));
+    this.act?.weapon.carry?.(this.hero.rig, this.shift.copy(foe).setY(foe.y + 1.15));
   }
 
   /** Two people cannot stand in the same place. */
@@ -315,6 +333,6 @@ export class Fighter implements Holder {
   }
 
   puff(count: number): void {
-    this.s.particles.burst({ at: this.base(new Vector3()).setY(this.runner.at.y + 0.1), bit: "puff", count, color: "#fff6ea", speed: 4, size: 0.45, gravity: 0, drag: 4, grow: 1.4, life: 0.35 });
+    this.s.particles.burst({ at: this.base(this.shift).setY(this.runner.at.y + 0.1), bit: "puff", count, color: "#fff6ea", speed: 4, size: 0.45, gravity: 0, drag: 4, grow: 1.4, life: 0.35 });
   }
 }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Hud } from "../engine/state";
 
 interface Props {
-  hud: Hud;
+  hud: Pick<Hud, "used" | "mode">;
   onAgain(): void;
   onFull(): void;
   onTitle(): void;

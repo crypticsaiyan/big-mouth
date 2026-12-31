@@ -33,6 +33,7 @@ export class Blows {
 
   update(dt: number): void {
     // One blow may start the next while it ends.
+    if (!this.live.length) return;
     const now = this.live;
     this.live = [];
     this.live.unshift(...now.filter((step) => !step(dt)));

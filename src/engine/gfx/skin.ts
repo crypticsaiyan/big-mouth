@@ -1,5 +1,6 @@
 import { BufferAttribute, Matrix4, MeshDepthMaterial, Skeleton, SkinnedMesh, Vector3, type Bone, type BufferGeometry, type Material, type Mesh } from "three";
 import type { Rig } from "../actors/rig";
+import { copyOf, slim } from "./detail";
 
 /**
  * Bodies are painted as separate stiff pieces. This makes the pieces bend: every point near a joint follows both sides
@@ -42,7 +43,7 @@ export class Skin {
 
   /** Swaps a stiff piece for one that bends. */
   soften(stiff: Mesh, joint: string): SkinnedMesh {
-    const geometry = stiff.geometry.clone();
+    const geometry = copyOf(stiff.geometry);
     const rest = restOf(this.rig, joint);
     geometry.translate(rest.x, rest.y, rest.z);
     const pos = geometry.getAttribute("position");
@@ -88,5 +89,5 @@ export function bend(geometry: BufferGeometry, material: Material, skeleton: Ske
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   mesh.bind(skeleton, new Matrix4());
-  return mesh;
+  return slim(mesh);
 }

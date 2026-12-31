@@ -41,7 +41,7 @@ export class Bricks {
   }
 
   clay(joints: Clay["joints"]): Clay {
-    return { joints, parts: [...this.made].map(([joint, s]) => ({ joint, geometry: s.geometry() })) };
+    return { joints, parts: [...this.made].map(([joint, s]) => ({ joint, geometry: s.bury().geometry() })) };
   }
 }
 

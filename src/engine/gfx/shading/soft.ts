@@ -1,5 +1,6 @@
 import { Color } from "three";
 import type { Shading } from "../matter";
+import { LIGHTS } from "./lights";
 
 /** The daylight of the bright looks. Each world sets its own. */
 export const daylight = {
@@ -77,5 +78,5 @@ export const soft: Shading = {
   uniforms: daylight,
   head: "uniform vec3 uSkyTint; uniform vec3 uFloorTint; uniform vec3 uSunTint; uniform vec3 uAirTint; uniform float uPolish; float gPolish = 0.;",
   vertex: ["", ""],
-  parts: { "#include <color_fragment>": SURFACE, "#include <aomap_fragment>": LIGHT, "#include <opaque_fragment>": OUT },
+  parts: { "#include <lights_fragment_begin>": LIGHTS, "#include <lights_fragment_maps>": "", "#include <lights_fragment_end>": "", "#include <color_fragment>": SURFACE, "#include <aomap_fragment>": LIGHT, "#include <opaque_fragment>": OUT },
 };

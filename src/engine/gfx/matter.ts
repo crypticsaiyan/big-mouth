@@ -162,9 +162,26 @@ export function matter(options: MatterOptions = {}): Matter {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", VERT + shading.vertex[0]).replace("#include <begin_vertex>", VERT_MAIN + shading.vertex[1]);
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", FRAG + shading.head);
     for (const [from, to] of Object.entries(shading.parts)) {
-      shader.fragmentShader = shader.fragmentShader.replace(from, to.replace("REDRESS", options.dye || options.skin ? "diffuseColor.rgb = redress(diffuseColor.rgb, texture2D(uLook, vMapUv).a);" : ""));
+      shader.fragmentShader = shader.fragmentShader.replace(from, () => to.replace("REDRESS", options.dye || options.skin ? "diffuseColor.rgb = redress(diffuseColor.rgb, texture2D(uLook, vMapUv).a);" : ""));
     }
   };
   material.customProgramCacheKey = () => Object.keys(defines).join("-");
   return material;
+}
+
+const twins = new WeakMap<Matter, Matter>();
+/**
+ * The same paint once more. Three.js works out the shader anew each time one paint moves from a bending body to a stiff
+ * thing and back, in every frame. With a paint for each of them it never has to.
+ */
+export function twin(paint: Matter): Matter {
+  let t = twins.get(paint);
+  if (!t) {
+    t = paint.clone() as Matter;
+    t.matter = paint.matter;
+    t.onBeforeCompile = paint.onBeforeCompile;
+    t.customProgramCacheKey = paint.customProgramCacheKey;
+    twins.set(paint, t);
+  }
+  return t;
 }

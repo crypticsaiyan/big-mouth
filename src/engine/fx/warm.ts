@@ -39,7 +39,7 @@ function samples(): Object3D[] {
     for (const tinted of [true, false]) many(solid, get, tinted);
     bent(solid, get);
   }
-  for (const m of [new MeshBasicMaterial({ fog: false }), new MeshBasicMaterial({ fog: false, side: BackSide }), new MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false })]) plain(m);
+  for (const m of [new MeshBasicMaterial({ fog: false }), new MeshBasicMaterial({ fog: false, vertexColors: true }), new MeshBasicMaterial({ fog: false, side: BackSide }), new MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false })]) plain(m);
   for (const m of [shade("#ffffff"), afterimage("#ffffff")]) {
     plain(m);
     bent(m);

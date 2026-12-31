@@ -1,4 +1,5 @@
 import { BufferAttribute, Group, Matrix4, Object3D, Quaternion, Skeleton, Vector3, type Bone, type Mesh, type SkinnedMesh } from "three";
+import { copyOf } from "../gfx/detail";
 import { bend, restOf } from "../gfx/skin";
 import type { Rig } from "./rig";
 
@@ -32,7 +33,7 @@ export class Cloth {
   private last = new Vector3(NaN);
 
   constructor(private rig: Rig, stiff: Mesh, private spec: ClothSpec) {
-    const geometry = stiff.geometry.clone();
+    const geometry = copyOf(stiff.geometry);
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox!;
     const pos = geometry.getAttribute("position");

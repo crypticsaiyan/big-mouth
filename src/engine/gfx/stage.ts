@@ -4,6 +4,7 @@ import { view } from "../fx/sheets";
 import { look } from "../looks/look";
 import { NO_REFLECTION } from "../world/mirror";
 import { Cinema } from "./cinema";
+import { grain } from "./detail";
 import { LEVELS, Pace } from "./pace";
 
 /** One broken pixel (not a number, or infinitely bright) would spread through the bloom and turn the whole screen black. */
@@ -175,6 +176,8 @@ export class Stage {
   private bloom: BloomEffect;
   private light: EffectPass;
   private plain: EffectPass;
+  /** The same two, straight to the screen when nothing comes after them. On a small chip every pass less counts. */
+  private last: { light: EffectPass; plain: EffectPass };
   private smooth: EffectPass;
   private copy = new CopyPass();
   private point = new Vector3();
@@ -205,6 +208,8 @@ export class Stage {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     if (this.ink) this.composer.addPass(new EffectPass(this.camera, this.ink));
     this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: look.grade.bright, luminanceSmoothing: 0.25, intensity: look.grade.glow, radius: 0.7 });
+    // The glow is blurred anyway. Finding the bright spots on a quarter of the pixels looks the same.
+    this.bloom.luminancePass.resolution.scale = 0.5;
     const bright = this.bloom.luminancePass.fullscreenMaterial as ShaderMaterial;
     bright.fragmentShader = bright.fragmentShader.replace("void main(){", `${SOUND_PIXEL}void main(){`).replace("texture2D(inputBuffer,vUv);", "texture2D(inputBuffer,vUv);texel.rgb=sound(texel.rgb);");
     // One pass for all three: on a small graphics chip every pass over the whole picture costs memory traffic.
@@ -220,7 +225,15 @@ export class Stage {
     this.composer.addPass(this.copy);
     this.smooth = new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
     this.composer.addPass(this.smooth);
-    this.copy.renderToScreen = true;
+    this.last = { light: new EffectPass(this.camera, ...(this.contact ? [this.contact] : []), this.bloom, this.grade), plain: new EffectPass(this.camera, this.grade) };
+    this.composer.addPass(this.last.light);
+    this.composer.addPass(this.last.plain);
+    for (const pass of [this.copy, this.smooth, this.last.light, this.last.plain]) pass.renderToScreen = true;
+    if (!this.ink) {
+      // Only the pass right after the scene reads depth, and it writes to another buffer. So it may read the original, and nothing has to be copied.
+      this.composer.passes[0]!.needsDepthBlit = false;
+      for (const pass of [this.light, this.last.light]) pass.setDepthTexture(this.composer.inputBuffer.depthTexture!);
+    }
     this.resize();
     canvas.addEventListener("webglcontextlost", this.pause);
     canvas.addEventListener("webglcontextrestored", this.resume);
@@ -267,12 +280,10 @@ export class Stage {
     const dpr = Math.min(full, Math.sqrt((phone ? PHONE_PIXELS : MOST_PIXELS) / (w * h))) * (phone ? level.phone : level.scale);
     // A phone shows fewer pixels than it has, so every hard edge would be a staircase.
     this.smooth.enabled = this.speed.level < (phone ? 4 : 2);
-    this.copy.enabled = !this.smooth.enabled;
-    this.light.enabled = this.speed.level < 3;
-    this.plain.enabled = !this.light.enabled;
     this.renderer.setDrawingBufferSize(w, h, dpr);
     this.composer.setSize(w, h, false);
     view.uView.value = [w * dpr, h * dpr];
+    grain.tall = h * dpr;
     if (this.ink) this.ink.uniforms.get("uWidth")!.value = Math.max(1, (h * dpr) / 720);
     if (this.contact) this.contact.taps = level.taps;
     this.camera.aspect = w / h;
@@ -302,6 +313,13 @@ export class Stage {
     this.cinemaPass.enabled = this.cinema.busy || this.rehearse;
     if (this.rehearse) this.camcorder.enabled = true;
     this.rehearse = false;
+    // What comes after the colors decides where they are drawn to.
+    const more = this.camcorder.enabled || this.cinemaPass.enabled || this.smooth.enabled, bright = this.speed.level < 3;
+    this.light.enabled = more && bright;
+    this.plain.enabled = more && !bright;
+    this.last.light.enabled = !more && bright;
+    this.last.plain.enabled = !more && !bright;
+    this.copy.enabled = more && !this.smooth.enabled;
     this.composer.render(dt);
     this.camcorder.enabled = false;
   }

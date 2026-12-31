@@ -69,5 +69,6 @@ export class Shades {
     this.moves = [];
     this.twins.clear();
     this.root.clear();
+    this.root.removeFromParent();
   }
 }

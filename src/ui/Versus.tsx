@@ -1,6 +1,6 @@
 import { GOAL } from "../../shared/duel";
-import type { DuelHud, Hud } from "../engine/state";
-import { Bar, Boosts, Hype, Mana } from "./Hud";
+import type { DuelHud, HudStore } from "../engine/state";
+import { Bar, Boosts, Hype, Meters, type Plates } from "./Hud";
 
 /** One light per knockout still needed, lit from the left. */
 function Knockouts({ won }: { won: number }) {
@@ -12,7 +12,7 @@ function Knockouts({ won }: { won: number }) {
 }
 
 /** Two people with the same bars, mirrored, and one list of words that are gone for both. */
-export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickname: string }) {
+export function Versus({ hud, store, duel, nickname }: { hud: Plates; store: HudStore; duel: DuelHud; nickname: string }) {
   const { rival, spent } = duel;
   const waiting = hud.phase === "final" && duel.won === false && !spent.some((w) => w.final);
   return (
@@ -21,8 +21,7 @@ export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickn
         {hud.face && <img className="plate-face" src={hud.face} alt="" />}
         <span className="plate-name">{nickname}{!duel.training && <Knockouts won={duel.mine} />}</span>
         <Bar value={hud.hp} max={100} side="you" label="Your health" />
-        <i className="breath" style={{ transform: `scaleX(${hud.breath})` }} aria-hidden="true" />
-        <Mana value={hud.mana} dry={hud.dry} label="Your mana" />
+        <Meters store={store} />
         <Hype fever={hud.hype} shut={hud.shut} label="Your hype" />
         <Boosts chips={hud.boosts} edge={hud.edge} ails={hud.ails} mine />
         {spent.length > 0 && !duel.training && (
@@ -41,8 +40,7 @@ export function Versus({ hud, duel, nickname }: { hud: Hud; duel: DuelHud; nickn
         {rival.face && <img className="plate-face" src={rival.face} alt="" />}
         <span className="plate-name">{!duel.training && <Knockouts won={rival.kos} />}{rival.name}</span>
         <Bar value={hud.bossHp} max={hud.bossHpMax} side="you" label={`Health of ${rival.name}`} />
-        <i className="breath" style={{ transform: `scaleX(${hud.rivalBreath})` }} aria-hidden="true" />
-        <Mana value={hud.rivalMana} label={`Mana of ${rival.name}`} />
+        <Meters store={store} rival={rival.name} />
         <Hype fever={hud.rivalHype} label={`Hype of ${rival.name}`} />
         <Boosts chips={hud.rivalBoosts} ails={hud.rivalAils} />
       </div>

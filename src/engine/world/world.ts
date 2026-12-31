@@ -1,4 +1,5 @@
 import { DirectionalLight, Group, PointLight, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
+import { grain } from "../gfx/detail";
 import { LEVELS } from "../gfx/pace";
 import { matterGlobals } from "../gfx/matter";
 import type { Cover } from "./cover";
@@ -83,6 +84,7 @@ export abstract class World {
   prepare(camera: PerspectiveCamera, level: number): void {
     this.resize(camera.aspect);
     const shadow = this.sun.shadow, side = LEVELS[level]!.map;
+    grain.shadow = (shadow.camera.right - shadow.camera.left) / side;
     if (shadow.mapSize.x === side) return;
     shadow.mapSize.set(side, side);
     shadow.map?.dispose();
@@ -109,6 +111,8 @@ export abstract class World {
 
   update(dt: number, t: number): void {
     this.flash.intensity *= Math.exp(-dt * 7);
+    // Shaders skip a light that is off.
+    if (this.flash.intensity < 0.02) this.flash.intensity = 0;
     this.crowd.update(dt, t);
     this.screen.update(dt, t);
     this.cover.update(dt);

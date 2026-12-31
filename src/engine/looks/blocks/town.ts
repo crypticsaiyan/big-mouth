@@ -1,7 +1,9 @@
 import { BackSide, Color, Fog, Frustum, Group, InstancedMesh, Matrix4, Mesh, ShaderMaterial, SphereGeometry, Vector3, type BufferGeometry, type PerspectiveCamera, type Scene, type Sphere } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { size, slim } from "../../gfx/detail";
 import { matter } from "../../gfx/matter";
 import { daylight } from "../../gfx/shading/soft";
-import { G, matrixOf, Sculpt, bevel, stud, trim, type V3 } from "../../gfx/sculpt";
+import { G, matrixOf, Sculpt, bevel, slices, stud, trim, type V3 } from "../../gfx/sculpt";
 import { Cover, type Block } from "../../world/cover";
 import { EchoScreen, SCREEN } from "../../world/screen";
 import { SIZE } from "../../world/size";
@@ -85,7 +87,7 @@ function house(kind: number, far = false): BufferGeometry {
     for (let i = 0; i < n; i += 2) box(s, [(i - (n - 1) / 2) * (wide / n), tall + 1.1, 3.4], [wide / n, 0.7, 0.6], trim);
     s.add(G.rod(0.5, 0.5, 16), { at: [-wide * 0.22, tall + 2.1, -0.8], scale: [2.4, 2.4, 2.4], color: trim }).add(G.cone(16), { at: [-wide * 0.22, tall + 3.8, -0.8], scale: [2.8, 1.1, 2.8], color: RED });
   }
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 function tree(round: boolean): BufferGeometry {
@@ -100,7 +102,7 @@ function tree(round: boolean): BufferGeometry {
     studs(s, [0.9, 4.6, 0.5], 2, 1.7, 2, 0.7, "#5fd055");
     studs(s, [-1, 4.3, -0.5], 1.8, 1.8, 1.8, 0.7, "#3aa744");
   } else for (let i = 0; i < 4; i++) plate(s, [0, 2.4 + i * 1.05, 0], [3.4 - i * 0.8, 1, 3.4 - i * 0.8], i % 2 ? "#3aa744" : "#2f9440", 0.75);
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 function lamp(): BufferGeometry {
@@ -111,7 +113,7 @@ function lamp(): BufferGeometry {
   plate(s, [0, 6.15, 0], [1.1, 0.24, 1.1], RED, 0.5);
   box(s, [0, 4.1, 0.06], [0.08, 1.5, 0.9], BLUE, 0.03);
   box(s, [0, 4.1, 0.06], [0.1, 0.34, 0.66], WHITE, 0.03);
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 /** The stands: rings of bricks, one color per row. */
@@ -126,7 +128,7 @@ function stands(): BufferGeometry {
       box(s, [Math.sin(a) * r, y / 2, Math.cos(a) * r], [w, y, 1.32], (i + row) % 6 === 0 ? GRAY : colors[row]!, 0.05, { rot: [0, a / DEG, 0] });
     }
   });
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 /** The low wall around the ring, 2.4 meters each. */
@@ -136,7 +138,7 @@ function fence(): BufferGeometry {
     box(s, [(i - 1) * 0.81, 0.3, 0], [0.8, 0.58, 0.55], i % 2 ? WHITE : RED, 0.05);
     plate(s, [(i - 1) * 0.81, 0.78, 0], [0.8, 0.36, 0.55], i % 2 ? RED : WHITE, 0.4);
   }
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 /** A pile of giant bricks to hide behind. */
@@ -146,7 +148,7 @@ function pile(): BufferGeometry {
   nearPlate(s, [0.15, 1.2, -0.1], [1.6, 0.76, 1.6], YELLOW, 0.52);
   nearPlate(s, [-0.2, 1.95, 0], [1.55, 0.72, 1.05], BLUE, 0.52);
   nearPlate(s, [0.25, 2.55, 0.05], [0.8, 0.46, 0.8], GREEN, 0.4);
-  return s.geometry();
+  return s.bury().geometry();
 }
 function car(): BufferGeometry {
   const s = new Sculpt();
@@ -161,7 +163,7 @@ function car(): BufferGeometry {
     nearBox(s, [-2.0, 0.82, z], [0.1, 0.26, 0.34], RED, 0.04, { glow: 0.4 });
   }
   nearBox(s, [2.02, 0.5, 0], [0.16, 0.24, 1.8], GRAY, 0.05);
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 /** Knee-high bricks, lying around: something to jump on. */
@@ -174,7 +176,7 @@ function slab(long: boolean): BufferGeometry {
     nearPlate(s, [0, LOW * 0.25, 0], [2.2, LOW * 0.5, 2.2], WHITE, 0.55);
     nearPlate(s, [0, LOW * 0.75 - 0.02, 0], [1.96, LOW * 0.5, 1.96], ORANGE, 0.5);
   }
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 /** What stands in the ring. Turned half around it looks the same, so both players find the same things in the same places. */
@@ -193,9 +195,9 @@ function cloud(kind: number): BufferGeometry {
   const lumps: [number, number, number, number, number, number][] = kind ? [[0, 0, 0, 14, 3, 6], [-2, 2.4, 0, 7, 2.6, 5], [3.4, 1.8, 0.6, 5, 2.2, 5]] : [[0, 0, 0, 18, 3, 7], [3, 2.6, 0, 9, 3, 6], [-4, 2.1, 0.5, 6, 2.4, 5.4], [3.6, 5, 0, 4, 2, 4]];
   for (const [x, y, z, w, h, d] of lumps) {
     box(s, [x, y, z], [w, h, d], "#ffffff", 0.3, { glow: 0.24 });
-    studs(s, [x, y, z], w, h, d, 1.6, "#ffffff");
+    studs(s, [x, y, z], w, h, d, 1.6, "#ffffff", 6);
   }
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 /** The land behind the town: stepped hills, two snow peaks, a rainbow and islands that hang in the air. */
@@ -234,7 +236,7 @@ function land(): BufferGeometry {
     box(s, [x - w * 0.22, y + 2.4, z], [3.6, 3, 3.4], y > 41 ? RED : YELLOW);
     for (let i = 0; i < 3; i++) box(s, [x - w * 0.22, y + 4.3 + i * 0.8, z], [4.2 - i * 1.4, 0.8, 4], BLUE);
   }
-  return s.geometry();
+  return s.bury().geometry();
 }
 
 /** The house around the video wall. */
@@ -258,7 +260,7 @@ function theater(): Group {
     box(s, [i * 4.6, 2.6, z - 0.7], [3.2, 4.4, 0.4], WHITE);
     box(s, [i * 4.6, 2.5, z - 0.55], [2.6, 3.8, 0.4], i % 2 ? GLASS : INK);
   }
-  return s.build(matter(), false);
+  return new Group().add(slim(new Mesh(trim(s.bury().geometry(), EYES), matter())));
 }
 
 function sky(): Mesh {
@@ -281,7 +283,10 @@ export class BrickTown extends World {
   private floor = baseplate(300);
   private view = new Frustum();
   private projection = new Matrix4();
-  private streets: { mesh: InstancedMesh; at: Matrix4[]; bounds: Sphere[]; shown: number[] }[] = [];
+  private streets: { mesh: InstancedMesh; at: Matrix4[]; bounds: Sphere[]; grown: number[]; shown: number[]; /** Size of a pixel at the nearest one. */ near: number }[] = [];
+
+  /** One paint for every kind of scenery. Drawing goes faster when the next thing needs no new paint. */
+  private paints = { ring: matter(), many: matter(), walls: matter({ stone: true }) };
 
   constructor(scene: Scene) {
     super(scene, { color: "#fff1d6", power: 2.1, from: SUN, softness: 2 });
@@ -310,24 +315,33 @@ export class BrickTown extends World {
     this.repeat(tree(true), trees.filter((_, i) => i % 2).map(({ a, r }, i) => spin(a, r, 0.95 + (i % 3) * 0.12, i * 90)));
     this.repeat(tree(false), trees.filter((_, i) => i % 2 === 0).map(({ a, r }, i) => spin(a, r, 1 + (i % 3) * 0.14, i * 90)));
     this.repeat(lamp(), [11, 79, 101, 169, 191, 259, 281, 349].map((a) => spin(a, SIZE.fence + 1.7, 1, 90)));
-    this.repeat(fence(), Array.from({ length: 60 }, (_, i) => spin(i * 6, SIZE.fence)), false, STANDS);
     for (const k of [0, 1]) {
       const at = Array.from({ length: 9 }, (_, i) => spin(i * 40 + k * 20, 120 + ((i * 37) % 60), 1 + (i % 3) * 0.35, 0, 44 + ((i * 29 + k * 17) % 38)));
       this.clouds.push(this.repeat(cloud(k), at, false, LAST));
     }
-    const still = new Mesh(trim(land(), EYES), matter()), seats = new Mesh(trim(stands(), EYES), matter());
-    seats.receiveShadow = true;
-    still.renderOrder = LAST;
-    seats.renderOrder = STANDS;
+    // They surround the ring. In slices, those behind the lens stay out of the picture.
+    const still = this.around(land(), LAST), seats = this.around(stands(), STANDS, matter());
+    const plank = fence(), wall = this.around(mergeGeometries(Array.from({ length: 60 }, (_, i) => plank.clone().applyMatrix4(spin(i * 6, SIZE.fence))))!, STANDS);
+    for (const mesh of seats.children) mesh.receiveShadow = true;
     this.floor.root.traverse((o) => (o as Mesh).isMesh && (o.renderOrder = GROUND));
     this.crowd.root.traverse((o) => (o as Mesh).isMesh && (o.renderOrder = STANDS));
     this.screen.root.traverse((o) => (o as Mesh).isMesh && (o.renderOrder = HOUSES));
-    this.root.add(sky(), this.floor.root, still, seats, this.crowd.root, this.screen.root, this.cover.root);
+    this.root.add(sky(), this.floor.root, still, seats, wall, this.crowd.root, this.screen.root, this.cover.root);
     // Nothing here moves by itself except clouds, and pieces of cover that sink.
-    for (const part of [this.floor.root, still, seats, this.crowd.root, this.screen.root]) part.traverse((o) => {
+    for (const part of [this.floor.root, still, seats, wall, this.crowd.root, this.screen.root]) part.traverse((o) => {
       o.updateMatrix();
       o.matrixAutoUpdate = false;
     });
+  }
+
+  private around(g: BufferGeometry, order: number, paint = this.paints.ring): Group {
+    const all = new Group();
+    for (const part of slices(trim(g, EYES), 12)) {
+      const mesh = slim(new Mesh(part, paint));
+      mesh.renderOrder = order;
+      all.add(mesh);
+    }
+    return all;
   }
 
   private repeat(g: BufferGeometry, at: Matrix4[], bricks = false, order = HOUSES): InstancedMesh {
@@ -335,28 +349,33 @@ export class BrickTown extends World {
       const back = m.clone().invert();
       return EYES.map((e) => e.clone().applyMatrix4(back));
     });
-    const mesh = new InstancedMesh(trim(g, eyes), matter({ stone: bricks }), at.length);
+    const mesh = new InstancedMesh(trim(g, eyes), bricks ? this.paints.walls : this.paints.many, at.length), grown = at.map((m) => m.getMaxScaleOnAxis());
     at.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.frustumCulled = false;
     mesh.renderOrder = order;
     // One batch can surround the whole ring. Test its stationary pieces separately.
     if (order !== LAST) {
       const bounds = at.map((m) => mesh.geometry.boundingSphere!.clone().applyMatrix4(m));
-      this.streets.push({ mesh, at, bounds, shown: at.map((_, i) => i) });
-    }
+      const street: (typeof this.streets)[number] = { mesh, at, bounds, grown, shown: at.map((_, i) => i), near: 0 };
+      this.streets.push(street);
+      slim(mesh, () => street.near);
+    } else slim(mesh, (camera) => size(camera, 80));
     this.root.add(mesh);
     return mesh;
   }
 
   override prepare(camera: PerspectiveCamera, level: number): void {
     super.prepare(camera, level);
-    this.floor.watch(camera.position, level);
     camera.updateMatrixWorld();
+    this.floor.watch(camera, level);
     this.view.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const { mesh, at, bounds, shown } of this.streets) {
+    for (const street of this.streets) {
+      const { mesh, at, bounds, grown, shown } = street;
       let count = 0, changed = false;
+      street.near = Infinity;
       for (let i = 0; i < at.length; i++) {
         if (!this.view.intersectsSphere(bounds[i]!)) continue;
+        street.near = Math.min(street.near, size(camera, camera.position.distanceTo(bounds[i]!.center) - bounds[i]!.radius) / grown[i]!);
         if (shown[count] !== i) {
           shown[count] = i;
           mesh.setMatrixAt(count, at[i]!);

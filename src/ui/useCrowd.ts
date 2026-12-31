@@ -6,7 +6,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { me } from "../net/backend";
 
 /** The fighter's side of the crowd: opens a room, reports the score after each hit, and lists what people are yelling. */
-export function useCrowd(hud: Hud, nickname: string, duelId: Id<"duels"> | null) {
+export function useCrowd(hud: Pick<Hud, "phase" | "bossId" | "hp" | "bossHp" | "bossHpMax">, nickname: string, duelId: Id<"duels"> | null) {
   const [code, setCode] = useState<string | null>(null);
   const open = useMutation(api.crowd.open);
   const report = useMutation(api.crowd.report);

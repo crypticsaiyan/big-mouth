@@ -1,4 +1,4 @@
-import { Color, CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from "three";
+import { Color, CustomBlending, DynamicDrawUsage, ExtrudeGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, ShaderMaterial, Shape as Outline, TorusGeometry, Vector3 } from "three";
 import type { Element, Shape } from "../../../shared/recipe";
 import { matter } from "../gfx/matter";
 import { G, matrixOf, Sculpt } from "../gfx/sculpt";
@@ -29,6 +29,7 @@ export interface Burst {
 }
 
 interface Mote {
+  kind: number;
   live: number;
   life: number;
   pos: Vector3;
@@ -48,7 +49,7 @@ const axis = new Vector3();
 const color = new Color();
 
 const motes = (count: number): Mote[] =>
-  Array.from({ length: count }, () => ({ live: 0, life: 1, pos: new Vector3(), vel: new Vector3(), size: 1, spin: new Vector3(), rot: new Vector3(), gravity: 0, drag: 0, grow: 0 }));
+  Array.from({ length: count }, () => ({ kind: 0, live: 0, life: 1, pos: new Vector3(), vel: new Vector3(), size: 1, spin: new Vector3(), rot: new Vector3(), gravity: 0, drag: 0, grow: 0 }));
 
 function launch(p: Mote, b: Burst, spin: number): void {
   p.life = p.live = (b.life ?? 0.7) * (0.7 + Math.random() * 0.6);
@@ -84,7 +85,7 @@ attribute vec4 aPos; attribute vec4 aVel; attribute vec4 aLook; varying vec2 vUv
 void main(){
   float k = aVel.w; vK = k; vKind = aLook.w; vC = aLook.rgb; vSeed = fract(aPos.x * 3.7 + aPos.z * 5.1 + aPos.w * 9.); vUv = uv * 2. - 1.;
 #ifdef BRICKS
-  if (vKind < .5) vSeed = fract(float(gl_InstanceID) * .618034);
+  if (vKind < .5) vSeed = fract(-aLook.w * .618034);
 #endif
   vec4 v = viewMatrix * vec4(aPos.xyz, 1.); vec2 p = position.xy * aPos.w; vNear = smoothstep(1.2, 5., -v.z);
   if (vKind > 1.5 && vKind < 2.5) {
@@ -178,117 +179,185 @@ const puffScale = look.id === "blocks" ? 0.84 : 1.5;
 const puffLimit = look.id === "blocks" ? 0.075 : 0.16;
 const flameLimit = look.id === "blocks" ? 0.05 : 0.12;
 
+/** Three clears the list after each upload. Keep one range, even when several bursts arrive before a draw. */
+function uploads(a: InstancedBufferAttribute) {
+  a.setUsage(DynamicDrawUsage);
+  a.onUpload(() => a.clearUpdateRanges());
+  const range = { start: 0, count: 0 };
+  return (first: number, end: number) => {
+    const start = first * a.itemSize, stop = end * a.itemSize;
+    if (!a.updateRanges.length) {
+      range.start = start;
+      range.count = stop - start;
+      a.updateRanges.push(range);
+    } else {
+      const last = Math.max(range.start + range.count, stop);
+      range.start = Math.min(range.start, start);
+      range.count = last - range.start;
+    }
+    a.needsUpdate = true;
+  };
+}
+
+class Pool {
+  readonly items: Mote[];
+  private next = 0;
+  private end = 0;
+  private first = Infinity;
+  private last = 0;
+  private upload;
+
+  constructor(private tint: InstancedBufferAttribute) {
+    this.items = motes(tint.count);
+    this.upload = uploads(tint);
+  }
+
+  add(b: Burst, spin: number): number {
+    const i = this.end < this.items.length ? this.end++ : this.next;
+    this.next = (i + 1) % this.items.length;
+    launch(this.items[i]!, b, spin);
+    this.first = Math.min(this.first, i);
+    this.last = Math.max(this.last, i + 1);
+    return i;
+  }
+
+  /** Keep draw order for translucent sprites. Vacated slots go back to the pool. */
+  step(dt: number): number {
+    let n = 0;
+    for (let i = 0; i < this.end; i++) {
+      const p = this.items[i]!;
+      if (p.live <= dt) continue;
+      fall(p, dt);
+      if (i !== n) {
+        this.items[i] = this.items[n]!;
+        this.items[n] = p;
+        this.tint.copyAt(n, this.tint, i);
+        this.first = Math.min(this.first, n);
+        this.last = n + 1;
+      }
+      n++;
+    }
+    if (this.first < n) this.upload(this.first, Math.min(this.last, n));
+    this.first = Infinity;
+    this.last = 0;
+    return this.end = n;
+  }
+
+  get empty() { return this.end === 0; }
+}
+
 /** All sprites of one blend mode live in one draw call. */
 class SpritePool {
   readonly mesh: InstancedMesh;
-  private items: Mote[];
-  private kind: Float32Array;
+  private pool: Pool;
   private pos: InstancedBufferAttribute;
   private vel: InstancedBufferAttribute;
   private look: InstancedBufferAttribute;
-  private next = 0;
-  private end = 0;
+  private positions;
+  private velocities;
+  private seed = 0;
 
-  constructor(private cap: number, order: number) {
-    this.items = motes(cap);
-    this.kind = new Float32Array(cap);
+  constructor(cap: number, order: number) {
     const g = new PlaneGeometry(2, 2);
     const make = (name: string) => {
       const a = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-      a.setUsage(DynamicDrawUsage);
       g.setAttribute(name, a);
       return a;
     };
     this.pos = make("aPos");
     this.vel = make("aVel");
     this.look = make("aLook");
+    this.positions = uploads(this.pos);
+    this.velocities = uploads(this.vel);
+    this.pool = new Pool(this.look);
     this.mesh = new InstancedMesh(g, new ShaderMaterial({ defines: STYLE, vertexShader: SPRITE_VERT, fragmentShader: SPRITE_FRAG, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }), cap);
+    this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = order;
     this.mesh.visible = false;
   }
 
   spawn(b: Burst, tint: string) {
-    const i = this.next;
-    this.next = (this.next + 1) % this.cap;
-    this.end = Math.max(this.end, i + 1);
-    launch(this.items[i]!, b, 0);
+    const i = this.pool.add(b, 0);
     color.set(tint);
-    this.look.setXYZW(i, color.r, color.g, color.b, SPRITES[b.bit as Sprite]);
-    this.kind[i] = SPRITES[b.bit as Sprite];
-    this.look.needsUpdate = true;
+    const kind = this.pool.items[i]!.kind = SPRITES[b.bit as Sprite];
+    // Smoke keeps its turn even when an earlier puff dies.
+    this.look.setXYZW(i, color.r, color.g, color.b, kind || -this.seed);
+    this.seed = (this.seed + 1) % this.look.count;
   }
 
   update(dt: number, eye: Vector3) {
-    if (!this.end) return;
-    let n = 0;
-    for (let i = 0; i < this.end; i++) {
-      const p = this.items[i]!;
-      if (p.live <= 0) {
-        this.pos.setXYZW(i, 0, -99, 0, 0);
-        continue;
-      }
-      n = i + 1;
-      fall(p, dt);
+    if (this.pool.empty) return;
+    const n = this.mesh.count = this.pool.step(dt);
+    this.mesh.visible = n > 0;
+    if (!n) return;
+    for (let i = 0; i < n; i++) {
+      const p = this.pool.items[i]!;
       const k = Math.min(1, 1 - p.live / p.life);
       const swell = p.grow ? 0.35 + Math.pow(k, 0.45) * p.grow : 1;
       // Nothing right in front of the lens may cover the fight, above all on a phone.
-      const cap = p.pos.distanceTo(eye) * (this.kind[i] === 0 ? puffLimit : this.kind[i] === 1 ? flameLimit : 0.12);
-      this.pos.setXYZW(i, p.pos.x, p.pos.y, p.pos.z, Math.min(p.size * swell * (this.kind[i] === 0 ? puffScale : this.kind[i] === 3 ? 0.26 : 1), cap));
+      const cap = p.pos.distanceTo(eye) * (p.kind === 0 ? puffLimit : p.kind === 1 ? flameLimit : 0.12);
+      this.pos.setXYZW(i, p.pos.x, p.pos.y, p.pos.z, Math.min(p.size * swell * (p.kind === 0 ? puffScale : p.kind === 3 ? 0.26 : 1), cap));
       this.vel.setXYZW(i, p.vel.x, p.vel.y, p.vel.z, k);
     }
-    this.mesh.visible = n > 0;
-    this.end = this.mesh.count = n;
-    if (n) this.pos.needsUpdate = this.vel.needsUpdate = true;
+    this.positions(0, n);
+    this.velocities(0, n);
   }
 }
 
 const SOLIDS = 70;
 class SolidPool {
   readonly mesh: InstancedMesh;
-  private items = motes(SOLIDS);
-  private next = 0;
-  private end = 0;
+  private pool: Pool;
+  private matrices;
 
   constructor(bit: Bit) {
     const s = new Sculpt();
     if (bit === "shard") s.add(G.gem(0), { color: "#ffffff", gloss: 0.4, scale: [1, 0.55, 0.8] });
-    else addPart(s, bit as Shape, "#ffffff", { metal: 0, gloss: 0.9, glow: 0 }, matrixOf());
+    else if (bit === "leaf") {
+      const leaf = new Outline();
+      leaf.moveTo(0, -0.53);
+      leaf.quadraticCurveTo(0.48, -0.05, 0, 0.53);
+      leaf.quadraticCurveTo(-0.48, -0.05, 0, -0.53);
+      s.add(new ExtrudeGeometry(leaf, { depth: 0.16, curveSegments: 5, bevelEnabled: false }).translate(0, 0, -0.08), { color: "#ffffff", gloss: 0.9 });
+    } else if (bit === "bee") {
+      s.add(G.ball(8), { scale: [0.56, 0.56, 0.86], color: "#ffc52e", gloss: 0.9 });
+      const stripe = new TorusGeometry(0.4, 0.1, 4, 8);
+      for (const z of [-0.2, 0.04]) s.add(stripe, { at: [0, 0, z], scale: 0.62 - Math.abs(z) * 0.4, color: "#1c0d24" });
+      s.add(G.cone(5), { at: [0, 0, -0.5], rot: [-90, 0, 0], scale: [0.12, 0.22, 0.12], color: "#1c0d24" });
+      for (const x of [-1, 1]) {
+        s.add(G.ball(6), { at: [x * 0.34, 0.32, 0], rot: [0, x * -20, x * 30], scale: [0.56, 0.1, 0.32], color: "#e4f7ff", gloss: 1 });
+        s.add(G.gem(), { at: [x * 0.14, 0.09, 0.36], scale: 0.18, color: "#ffffff" });
+        s.add(G.gem(), { at: [x * 0.13, 0.09, 0.43], scale: 0.09, color: "#1c0d24" });
+      }
+    } else addPart(s, bit as Shape, "#ffffff", { metal: 0, gloss: 0.9, glow: 0 }, matrixOf());
     this.mesh = new InstancedMesh(s.geometry(), matter(), SOLIDS);
     this.mesh.setColorAt(0, color.set("#fff"));
-    this.mesh.castShadow = true;
+    this.pool = new Pool(this.mesh.instanceColor!);
+    this.matrices = uploads(this.mesh.instanceMatrix);
+    this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
   }
 
   spawn(b: Burst, tint: string) {
-    const i = this.next;
-    this.next = (this.next + 1) % SOLIDS;
-    this.end = Math.max(this.end, i + 1);
-    launch(this.items[i]!, b, 16);
+    const i = this.pool.add(b, 16);
     this.mesh.setColorAt(i, color.set(tint).multiplyScalar(0.7));
-    this.mesh.instanceColor!.needsUpdate = true;
   }
 
   update(dt: number, eye: Vector3) {
-    if (!this.end) return;
-    let n = 0;
-    for (let i = 0; i < this.end; i++) {
-      const p = this.items[i]!;
-      if (p.live <= 0) {
-        this.mesh.setMatrixAt(i, m.makeScale(0, 0, 0));
-        continue;
-      }
-      n = i + 1;
-      fall(p, dt);
+    if (this.pool.empty) return;
+    const n = this.mesh.count = this.pool.step(dt);
+    this.mesh.visible = n > 0;
+    if (!n) return;
+    for (let i = 0; i < n; i++) {
+      const p = this.pool.items[i]!;
       const size = Math.min(p.size * Math.min(1, (p.live / p.life) * 3.2), p.pos.distanceTo(eye) * 0.05);
       axis.copy(p.rot);
       q.setFromAxisAngle(axis.normalize(), p.rot.length());
       this.mesh.setMatrixAt(i, m.compose(p.pos, q, s3.setScalar(Math.max(size, 0.0001))));
     }
-    this.end = this.mesh.count = n;
-    this.mesh.visible = n > 0;
-    if (n) this.mesh.instanceMatrix.needsUpdate = true;
+    this.matrices(0, n);
   }
 }
 
@@ -348,8 +417,11 @@ export class Particles {
 
   burst(b: Burst): void {
     const pool = b.bit in SPRITES ? (b.bit === "puff" ? this.smoke : this.glow) : this.solid(b.bit);
-    const colors = typeof b.color === "string" ? [b.color] : b.color;
-    for (let i = 0; i < b.count; i++) pool.spawn(b, colors[Math.floor(Math.random() * colors.length)]!);
+    const colors = b.color;
+    for (let i = 0; i < b.count; i++) {
+      const pick = Math.random();
+      pool.spawn(b, typeof colors === "string" ? colors : colors[Math.floor(pick * colors.length)]!);
+    }
   }
 
   element(el: Element, at: Vector3, count: number, power = 1): void {
@@ -359,8 +431,11 @@ export class Particles {
   }
 
   private mark(from: number, to: number, at: Vector3, size: number, tint: string, life: number): void {
-    const m = this.marks.slice(from, to).reduce((a, b) => (a.live <= b.live ? a : b));
-    Object.assign(m, { live: life, life, size, turn: Math.random() * 6.3 });
+    let m = this.marks[from]!;
+    for (let i = from + 1; i < to; i++) if (this.marks[i]!.live < m.live) m = this.marks[i]!;
+    m.live = m.life = life;
+    m.size = size;
+    m.turn = Math.random() * 6.3;
     m.mesh.position.copy(at);
     m.mesh.visible = true;
     const u = (m.mesh.material as ShaderMaterial).uniforms;

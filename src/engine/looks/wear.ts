@@ -1,6 +1,7 @@
 import { Matrix4, Mesh, type BufferGeometry } from "three";
 import type { BackId, HatId, Outfit } from "../../../shared/outfit";
 import type { Body } from "../actors/body";
+import { slim } from "../gfx/detail";
 import { matter } from "../gfx/matter";
 import { bevel, cutout, G, lathe, matrixOf, noodle, poly, Sculpt } from "../gfx/sculpt";
 
@@ -199,7 +200,7 @@ export function wear(body: Body, outfit: Outfit): Body {
   const worn = [...(body.worn ?? [])];
   const paint = matter({ controls: body.skin[0]!.matter });
   const put = (joint: string, g: BufferGeometry) => {
-    const mesh = new Mesh(g, paint);
+    const mesh = slim(new Mesh(g, paint));
     mesh.castShadow = mesh.receiveShadow = true;
     worn.push([joint, mesh]);
   };

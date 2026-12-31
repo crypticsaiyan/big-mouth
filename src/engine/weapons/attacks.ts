@@ -219,6 +219,11 @@ const ACTS: Record<Attack, (w: ActWorld, weapon: BuiltWeapon, recipe: Recipe) =>
     addPart(ammoSculpt, r.ammo, tint, { ...FINISH.plastic, glow: r.ammo === "ball" ? 0.4 : 0.08 }, matrixOf());
     const ink = matter();
     const geo = ammoSculpt.build(ink);
+    // Every projectile borrows this one model, even if the attack is interrupted.
+    w.root.addEventListener("removed", () => {
+      geo.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); });
+      ink.dispose();
+    });
     const live: { node: Group; from: Vector3; to: Vector3; k: number; wob: number }[] = [];
     let landed = 0;
     w.heroPose("brace");
@@ -255,11 +260,7 @@ const ACTS: Record<Attack, (w: ActWorld, weapon: BuiltWeapon, recipe: Recipe) =>
           w.strike(1 / shots, s.to, landed === shots);
         }
       }
-      if (landed < shots || t <= shots * gap + 0.65) return false;
-      // Every projectile borrowed the same geometry and material.
-      geo.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); });
-      ink.dispose();
-      return true;
+      return landed >= shots && t > shots * gap + 0.65;
     };
   },
 
@@ -306,6 +307,7 @@ const ACTS: Record<Attack, (w: ActWorld, weapon: BuiltWeapon, recipe: Recipe) =>
     const size = (heldSize(r) + 0.2) * w.boost;
     const tint = ELEMENT_COLOR[r.el]!;
     const beam = shaft(tint);
+    w.root.addEventListener("removed", () => beam.material.dispose());
     w.root.add(beam);
     w.heroPose("brace");
     w.sound.beam(r.el);
@@ -335,12 +337,7 @@ const ACTS: Record<Attack, (w: ActWorld, weapon: BuiltWeapon, recipe: Recipe) =>
         ticks++;
         w.strike(1 / 6, to.clone(), ticks === 6);
       }
-      if (t > TIME + 0.25) {
-        beam.removeFromParent();
-        beam.material.dispose();
-        return true;
-      }
-      return false;
+      return t > TIME + 0.25;
     };
   },
 

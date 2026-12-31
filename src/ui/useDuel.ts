@@ -118,7 +118,8 @@ export function useDuel(game: Game | null, nickname: string) {
           game.sound.bell();
         }
         setDuelId(made.duelId);
-        void game.face(made, score).then((duel) => {
+        void game.face(made, score, () => line.current === made).then((duel) => {
+          if (!duel) return;
           // Left while the rival was getting dressed.
           if (line.current !== made) return line.current ? undefined : game.title();
           setLobby(null);

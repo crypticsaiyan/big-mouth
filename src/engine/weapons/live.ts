@@ -1,4 +1,4 @@
-import { Group, MathUtils, Mesh, Vector3, type Material } from "three";
+import { Group, MathUtils, Mesh, SkinnedMesh, Vector3, type Material } from "three";
 import type { Recipe } from "../../../shared/recipe";
 import { beatsOf, type Beat, type Effect } from "../../../shared/scene";
 import { layered, type ActWorld } from "./attacks";
@@ -111,8 +111,7 @@ export function playLive(around: ActWorld, field: Field, weapon: BuiltWeapon, re
 
   const begin = (beat: Beat) => {
     const form = FORMS[beat.fx]!, home = w.heroBase(new Vector3()).setY(0);
-    const set = new Group();
-    w.root.add(set);
+    const set = stageSet(w.root);
     parts.push({ set, over: false, beat, form, time: 0, at: field.aim(new Vector3()), home, facing: new Vector3(), spots: [], zones: [], starts: Math.max(0, WARN - form.first), fx: null, hit: 0 });
     if (form.plant) field.plant(form.plant);
   };
@@ -199,14 +198,25 @@ export function playLive(around: ActWorld, field: Field, weapon: BuiltWeapon, re
   };
 }
 
+/** An interrupted attack never reaches its last step. */
+export function stageSet(layer: Group): Group {
+  const root = new Group();
+  layer.add(root);
+  layer.addEventListener("removed", () => {
+    if (root.parent) strikeSet(root);
+  });
+  return root;
+}
+
 /** Takes the stage apart. */
 export function strikeSet(root: Group): void {
   root.removeFromParent();
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
+    if (o instanceof SkinnedMesh) o.skeleton.dispose();
     // Copies share geometry with the hero and the weapon, which outlive the scene.
     if (o.userData.own || (o.material as Material).type === "ShaderMaterial") {
-      o.geometry.dispose();
+      if (!o.userData.borrowed) o.geometry.dispose();
       (o.material as Material).dispose();
     }
   });

@@ -498,6 +498,7 @@ const KIT: Record<Effect, (s: Stagehand, b: Beat) => Fx> = {
     // A laser nobody gave a color is red.
     const tint = /laser/i.test(s.recipe.name) ? "#ff3a22" : /kamehameha|energy|hyper/i.test(s.recipe.name) ? "#38b6ff" : b.color;
     const wide = shaft(tint), thin = shaft(tint);
+    wide.userData.borrowed = thin.userData.borrowed = true;
     s.root.add(wide, thin);
     s.w.sound.beam("light");
     s.w.heroPose("brace");
@@ -676,6 +677,7 @@ const KIT: Record<Effect, (s: Stagehand, b: Beat) => Fx> = {
     const middle = near(s, 0, 0);
     const clones = Array.from({ length: count }, (_, i) => {
       const node = s.w.double(flat);
+      node.traverse((o) => (o.userData.borrowed = true));
       const a = Math.atan2(s.w.facing(new Vector3()).x, s.w.facing(new Vector3()).z) + ((i + 0.5) / count - 0.5) * 3.6;
       s.root.add(node);
       return { node, from: new Vector3(Math.sin(a) * 6.5, 0, Math.cos(a) * 6.5), at: 0.32 + i * 0.09, popped: false };

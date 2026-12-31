@@ -6,6 +6,7 @@ export const iconOf = (name: string): string | null => shots.get(name) ?? null;
 
 export function keepIcon(name: string, url: string): void {
   shots.set(name, url);
+  if (shots.size > 128) shots.delete(shots.keys().next().value!);
   for (const hear of ears) hear();
 }
 

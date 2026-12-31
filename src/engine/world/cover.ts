@@ -1,4 +1,5 @@
 import { Group, MathUtils, Mesh, Vector3, type BufferGeometry, type Material } from "three";
+import { slim } from "../gfx/detail";
 import { matter } from "../gfx/matter";
 import { around } from "./around";
 
@@ -39,7 +40,7 @@ export class Cover {
 
   constructor(blocks: Block[]) {
     for (const { shape, angle: a, turn, reach = 0, far = RING, wide = RADIUS, top = Infinity, paint } of blocks) {
-      const mesh = new Mesh(shape, paint?.() ?? matter({ transparent: true }));
+      const mesh = slim(new Mesh(shape, paint?.() ?? matter({ transparent: true })));
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.rotation.y = turn;
       const at = around(a, far);

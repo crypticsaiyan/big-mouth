@@ -1,6 +1,7 @@
-import { MathUtils, Vector3, type Mesh } from "three";
+import { MathUtils, Vector3, type Mesh, type Object3D } from "three";
 import type { BossId } from "../../../shared/bosses";
 import { assemble } from "../gfx/clay";
+import { fuse } from "../gfx/fuse";
 import type { Body } from "./body";
 import type { BossActor } from "./boss";
 import { Skin, type Fold } from "../gfx/skin";
@@ -102,6 +103,9 @@ export class Warrior implements BossActor {
         this.meshes.set(joint, soft);
       }
     }
+    const falling = spec.lose.flat();
+    fuse(rig, new Set<Object3D>([...falling.flatMap((j) => this.meshes.get(j) ?? []), ...spec.held.flatMap((j) => (rig.has(j) ? rig.get(j) : []))]));
+    for (const j of this.meshes.keys()) if (!falling.includes(j)) this.meshes.delete(j);
     // Giants take long, slow steps.
     this.legs = new Legs(rig, { ...spec.legs, out: 16, stride: (v) => hip * 0.75 + 0.5 * v, run: 7.5, lift: [hip * 0.13, hip * 0.24], shuffle: 0.42 / (spec.pace ?? 1) });
     rig.loosen({

@@ -1,6 +1,8 @@
-import { CircleGeometry, Color, DataTexture, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, NearestFilter, SRGBColorSpace, Vector3 } from "three";
+import { CircleGeometry, Color, DataTexture, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, NearestFilter, SRGBColorSpace, Vector3, type PerspectiveCamera } from "three";
+import { size } from "../../gfx/detail";
 import { matterGlobals } from "../../gfx/matter";
 import { stud } from "../../gfx/sculpt";
+import { LIGHTS } from "../../gfx/shading/lights";
 import { daylight } from "../../gfx/shading/soft";
 import { NOISE, standing } from "../../world/print";
 import { SIZE } from "../../world/size";
@@ -48,7 +50,7 @@ function brickAt(i: number, k: number): string {
 }
 
 /** The baseplate. Close to the fight its studs are real, farther out they are drawn. */
-export function baseplate(radius: number): { root: Group; /** Call when the lens has moved. */ watch(lens: Vector3, level: number): void } {
+export function baseplate(radius: number): { root: Group; /** Call when the lens has moved. */ watch(lens: PerspectiveCamera, level: number): void } {
   const data = new Uint8Array(CELLS * CELLS * 4), c = new Color();
   for (let k = 0; k < CELLS; k++) for (let i = 0; i < CELLS; i++) {
     const { r, g, b } = c.set(brickAt(i - CELLS / 2, k - CELLS / 2)).convertLinearToSRGB();
@@ -82,6 +84,7 @@ export function baseplate(radius: number): { root: Group; /** Call when the lens
           float drawn = ring * (.05 + .14 * side * smoothstep(.2, .32, d)) - (1. - ring) * smoothstep(.5, .33, length(p + vec2(.06, .075))) * .3;
           gUnder = 1. - clear * mix(0., .28 * smoothstep(.47, .31, d), real); brick *= 1. + clear * drawn * (1. - real); brick *= 1. - edge * .16 * smoothstep(1.5, .2, blur);`}
           diffuseColor.rgb = brick;`)
+        .replace("#include <lights_fragment_begin>", LIGHTS).replace("#include <lights_fragment_maps>", "").replace("#include <lights_fragment_end>", "")
         .replace("#include <aomap_fragment>", /* glsl */ `
           float power = dot(reflectedLight.directDiffuse * PI / max(diffuseColor.rgb, vec3(.01)), vec3(.3333)); float lit = smoothstep(0., 1.6, power);
           for (int i = 0; i < 2; i++) { vec4 s = uStand[i]; if (s.z > 0.) gUnder *= mix(.62, 1., smoothstep(s.w * .3, s.w * 1.25, length(vWorld.xz - s.xy))); }
@@ -97,7 +100,12 @@ export function baseplate(radius: number): { root: Group; /** Call when the lens
   floor.receiveShadow = true;
   root.add(floor);
   // The studs lie in square tiles. What is behind the lens is not drawn, and far tiles have fewer corners.
-  const tiles = new Map<string, { at: Vector3; spots: Matrix4[] }>(), n = Math.ceil(REAL / CELL), skin = paint(true), near = stud(12), far = stud(8);
+  const tiles = new Map<string, { at: Vector3; spots: Matrix4[] }>(), n = Math.ceil(REAL / CELL), skin = paint(true);
+  // Fewer corners for studs farther away. Each is a little larger, so it is as much too wide at the corners as it is too narrow between them: `off` meters.
+  const rounds = [6, 8, 12].map((n) => {
+    const flat = Math.cos(Math.PI / n), k = 2 / (1 + flat);
+    return { shape: stud(n).clone().scale(k, 1, k), off: 0.168 * (k - 1) };
+  });
   for (let k = -n; k < n; k++) for (let i = -n; i < n; i++) {
     const x = (i + 0.5) * CELL, z = (k + 0.5) * CELL;
     if (Math.hypot(x, z) >= REAL) continue;
@@ -107,7 +115,7 @@ export function baseplate(radius: number): { root: Group; /** Call when the lens
     t.spots.push(new Matrix4().makeScale(0.336, 0.056, 0.336).setPosition(x, 0.028, z));
   }
   const laid = [...tiles.values()].map(({ at, spots }) => {
-    const mesh = new InstancedMesh(near, skin, spots.length);
+    const mesh = new InstancedMesh(rounds[2]!.shape, skin, spots.length);
     spots.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.receiveShadow = true;
     root.add(mesh);
@@ -116,13 +124,16 @@ export function baseplate(radius: number): { root: Group; /** Call when the lens
   return {
     root,
     watch(lens, level) {
-      // Phones get the studs with fewer corners everywhere. Only the plainest pictures have to live with painted ones.
+      // Only the plainest pictures have to live with painted ones.
       const flat = level > 2;
       if (flat && reach.value === 0) return;
       reach.value = flat ? 0 : REAL;
       for (const { at, mesh } of laid) {
         mesh.visible = !flat;
-        if (!flat) mesh.geometry = level < 2 && at.distanceToSquared(lens) < (TILE * 1.6) ** 2 ? near : far;
+        if (flat) continue;
+        const { x, y, z } = lens.position, half = TILE / 2;
+        const pixel = size(lens, Math.hypot(Math.max(0, Math.abs(x - at.x) - half), y, Math.max(0, Math.abs(z - at.z) - half)));
+        mesh.geometry = (rounds.find(({ off }) => off < pixel) ?? rounds[2]!).shape;
       }
     },
   };

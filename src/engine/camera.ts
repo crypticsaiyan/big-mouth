@@ -51,8 +51,10 @@ export class CameraMan {
   }
 
   /** From the lens through the crosshair, without the shaking. */
-  ray(): Ray {
-    return new Ray(this.pos.clone(), this.look.clone().sub(this.pos).normalize());
+  ray(out = new Ray()): Ray {
+    out.origin.copy(this.pos);
+    out.direction.subVectors(this.look, this.pos).normalize();
+    return out;
   }
 
   shake(amount: number): void {
@@ -175,7 +177,8 @@ export class CameraMan {
     this.fov += (lens - this.fov) * (1 - Math.exp(-dt * 4));
   }
 
-  update(dt: number, t: number): void {
+  /** Aiming reads pos and look between pictures. */
+  step(dt: number): void {
     if (this.shot) {
       this.shotTime += dt;
       const s = this.shot;
@@ -188,6 +191,9 @@ export class CameraMan {
     }
     this.trauma = Math.max(0, this.trauma - dt * 1.7);
     this.punch *= Math.exp(-dt * 7);
+  }
+
+  update(t: number): void {
     const j = this.trauma * this.trauma;
     this.camera.position.copy(this.pos);
     this.camera.position.x += Math.sin(t * 61) * j * 0.5;

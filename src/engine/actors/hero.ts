@@ -1,5 +1,6 @@
 import { Group, MathUtils, Matrix4, Mesh, Skeleton, SkinnedMesh, Vector3, type Bone, type Material, type Object3D } from "three";
 import { assemble } from "../gfx/clay";
+import { fuse } from "../gfx/fuse";
 import type { Matter } from "../gfx/matter";
 import { bend, restOf, Skin, type Fold } from "../gfx/skin";
 import type { Body } from "./body";
@@ -210,6 +211,7 @@ export class Hero {
       joint: "cloak", hold: [1, 0.5, 0.16, 0.03, 0.006, 0.003], gravity: 15,
       body: [["hips", "cloak", 0.17], ["legL", "shinL", 0.15], ["legR", "shinR", 0.15], ["shinL", "footL", 0.12], ["shinR", "footR", 0.12]],
     });
+    fuse(rig);
     this.legs = new Legs(rig, { ankle: 0.1, toe: skeleton ? 0.24 : 0.13, stand: [Math.max(0.15, rig.restAt("legR").x), 0.1], out: 12, stride: (v) => 1 + 0.24 * v, run: 4.2, lift: [0.12, 0.33], shuffle: 0.2 });
     rig.loosen({
       hips: { f: 7, z: 0.8 }, body: { f: 6, z: 0.62 }, hood: { f: 5, z: 0.55 }, cloak: { f: 6, z: 0.6 },

@@ -1,29 +1,47 @@
-import { BoxGeometry, BufferAttribute, Color, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, Quaternion, ShaderMaterial, Vector3 } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, Quaternion, ShaderMaterial, Sphere, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Fans } from "../../world/crowd";
 import { TONES } from "../../../../shared/outfit";
 
-const UP = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 1, 0), eye = new Vector3();
+/** Pieces of the ring. */
+const SLICES = 12;
+/** Closer to the middle than this, in meters, a lens sees only faces. */
+const INSIDE = 23.4;
 const SHIRTS = ["#f0403a", "#ffc21f", "#2f7fe0", "#35b45a", "#ff7a2e", "#8a5cff", "#22c4d6", "#ff6fb0", "#ffffff"];
 const PANTS = ["#2b3a67", "#3d4354", "#6b4a2e", "#2f6fbf", "#e8e4da"];
 const HAIR = ["#2b2024", "#6b3d1e", "#d99a2b", "#a3341f", "#ffc21f", "#f0403a", "#2f7fe0"];
 
-/** One little brick person. Every box says which color it wants and whether it is an arm that can go up. */
-function person() {
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, part: number, arm = 0) => {
-    const g = new BoxGeometry(w, h, d).translate(x, y, z), n = g.getAttribute("position").count;
+const [RIGHT, LEFT, TOP, BOTTOM, FRONT, BACK] = [1, 2, 4, 8, 16, 32], ROUND = RIGHT | LEFT | FRONT;
+
+/**
+ * One little brick person. Every box says which color it wants and whether it is an arm that can go up, and has only the
+ * sides that somebody can see. The backs come last. Seen from inside the ring the drawing stops before them: `few`.
+ */
+function person(): { shape: BufferGeometry; few: number } {
+  let few = 0;
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, part: number, arm: number, sides: number) => {
+    const g = new BoxGeometry(w, h, d).translate(x, y, z), n = g.getAttribute("position").count, index = g.index!.array;
     g.setAttribute("aPart", new BufferAttribute(new Float32Array(Array.from({ length: n * 2 }, (_, i) => (i % 2 ? arm : part))), 2));
+    g.setIndex(Array.from(index).filter((_, i) => sides & (1 << Math.floor(i / 6))));
     return g;
   };
-  return mergeGeometries([
-    box(0.19, 0.5, 0.2, -0.105, 0.25, 0, 2), box(0.19, 0.5, 0.2, 0.105, 0.25, 0, 2), box(0.44, 0.5, 0.24, 0, 0.75, 0, 1),
-    box(0.15, 0.48, 0.18, -0.31, 0.76, 0, 1, -1), box(0.15, 0.12, 0.18, -0.31, 0.46, 0, 0, -1), box(0.15, 0.48, 0.18, 0.31, 0.76, 0, 1, 1), box(0.15, 0.12, 0.18, 0.31, 0.46, 0, 0, 1),
-    box(0.34, 0.32, 0.32, 0, 1.18, 0, 0), box(0.38, 0.12, 0.37, 0, 1.36, -0.01, 3), box(0.38, 0.24, 0.1, 0, 1.24, -0.15, 3),
-    box(0.05, 0.08, 0.01, -0.08, 1.21, 0.165, 4), box(0.05, 0.08, 0.01, 0.08, 1.21, 0.165, 4), box(0.15, 0.04, 0.01, 0, 1.1, 0.165, 4),
-  ])!;
+  const backs = [
+    box(0.38, 0.12, 0.37, 0, 1.36, -0.01, 3, 0, BACK), box(0.38, 0.24, 0.1, 0, 1.24, -0.15, 3, 0, BACK | BOTTOM), box(0.44, 0.5, 0.24, 0, 0.75, 0, 1, 0, BACK),
+    box(0.19, 0.5, 0.2, -0.105, 0.25, 0, 2, 0, BACK | RIGHT), box(0.19, 0.5, 0.2, 0.105, 0.25, 0, 2, 0, BACK | LEFT),
+    box(0.15, 0.48, 0.18, -0.31, 0.76, 0, 1, -1, BACK), box(0.15, 0.12, 0.18, -0.31, 0.46, 0, 0, -1, BACK), box(0.15, 0.48, 0.18, 0.31, 0.76, 0, 1, 1, BACK), box(0.15, 0.12, 0.18, 0.31, 0.46, 0, 0, 1, BACK),
+  ];
+  const fronts = [
+    box(0.34, 0.32, 0.32, 0, 1.18, 0, 0, 0, ROUND | BOTTOM), box(0.38, 0.12, 0.37, 0, 1.36, -0.01, 3, 0, ROUND | TOP), box(0.38, 0.24, 0.1, 0, 1.24, -0.15, 3, 0, RIGHT | LEFT),
+    box(0.44, 0.5, 0.24, 0, 0.75, 0, 1, 0, ROUND | TOP), box(0.19, 0.5, 0.2, -0.105, 0.25, 0, 2, 0, LEFT | FRONT), box(0.19, 0.5, 0.2, 0.105, 0.25, 0, 2, 0, RIGHT | FRONT),
+    box(0.15, 0.48, 0.18, -0.31, 0.76, 0, 1, -1, ROUND | TOP), box(0.15, 0.12, 0.18, -0.31, 0.46, 0, 0, -1, ROUND | BOTTOM), box(0.15, 0.48, 0.18, 0.31, 0.76, 0, 1, 1, ROUND | TOP), box(0.15, 0.12, 0.18, 0.31, 0.46, 0, 0, 1, ROUND | BOTTOM),
+    box(0.05, 0.08, 0.01, -0.08, 1.21, 0.165, 4, 0, FRONT), box(0.05, 0.08, 0.01, 0.08, 1.21, 0.165, 4, 0, FRONT), box(0.15, 0.04, 0.01, 0, 1.1, 0.165, 4, 0, FRONT),
+  ];
+  for (const g of fronts) few += g.index!.count;
+  return { shape: mergeGeometries([...fronts, ...backs])!, few };
 }
 
-/** Brick spectators on the stands, one draw call. They hop and throw their arms up when the fight gets loud. */
+/** Brick spectators on the stands, in slices, so that those behind the lens cost nothing. They hop and throw their arms up when the fight gets loud. */
 export class BrickPeople implements Fans {
   readonly root = new Group();
   readonly seats: Vector3[] = [];
@@ -33,7 +51,7 @@ export class BrickPeople implements Fans {
   private uTime = { value: 0 };
 
   constructor(rows: { r: number; y: number }[], sun: Vector3, fog: Color, free: (angle: number) => boolean) {
-    const mats: Matrix4[] = [], look: number[] = [], shirt: number[] = [], pants: number[] = [], hair: number[] = [], skin: number[] = [];
+    const crowd = Array.from({ length: SLICES }, () => ({ mats: [] as Matrix4[], look: [] as number[], shirt: [] as number[], pants: [] as number[], hair: [] as number[], skin: [] as number[] }));
     const q = new Quaternion(), c = new Color();
     const pick = (list: readonly string[], out: number[]) => c.set(list[Math.floor(Math.random() * list.length)]!).toArray(out, out.length);
     rows.forEach(({ r, y }, row) => {
@@ -42,6 +60,7 @@ export class BrickPeople implements Fans {
         const a = ((i + (row % 2) * 0.5 + (Math.random() - 0.5) * 0.25) / n) * Math.PI * 2;
         if (Math.random() < 0.08 || free(a)) continue;
         const at = new Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
+        const { mats, look, shirt, pants, hair, skin } = crowd[Math.floor((a / (Math.PI * 2) + 1) * SLICES) % SLICES]!;
         const k = 1.12 + Math.random() * 0.22;
         mats.push(new Matrix4().compose(at, q.setFromAxisAngle(UP, a + Math.PI + (Math.random() - 0.5) * 0.5), new Vector3(k, k, k)));
         look.push(Math.random(), Math.random());
@@ -52,14 +71,7 @@ export class BrickPeople implements Fans {
         if (row > 0 && row < 3 && Math.cos(a) < -0.4 && Math.random() < 0.3) this.seats.push(at.clone().setY(y + 2.2));
       }
     });
-    const g = person();
-    const each = (name: string, data: number[], size: number) => g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(data), size));
-    each("aLook", look, 2);
-    each("aShirt", shirt, 3);
-    each("aPants", pants, 3);
-    each("aHair", hair, 3);
-    each("aSkin", skin, 3);
-    const mesh = new InstancedMesh(g, new ShaderMaterial({
+    const { shape, few } = person(), paint = new ShaderMaterial({
       uniforms: { uHype: this.uHype, uTime: this.uTime, uSun: { value: sun.clone().normalize() }, uFog: { value: fog } },
       vertexShader: /* glsl */ `
         attribute vec2 aPart; attribute vec2 aLook; attribute vec3 aShirt; attribute vec3 aPants; attribute vec3 aHair; attribute vec3 aSkin;
@@ -77,10 +89,25 @@ export class BrickPeople implements Fans {
         void main(){ if (vD < 3.2) discard; vec3 n = normalize(vN); float d = max(dot(n, uSun), 0.);
           vec3 c = vC * (mix(vec3(.42,.36,.36), vec3(.40,.52,.82), n.y * .5 + .5) + vec3(1.02,.92,.74) * smoothstep(0., .9, d));
           gl_FragColor = vec4(mix(c, uFog, smoothstep(30., 190., vD) * .75), 1.); }`,
-    }), mats.length);
-    mats.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.frustumCulled = false;
-    this.root.add(mesh);
+    });
+    for (const { mats, look, shirt, pants, hair, skin } of crowd) {
+      if (!mats.length) continue;
+      const g = new BufferGeometry().setIndex(shape.index);
+      for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a);
+      const each = (name: string, data: number[], size: number) => g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(data), size));
+      each("aLook", look, 2);
+      each("aShirt", shirt, 3);
+      each("aPants", pants, 3);
+      each("aHair", hair, 3);
+      each("aSkin", skin, 3);
+      const mesh = new InstancedMesh(g, paint, mats.length), all = shape.index!.count;
+      mats.forEach((m, i) => mesh.setMatrixAt(i, m));
+      // Room for arms and hops.
+      g.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.25);
+      // Only from above the stands can a lens see their backs.
+      mesh.onBeforeRender = (_r, _s, camera) => g.setDrawRange(0, eye.setFromMatrixPosition(camera.matrixWorld).setY(0).length() < INSIDE ? few : all);
+      this.root.add(mesh);
+    }
   }
 
   cheer(amount = 1): void {
