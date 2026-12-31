@@ -54,8 +54,10 @@ function fight(name = "minigun", bot = false) {
     base: (out: Vector3) => out, shield: 0, parrying: 0,
   }) as unknown as Fighter;
   const me = person(0), rival = person(1), hurt = vi.fn(), known = new Map<string, Word>();
+  me.foe = rival;
+  rival.foe = me;
   const studio = { stage: {}, particles: { impact() {} }, sound: { hit() {} }, freeze() {}, cam: { shake() {} } };
-  const bout = { me, rival, bot, known, live: () => true, owns: (f: Fighter) => f === me, share: () => 1, hurt, number() {}, toll() {}, ache() {} };
+  const bout = { me, crowd: false, foes: (f: Fighter) => [f.foe], of: (seat: number) => (seat ? rival : me), close: () => true, count() {}, known, live: () => true, owns: (f: Fighter) => bot || f === me, share: () => 1, hurt, number() {}, toll() {}, ache() {} };
   const brawl = new Brawl(studio as never, { now: () => now } as never, bout as never);
   const recipe = { ...BARE, name, move: "bullets" } as const, item = itemOf(recipe, 10)!;
   const thing = { id: "x", recipe, item, holder: rival, used: 0 };

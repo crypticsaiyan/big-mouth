@@ -415,26 +415,28 @@ export class Game {
 
   /** A match against another player. Resolves when both have been dressed and photographed. */
   async face(line: Line, score: Score, current: () => boolean): Promise<Duel | null> {
-    const other = await this.cast.hero(score.players[1 - score.seat]!.outfit);
+    const others = await Promise.all(score.players.filter((_, i) => i !== score.seat).map((p) => this.cast.hero(p.outfit)));
     if (this.disposed || !current()) {
-      freeOutfit(other);
+      others.forEach(freeOutfit);
       return null;
     }
     this.closet = false;
     this.clearFight();
     this.boss.root.visible = false;
-    this.stage.scene.add(other.root);
-    this.wake(other);
+    for (const other of others) {
+      this.stage.scene.add(other.root);
+      this.wake(other);
+      other.root.visible = false;
+    }
     this.best = null;
     this.phaseTime = 0;
     this.breath = 1;
     this.arena.gape = 0.12;
-    other.root.visible = false;
     this.photograph(this.hero, (face) => this.hud.set({ face }));
-    let theirs: string | null = null;
-    this.photograph(other, (face) => (theirs = face));
-    const duel = new Duel(this.studio(), line, score, this.hero, this.runner, other, () => ++this.ids);
-    duel.portraits(theirs);
+    const faces: (string | null)[] = score.players.map(() => null), bodies = [...others];
+    score.players.forEach((_, i) => i !== score.seat && this.photograph(bodies.shift()!, (face) => (faces[i] = face)));
+    const duel = new Duel(this.studio(), line, score, this.hero, this.runner, others, () => ++this.ids);
+    duel.portraits(faces);
     this.duel = duel;
     return duel;
   }
@@ -1374,13 +1376,14 @@ export class Game {
     duel.me.loudness = this.loudness * 0.9;
     duel.update(dt, real, this.time, this.cam.yaw, breath);
     const { phase } = this.hud.get();
-    const a = duel.me.runner.at, b = duel.rival.boosts.center(this.focus);
+    // Whoever is out of a rumble looks over the shoulder of somebody else.
+    const { seen } = duel, a = seen.runner.at, b = duel.rival.boosts.center(this.focus);
     if (!duel.still) this.stoodAt = this.time;
     // With doubles of my own the lens holds the middle of them, so none stands in front of it.
-    const doubles = duel.me.boosts.has("clones");
+    const doubles = seen.boosts.has("clones");
     this.cam.wide = doubles ? 2.6 : 0;
-    this.cam.bulk = duel.me.boosts.size;
-    if (this.live || phase === "intro") this.cam.follow((doubles ? duel.me.boosts.center(this.gaze).setY(a.y) : this.gaze.copy(a)).addScaledVector(duel.me.offset, 0.55), b, 1.9, 9, real);
+    this.cam.bulk = seen.boosts.size;
+    if (this.live || phase === "intro" || phase === "watch") this.cam.follow((doubles ? seen.boosts.center(this.gaze).setY(a.y) : this.gaze.copy(a)).addScaledVector(seen.offset, 0.55), b, 1.9, 9, real);
     this.picture(dt, real, duel.still ? 0 : real, false, b);
   }
 
@@ -1412,15 +1415,16 @@ export class Game {
     dt = this.motion;
     const { camera } = this.stage, { phase } = this.hud.get(), tall = camera.aspect < 1, card = phase === "recap";
     this.duel?.present();
-    const lift = this.live ? (this.duel ? 0.2 : 0.13) : phase === "lost" ? 0.13 : 0;
+    const lift = this.live || phase === "watch" ? (this.duel ? 0.2 : 0.13) : phase === "lost" ? 0.13 : 0;
     this.cam.slide(card && !tall ? 0.36 : 0, card && tall ? 0.42 : lift, dt);
     this.arena.screen.plain = tall;
     if (this.duel) this.arena.stand(0, this.duel.rival.hero.root.position, 1.9, 0.4);
     else this.arena.stand(0, this.boss.root.position, this.boss.height, 1.05);
-    this.arena.stand(1, this.hero.root.position, 1.9, 0.4);
+    const hero = this.duel ? this.duel.seen.hero : this.hero;
+    this.arena.stand(1, hero.root.position, 1.9, 0.4);
     this.age();
-    this.arena.center(this.runner.at, target);
-    this.arena.carry(this.hero.root.position, camera.position, this.live, real);
+    this.arena.center(this.duel ? this.duel.seen.runner.at : this.runner.at, target);
+    this.arena.carry(hero.root.position, camera.position, this.live, real);
     this.cam.update(this.time);
     this.finish(real, slow);
     if (!this.duel) this.status(step);

@@ -8,6 +8,7 @@ import {
   haltValidator,
   hotWordValidator,
   hypeValidator,
+  levelValidator,
   outfitValidator,
   realmValidator,
   recipeValidator,
@@ -77,6 +78,10 @@ export default defineSchema({
     state: v.union(v.literal("waiting"), v.literal("live"), v.literal("final"), v.literal("over")),
     /** Seat 1 is a practice bot, played by the browser of seat 0. */
     bot: v.boolean(),
+    rumble: v.optional(v.boolean()),
+    fillAt: v.optional(v.number()),
+    keeper: v.optional(v.number()),
+    last: v.optional(v.number()),
     /** Against a dummy: everything is free and nobody is knocked out. */
     training: v.optional(v.boolean()),
     players: v.array(
@@ -86,6 +91,15 @@ export default defineSchema({
         outfit: outfitValidator,
         hp: v.number(),
         kos: v.number(),
+        level: v.optional(levelValidator),
+        place: v.optional(v.number()),
+        by: v.optional(v.number()),
+        gone: v.optional(v.boolean()),
+        /** Last known place for a held weapon to fall. */
+        spot: v.optional(v.array(v.number())),
+        credit: v.optional(v.object({ seat: v.number(), at: v.number() })),
+        /** Bare hand damage admitted by each victim of this player. */
+        struckEach: v.optional(v.array(v.number())),
         /** When this player sat down. Signs of life after that are in `heartbeats`. */
         seenAt: v.number(),
         boosts: v.optional(v.array(boostValidator)),
@@ -124,6 +138,7 @@ export default defineSchema({
     /** The rematch, once one of the two has asked for it. */
     next: v.optional(v.id("duels")),
   })
+    .index("by_rumble", ["rumble", "state"])
     .index("by_open", ["open"])
     .index("by_code", ["code"]),
 
@@ -141,6 +156,14 @@ export default defineSchema({
     inventor: v.optional(v.string()),
     worldFirst: v.optional(v.boolean()),
     worth: v.optional(worthValidator),
+    target: v.optional(v.number()),
+    fates: v.optional(v.array(v.object({
+      landed: v.number(),
+      reported: v.optional(v.number()),
+      outcome: v.optional(v.union(v.literal("dodge"), v.literal("parry"))),
+      used: v.optional(v.number()),
+      damageBySeat: v.optional(v.array(v.number())),
+    }))),
     /** A boost was taken, or somebody was too good for this attack. */
     outcome: v.optional(v.union(v.literal("taken"), v.literal("dodge"), v.literal("parry"), v.literal("broken"))),
     /** A big attack goes off at this time, unless it is broken first. With `clash` it meets another one halfway. */
@@ -167,8 +190,8 @@ export default defineSchema({
     .index("by_boost", ["duelId", "seat", "state", "recipe.boost"])
     .index("by_holder", ["duelId", "holder"]),
 
-  /** Who sits where. It never changes, so a subscription can check its caller without waking up at every blow. */
-  seats: defineTable({ duelId: v.id("duels"), key: v.string(), seat: v.number() }).index("by_player", ["duelId", "key"]),
+  /** Who sits where. Once play begins it never changes, so a subscription can check its caller without waking up at every blow. */
+  seats: defineTable({ duelId: v.id("duels"), key: v.string(), seat: v.number(), rumble: v.optional(v.boolean()) }).index("by_player", ["duelId", "key"]),
 
   /** The last sign of life from each seat of a match. See lib/alive.ts. */
   heartbeats: defineTable({ duelId: v.id("duels"), seat: v.number(), at: v.number() }).index("by_duel", ["duelId", "seat"]),
@@ -177,12 +200,16 @@ export default defineSchema({
   sightings: defineTable({
     duelId: v.id("duels"),
     seat: v.number(),
+    by: v.optional(v.number()),
+    appealAt: v.optional(v.number()),
     fists: v.number(),
     casts: v.array(v.object({ cast: v.id("casts"), seen: v.number() })),
-  }).index("by_duel", ["duelId", "seat"]),
+  }).index("by_duel", ["duelId", "seat", "by"]),
 
   /** Letters between two browsers that want to talk to each other directly. */
-  signals: defineTable({ duelId: v.id("duels"), from: v.number(), data: v.string() }).index("by_duel", ["duelId"]).index("by_sender", ["duelId", "from"]),
+  signals: defineTable({ duelId: v.id("duels"), from: v.number(), to: v.optional(v.number()), data: v.string() })
+    .index("by_duel", ["duelId"])
+    .index("by_sender", ["duelId", "from", "to"]),
 
   /** Where a player is, for pairs whose networks forbid a direct line between the browsers. One row per seat, overwritten. */
   moves: defineTable({ duelId: v.id("duels"), seat: v.number(), data: v.string() }).index("by_duel", ["duelId", "seat"]),

@@ -8,6 +8,8 @@ const UP = new Vector3(0, 1, 0), eye = new Vector3();
 const SLICES = 12;
 /** Closer to the middle than this, in meters, a lens sees only faces. */
 const INSIDE = 23.4;
+/** In stands that have grown the people grow less. */
+const SMALL = 1 / 1.2;
 const SHIRTS = ["#f0403a", "#ffc21f", "#2f7fe0", "#35b45a", "#ff7a2e", "#8a5cff", "#22c4d6", "#ff6fb0", "#ffffff"];
 const PANTS = ["#2b3a67", "#3d4354", "#6b4a2e", "#2f6fbf", "#e8e4da"];
 const HAIR = ["#2b2024", "#6b3d1e", "#d99a2b", "#a3341f", "#ffc21f", "#f0403a", "#2f7fe0"];
@@ -49,6 +51,8 @@ export class BrickPeople implements Fans {
   private hype = 0.25;
   private uHype = { value: 0.25 };
   private uTime = { value: 0 };
+  private slices: { mesh: InstancedMesh; mats: Matrix4[] }[] = [];
+  private inside = INSIDE;
 
   constructor(rows: { r: number; y: number }[], sun: Vector3, fog: Color, free: (angle: number) => boolean) {
     const crowd = Array.from({ length: SLICES }, () => ({ mats: [] as Matrix4[], look: [] as number[], shirt: [] as number[], pants: [] as number[], hair: [] as number[], skin: [] as number[] }));
@@ -105,8 +109,19 @@ export class BrickPeople implements Fans {
       // Room for arms and hops.
       g.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.25);
       // Only from above the stands can a lens see their backs.
-      mesh.onBeforeRender = (_r, _s, camera) => g.setDrawRange(0, eye.setFromMatrixPosition(camera.matrixWorld).setY(0).length() < INSIDE ? few : all);
+      mesh.onBeforeRender = (_r, _s, camera) => g.setDrawRange(0, eye.setFromMatrixPosition(camera.matrixWorld).setY(0).length() < this.inside ? few : all);
       this.root.add(mesh);
+      this.slices.push({ mesh, mats });
+    }
+  }
+
+  /** How much the stands around them have grown. */
+  widen(by: number): void {
+    this.inside = INSIDE * by;
+    const m = new Matrix4(), small = new Vector3().setScalar(by > 1 ? SMALL : 1);
+    for (const { mesh, mats } of this.slices) {
+      mats.forEach((own, i) => mesh.setMatrixAt(i, m.copy(own).scale(small)));
+      mesh.instanceMatrix.needsUpdate = true;
     }
   }
 

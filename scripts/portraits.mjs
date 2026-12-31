@@ -4,6 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
 const out = process.argv[2], only = process.argv[3]?.split(",");
+// Pass "rumble" to take just the four hero pictures and leave the other cards alone.
+const rumbleOnly = only?.length === 1 && only[0] === "rumble";
 mkdirSync(out, { recursive: true });
 mkdirSync("public/cards", { recursive: true });
 // Who, dressed how, in which clip and how far into it, and from where: turn, height, distance, lens, and the height it looks at.
@@ -17,7 +19,7 @@ const SHOTS = {
   champion: { q: "boss=champion&talk=1", boss: true, turn: -0.3, eye: 3, far: 15, fov: 34, look: 3.9 },
 };
 const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--enable-gpu"] });
-const jobs = Object.entries(SHOTS).filter(([n]) => !only || only.includes(n));
+const jobs = Object.entries(SHOTS).filter(([n, shot]) => rumbleOnly ? !shot.boss : !only || only.includes(n));
 const work = async () => {
   for (let job; (job = jobs.shift()); ) {
     const [name, s] = job, p = await b.newPage({ viewport: { width: 1000, height: 1000 } });
@@ -69,14 +71,16 @@ await b.close();
 execFileSync("python3", ["-I", "-c", `
 import sys
 from PIL import Image, ImageOps
-src, out = sys.argv[1:]
+src, out, only = sys.argv[1:]
 cards = {
   "player": [("shark", 345, 26, 520, 0), ("you", 140, 18, 540, 0)],
+  "rumble": [("bot", 167, 24, 312, 1), ("popstar", 311, 4, 320, 0), ("you", 112, 114, 436, 1), ("shark", 358, 116, 448, 1)],
   "practice": [("bot", 240, 14, 520, 0)],
   "friend": [("popstar", 330, 34, 520, 0), ("you", 150, 60, 520, 0)],
   "boss": [("rustalot", 235, 10, 560, 0)],
   "show": [("soup", 118, 86, 400, 0), ("champion", 372, 36, 470, 0), ("rustalot", 240, 96, 440, 0)],
 }
+if only: cards = {"rumble": cards["rumble"]}
 for name, figures in cards.items():
     im = Image.new("RGBA", (480, 400))
     for who, x, y, tall, flip in figures:
@@ -84,7 +88,8 @@ for name, figures in cards.items():
         f = f.resize((round(f.width * tall / f.height), tall), Image.LANCZOS)
         im.alpha_composite(f, (max(0, x - f.width // 2), y), (max(0, f.width // 2 - x), 0))
     im.save(f"{out}/{name}.webp", quality=80, method=6)
+if only: sys.exit()
 for who, (x, y, side) in {"rustalot": (.44, .17, .33), "soup": (.42, .19, .42), "champion": (.5, .17, .33)}.items():
     f = Image.open(f"{src}/{who}.png"); r = side * f.height / 2; cx, cy = x * f.width, y * f.height
     f.crop(tuple(round(v) for v in (cx - r, cy - r, cx + r, cy + r))).resize((192, 192), Image.LANCZOS).save(f"{out}/{who}.webp", quality=82, method=6)
-`, out, "public/cards"], { stdio: "inherit" });
+`, out, "public/cards", rumbleOnly ? "rumble" : ""], { stdio: "inherit" });

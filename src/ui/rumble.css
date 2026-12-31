@@ -1,0 +1,118 @@
+/* Title and lobby */
+.modes .mode-rumble { --a: #7433db; --b: #9752fc; }
+.modes .mode-rumble img { height: 100%; bottom: 0; }
+.modes .mode-rumble small { text-wrap: balance; }
+@media (min-width: 1001px) {
+  .modes .mode-rumble > span { left: 1.3rem; bottom: 1.1rem; }
+  .modes .mode-rumble small { font-size: 1.05rem; }
+}
+.modes .mode:nth-child(5) { animation-delay: 0.2s; }
+.rumble-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 1.25rem 0 0.5rem; }
+.rumble-seats li { display: flex; align-items: center; gap: 0.65rem; border-radius: var(--round); padding: 0.65rem; background: var(--deep); }
+.rumble-seats b { flex: none; min-width: 1.6rem; text-align: center; border-radius: 0.4rem; background: var(--orange); color: var(--ink); }
+.rumble-seats .empty { color: var(--lilac); background: none; box-shadow: inset 0 0 0 2px var(--line); }
+.rumble-seats .empty b { background: var(--deep); color: inherit; }
+.lobby .rumble-wait::after { animation: none; transform: scaleX(var(--wait)); transition: transform 0.25s linear; }
+
+/* Live scores hang under the rival's bars, opposite the spent words. */
+.plate .standings { grid-column: 1 / -1; justify-self: end; display: grid; gap: 0.24rem; margin-top: 1.15rem; width: 15rem; pointer-events: none; }
+.standings li { display: flex; gap: 0.4rem; align-items: center; padding: 0.22rem 0.55rem 0.22rem 0.28rem; border-radius: 0.55rem; background: var(--glass); font-size: 0.88rem; line-height: 1.1; }
+.rumble-face { flex: none; display: grid; place-items: center; width: 1.75rem; aspect-ratio: 1; border-radius: 0.4rem; background: #584b9b; overflow: hidden; }
+.rumble-face img { width: 100%; height: 100%; object-fit: cover; }
+.rumble-name, .places li > span:last-of-type { flex: 1; min-width: 0; }
+.rumble-name span, .rumble-seats span, .places li > span:last-of-type, .show.is-rumble .plate-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.show.is-rumble .plate-rival .plate-name { text-align: right; }
+.rumble-name i { display: block; height: 0.25rem; border-radius: 1rem; background: #ffffff38; margin-top: 0.2rem; }
+.rumble-name i i { background: var(--good); transform-origin: left; }
+.standings b { font-weight: 800; white-space: nowrap; }
+.standings small, .standings strong { color: var(--lilac); }
+.standings .is-target { box-shadow: inset 0 0 0 2px var(--lip); }
+.standings .is-target .icon { color: #ff7184; width: 1.2em; height: 1.2em; }
+.standings .is-out { color: var(--lilac); background: #272638cf; }
+.is-out .rumble-face { filter: grayscale(1); opacity: 0.7; }
+.standings .is-me, .rumble-result .places .is-me { color: var(--orange); box-shadow: inset 0 0 0 2px var(--orange); }
+.standings .is-me .rumble-face { background: var(--teal); }
+.show.is-rumble .plate-name { line-height: 1.3; }
+.show.is-rumble .spent ul { grid-template-columns: minmax(0, 1fr); }
+.show.is-rumble .spent li { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* After your own knockout the middle of the ring stays in sight. */
+.rumble-watch { position: absolute; bottom: calc(1.5rem + var(--safe-b)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 1.4rem; width: max-content; max-width: calc(100% - 28px); padding: 1rem 1.25rem; border-radius: 1rem; background: var(--glass); box-shadow: inset 0 0 0 2px var(--line); }
+.rumble-watch h2 { font: italic 900 1.35rem/1.1 var(--display); text-transform: uppercase; }
+.rumble-watch h2 b { color: var(--orange); }
+.rumble-watch p { margin-top: 0.2rem; color: var(--lilac); overflow-wrap: anywhere; }
+.rumble-watch .row { flex-wrap: nowrap; }
+.rumble-watch .btn, .rumble-result .row .btn { font-size: 0.98rem; white-space: nowrap; padding-inline: 1.1rem; }
+
+.show .card.rumble-result { width: min(44rem, calc(100vw - 28px)); }
+.rumble-result .card-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.35rem 0; }
+.rumble-result .card-body > :only-child { grid-column: 1 / -1; }
+.rumble-result h3 { margin-bottom: 0.7rem; text-transform: uppercase; font-size: 1.1rem; color: var(--lilac); }
+.rumble-result .card-body ol { margin: 0; }
+.rumble-result .card-body li { padding: 0.4rem 0.6rem; gap: 0.4rem; min-height: 2.4rem; font-size: 0.95rem; overflow-wrap: anywhere; }
+.rumble-result .card-body b { font-size: 0.95rem; white-space: nowrap; }
+.rumble-result .card-body em { margin-left: 0.2rem; font-size: 0.82rem; }
+.places strong { min-width: 2rem; font-style: italic; }
+.places li:first-child strong { color: var(--orange); }
+
+@media (max-height: 560px) {
+  .rumble-seats { margin-top: 0.75rem; gap: 0.3rem; }
+  .rumble-seats li { padding: 0.4rem; }
+  .plate .standings { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+  .standings li { font-size: 0.73rem; gap: 3px; padding: 3px 5px 3px 3px; }
+  .standings .rumble-face { width: 1.2rem; }
+  .rumble-name i { height: 3px; margin-top: 2px; }
+  .standings small { font-size: 0.65rem; }
+  .rumble-watch { bottom: calc(10px + var(--safe-b)); padding: 0.55rem 0.9rem; gap: 1rem; }
+  .rumble-watch h2 { font-size: 1.1rem; }
+  .rumble-watch p { font-size: 0.9rem; }
+  .rumble-watch .btn { font-size: 0.9rem; min-height: 44px; padding: 8px 14px 12px; }
+  .show .card.rumble-result { width: min(660px, 100vw - var(--pad-l) - var(--pad-r)); }
+  .rumble-result .card-body { margin: 0.5rem 0; padding-bottom: 0; mask: none; }
+  .rumble-result h3 { margin-bottom: 0.35rem; font-size: 0.9rem; }
+  .rumble-result .card-body ol { gap: 3px; }
+  .rumble-result .card-body li { padding: 3px 8px; min-height: 26px; font-size: 0.87rem; }
+  .places .rumble-face { width: 20px; }
+  .rumble-result .card-links { position: absolute; right: 20px; bottom: 14px; }
+  .show.is-rumble .moves .move-swap { right: calc(var(--hit) + var(--by) + 5px); bottom: 101px; max-width: 128px; }
+  .show.is-rumble .move-swap b { max-width: 74px; }
+  .show.is-rumble :is(.charge, .realm, .stopped) { max-width: 40vw; padding: 6px 12px; }
+  .show.is-rumble .count { font-size: 20vh; }
+  .show.is-rumble .plate .spent h2 { display: block; font-size: 0.75rem; }
+  .show.is-rumble .plate .spent { max-width: 29vw; }
+  .show.is-rumble .banner:not(.banner-quiet) { left: 33%; right: 33%; }
+  .show.is-rumble .boosts { grid-column: 1 / -1; flex-wrap: nowrap; }
+  .show.is-rumble .boosts li { font-size: 0.72rem; text-overflow: ellipsis; }
+  .show.is-rumble .boosts .ail small { display: none; }
+}
+@media (max-width: 760px) and (min-height: 561px) {
+  .modes .mode-player > span { left: 0.8rem; bottom: 0.6rem; }
+  .modes .mode-player small { font-size: 0.85rem; }
+  .plate .standings { position: fixed; left: 12px; top: calc(152px + var(--safe-t)); width: calc(100vw - 24px); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+  .standings li { padding: 0.2rem 0.4rem; font-size: 0.81rem; }
+  .standings .rumble-face { width: 1.35rem; }
+  .show.is-rumble .plate .spent { position: fixed; left: 12px; bottom: calc(148px + var(--safe-b)); top: auto; max-width: 44vw; }
+  .show.is-rumble .boosts { grid-column: 1 / -1; max-width: calc(50vw - 54px); max-height: 3rem; overflow: hidden; }
+  .show.is-rumble .plate-rival .boosts { justify-self: end; }
+  .show.is-rumble .boosts li { font-size: 0.8rem; }
+  .show.is-rumble :is(.charge, .stopped, .realm, .count) { top: calc(258px + var(--safe-t)); }
+  .show.is-rumble :is(.charge, .stopped, .realm) { padding: 6px 10px; gap: 6px; }
+  .show.is-rumble :is(.charge, .stopped, .realm) strong { font-size: 1rem; }
+  .show.is-rumble :is(.charge, .stopped, .realm) span { display: block; font-size: 0.8rem; }
+  .show.is-rumble .charge > b { min-width: 1.6rem; font-size: 2.2rem; }
+  .show.is-rumble .boosts small { display: none; }
+  .show.is-rumble .fight-menu.is-open { top: calc(98px + var(--safe-t)); }
+  .show.is-rumble .count { font-size: 5rem; }
+  .show.is-rumble:has(.count) .banner, .show.is-rumble:has(.charge, .realm) .banner:not(.banner-quiet) { top: calc(350px + var(--safe-t)); }
+  .show.is-rumble .fight-menu:not(.is-open) { top: auto; left: 12px; right: auto; bottom: calc(246px + var(--safe-b)); }
+  .phase-watch.is-rumble .fight-menu:not(.is-open) { left: auto; right: 12px; bottom: calc(174px + var(--safe-b)); }
+  .phase-watch.is-rumble .plate .spent { bottom: calc(170px + var(--safe-b)); }
+  .rumble-watch { flex-direction: column; align-items: start; gap: 0.5rem; bottom: calc(14px + var(--safe-b)); padding: 1rem; }
+  .rumble-watch h2 { font-size: 1.15rem; }
+  .rumble-watch p { font-size: 0.9rem; }
+  .rumble-watch .row, .rumble-result .row { width: 100%; gap: 0.4rem; }
+  .rumble-watch .row .btn, .rumble-result .row .btn { flex: auto; padding-inline: 0.5rem; font-size: min(0.92rem, 3.7vw); text-align: center; }
+  .rumble-result .card-body { grid-template-columns: 1fr; padding-bottom: 0; mask: none; margin: 1rem 0; }
+  .rumble-result .card-body li { min-height: 2rem; padding-block: 0.25rem; }
+  .places .rumble-face { width: 1.45rem; }
+}

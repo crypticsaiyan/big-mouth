@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
 import { boostShare } from "../shared/boosts";
+import { RUMBLE } from "../shared/rumble";
+import { editFate, fateOf, speaker, splash } from "./lib/contenders";
 import { RIPOSTE } from "../shared/duel";
 import { HYPE } from "../shared/hype";
 import { MANA } from "../shared/mana";
@@ -20,7 +22,7 @@ interface Blow {
 }
 
 /** The word that struck and the seat it struck, if this browser may speak for that seat. */
-async function blow(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; castId: Id<"casts"> }): Promise<Blow | null> {
+async function blow(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; as?: number; castId: Id<"casts"> }): Promise<Blow | null> {
   const { duel, seat } = await seated(ctx, args.duelId, args.me);
   const cast = await ctx.db.get("casts", args.castId);
   if (!cast?.worth || cast.duelId !== duel._id || cast.round !== duel.round || !fighting(duel, Date.now())) return null;
@@ -30,9 +32,9 @@ async function blow(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; c
   if (!cast.recipe?.boost && itemOf(cast.recipe as Recipe, cast.worth.amount)) return null;
   const { side, heals } = cast.worth;
   // A guard or a boost helps the speaker, a word that turns around hurts them. Everything else happens to the rival.
-  const target = side === "self" || side === "boost" || heals > 0 ? cast.seat : 1 - cast.seat;
-  // The practice bot has no browser of its own.
-  if (target !== seat && !(duel.bot && target === 1)) return null;
+  const own = side === "self" || side === "boost" || heals > 0;
+  const target = speaker(duel, seat, args, own ? cast.seat : duel.bot ? 1 - cast.seat : seat);
+  if (target < 0 || own !== (target === cast.seat)) return null;
   return { duel, cast, worth: cast.worth, target };
 }
 
@@ -42,15 +44,16 @@ async function blow(ctx: MutationCtx, args: { duelId: Id<"duels">; me: string; c
  * Armor, thorns and vampire teeth are worked out here too, from boosts that only the server hands out.
  */
 export const land = mutation({
-  args: { duelId: v.id("duels"), me: v.string(), castId: v.id("casts"), share: v.number(), spot: v.optional(v.array(v.number())) },
+  args: { duelId: v.id("duels"), me: v.string(), as: v.optional(v.number()), castId: v.id("casts"), share: v.number(), spot: v.optional(v.array(v.number())) },
   handler: async (ctx, args) => {
     const hit = await blow(ctx, args);
     if (!hit) return;
     const { duel, cast, worth, target } = hit,
       { side, amount, feeds, stings, heals } = worth,
+      fate = fateOf(cast, target),
       boost = cast.recipe?.boost;
     // A power can hit several zones. Dodging one does not dodge them all.
-    if (!Number.isFinite(args.share) || args.share <= 0 || (cast.outcome && cast.recipe?.atk !== "power")) return;
+    if (!Number.isFinite(args.share) || args.share <= 0 || (fate.outcome && cast.recipe?.atk !== "power")) return;
     // Nobody keeps a heal in the pocket for a worse moment, and a boost runs from when it could have been put on.
     const now = Date.now(),
       since = cast.readyAt === undefined ? now : cast.readyAt + held(cast.readyAt, duel.halt, duel.struggle);
@@ -58,7 +61,7 @@ export const land = mutation({
     if (boost) {
       if (cast.outcome) return;
       const until = Math.min(now, since + TAKE_MS) + (worth.seconds ?? 0) * 1000;
-      await ctx.db.patch("casts", cast._id, { outcome: "taken", landed: heals });
+      await ctx.db.patch("casts", cast._id, { ...editFate(cast, target, { landed: heals }), outcome: "taken" });
       const stronger = await editPlayer(ctx, duel, target, {
         boosts: [...boostsOf(duel, target).filter((b) => b.kind !== boost), { kind: boost, until }],
         ...(boost === "blink" && { edge: true }),
@@ -68,26 +71,26 @@ export const land = mutation({
     }
     const attack = side === "foe" && heals === 0;
     const mine = boostsOf(duel, target).map((b) => b.kind),
-      theirs = boostsOf(duel, 1 - target).map((b) => b.kind);
+      theirs = boostsOf(duel, cast.seat).map((b) => b.kind);
     const whole =
-      side === "self" ? -stings : side === "gift" ? feeds : heals > 0 ? heals : -amount * damageShare(duel, target, cast.recipe as Recipe);
+      side === "self" ? -stings * (duel.rumble ? RUMBLE.takes : 1)
+      : side === "gift" ? feeds * splash(cast, target)
+      : heals > 0 ? heals : -amount * damageShare(duel, target, cast.recipe as Recipe) * splash(cast, target);
     // Reports are cumulative. Apply today's armor only to the part that just arrived.
     const reported = Math.min(1, args.share);
-    if (reported <= (cast.reported ?? 0)) return;
-    const step = Math.round(whole * reported) - (cast.reported === undefined ? cast.landed : Math.round(whole * cast.reported));
+    if (reported <= (fate.reported ?? 0)) return;
+    const step = Math.round(whole * reported) - (fate.reported === undefined ? fate.landed : Math.round(whole * fate.reported));
     if (step * whole < 0) return;
-    await ctx.db.patch("casts", cast._id, { landed: cast.landed + step, reported });
+    await ctx.db.patch("casts", cast._id, editFate(cast, target, { landed: fate.landed + step, reported }));
     if (!step) return;
     if (!attack) return changeHealth(ctx, duel, target, step);
-    const { after, left } = await aftermath(ctx, duel, target, cast.recipe as Recipe, { first: cast.landed === 0, spot: args.spot });
-    await changeHealth(
-      ctx,
-      left,
-      target,
-      step,
-      Math.round(-step * (boostShare(theirs, "drinks") - boostShare(mine, "stings") + (after.feeds ?? 0) - (after.self ?? 0))),
-      after.strain,
-    );
+    const { after, left } = await aftermath(ctx, duel, target, cast.recipe as Recipe, { by: cast.seat, first: fate.landed === 0, spot: args.spot });
+    await changeHealth(ctx, left, target, step, {
+      attacker: cast.seat,
+      spot: args.spot,
+      weight: after.strain,
+      back: Math.round(-step * (boostShare(theirs, "drinks") - boostShare(mine, "stings") + (after.feeds ?? 0) - (after.self ?? 0))),
+    });
   },
 });
 
@@ -98,12 +101,12 @@ export const land = mutation({
  * a hand can.
  */
 export const outplay = mutation({
-  args: { duelId: v.id("duels"), me: v.string(), castId: v.id("casts"), how: v.union(v.literal("dodge"), v.literal("parry")) },
+  args: { duelId: v.id("duels"), me: v.string(), as: v.optional(v.number()), castId: v.id("casts"), how: v.union(v.literal("dodge"), v.literal("parry")) },
   handler: async (ctx, args) => {
     const hit = await blow(ctx, args);
     if (
       !hit ||
-      hit.cast.outcome ||
+      fateOf(hit.cast, hit.target).outcome ||
       hit.cast.final ||
       hit.worth.side !== "foe" ||
       hit.worth.amount === 0 ||
@@ -112,14 +115,16 @@ export const outplay = mutation({
       Date.now() < earliest(hit.cast.readyAt, hit.cast.recipe as Recipe)
     )
       return;
-    if (hit.cast.reported === 1 || (hit.cast.landed && hit.cast.recipe?.atk !== "power" && args.how === "dodge")) return;
+    const fate = fateOf(hit.cast, hit.target);
+    if (fate.reported === 1 || (fate.landed && hit.cast.recipe?.atk !== "power" && args.how === "dodge")) return;
     // What fills the arena, like a tsunami, cannot be slapped back. It has to be dodged.
     if (args.how === "parry" && hit.cast.recipe?.atk === "power") return;
     const { cast, worth, target } = hit;
     const prize = args.how === "parry" ? parry(hit.duel, target) : nimble(hit.duel, target) ? { edge: true } : null;
     if (!prize || !(await quick(ctx, hit.duel, target))) return;
     const duel = await editPlayer(ctx, hit.duel, target, { ...gain(hit.duel, target, MANA.skill, HYPE.skill), ...prize });
-    await ctx.db.patch("casts", cast._id, { outcome: args.how });
-    if (args.how === "parry") await changeHealth(ctx, duel, 1 - target, -Math.round(worth.amount * RIPOSTE));
+    await ctx.db.patch("casts", cast._id, editFate(cast, target, { outcome: args.how }));
+    if (args.how === "parry")
+      await changeHealth(ctx, duel, cast.seat, -Math.round(worth.amount * RIPOSTE * (duel.rumble ? RUMBLE.takes : 1)), { attacker: target });
   },
 });

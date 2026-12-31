@@ -7,6 +7,7 @@ import type { Fans } from "./crowd";
 import { Mirror } from "./mirror";
 import { standing } from "./print";
 import type { ScreenCard } from "./screen";
+import { SIZE, type Size } from "./size";
 
 /** Where announcements appear. */
 export interface Screen {
@@ -43,6 +44,8 @@ export abstract class World {
   veil = 0;
   /** 0 to 1: how far a gate is open, where there is one. */
   gape = 0;
+  /** How big the place is right now. */
+  size: Size = SIZE;
   private hidden = false;
   private mirror = new Mirror();
   /** Wet or polished floors that show a reflection. Without any, the reflection is only drawn inside another world. */
@@ -64,9 +67,14 @@ export abstract class World {
     this.center(new Vector3(), new Vector3());
   }
 
+  /** Room for six, or back to the usual size. Looks that cannot grow stay as they are. */
+  widen(_on: boolean): void {}
+
   /** The shadow map only covers part of the ring, so it follows the fight. Whole steps, so edges do not crawl. */
   center(a: Vector3, b: Vector3): void {
-    const x = Math.round((a.x + b.x) / 2), z = Math.round((a.z + b.z) / 2);
+    // Somebody too far away to share the map with `a` only pulls it as far as `a` stays inside.
+    const k = Math.min(1, 28 / Math.max(0.01, Math.hypot(b.x - a.x, b.z - a.z))) / 2;
+    const x = Math.round(a.x + (b.x - a.x) * k), z = Math.round(a.z + (b.z - a.z) * k);
     this.sun.target.position.set(x, 0, z);
     this.sun.position.set(x + this.from.x, this.from.y, z + this.from.z);
   }

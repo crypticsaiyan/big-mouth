@@ -1,6 +1,5 @@
 import type { Vector3 } from "three";
 import type { Fighter } from "./fighter";
-import type { Line } from "./types";
 
 /** Seconds of news that may be missing. Whoever would still be hit after running on for that long was hit. */
 export const AHEAD = 0.3;
@@ -40,7 +39,7 @@ export class Witness {
   private absent = 0;
 
   /** `silence` says for how many milliseconds nothing was heard from the other player. */
-  constructor(private line: Line, private foe: Fighter, private silence: () => number) {}
+  constructor(private line: { saw(casts: [string, number][], fists: number): void }, private foe: Fighter, private silence: () => number) {}
 
   /** `lands` says whether a blow would hit somebody who stands there. */
   saw(id: string | null, much: number, lands: (at: Vector3) => boolean, deed = 0): void {

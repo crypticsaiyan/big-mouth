@@ -3,6 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { BOSSES } from "../../shared/bosses";
 import { noteOf } from "../../shared/tapes";
+import { byBot } from "./contenders";
 import { mayUse } from "./network";
 import { hasSupermemory } from "./supermemory";
 
@@ -30,13 +31,9 @@ export async function tapeRun(ctx: MutationCtx, run: Doc<"runs">, won: boolean):
 }
 
 /** The bosses watch matches between players as well. */
-export async function tapeDuel(ctx: MutationCtx, duel: Doc<"duels">, winner: number): Promise<void> {
-  const casts = await ctx.db
-    .query("casts")
-    .withIndex("by_duel", (q) => q.eq("duelId", duel._id))
-    .take(200);
+export async function tapeDuel(ctx: MutationCtx, duel: Doc<"duels">, winner: number | undefined, casts: Doc<"casts">[]): Promise<void> {
   for (const [seat, player] of duel.players.entries()) {
-    if (duel.bot && seat === 1) continue;
+    if (byBot(duel, seat)) continue;
     await file(
       ctx,
       player.key,

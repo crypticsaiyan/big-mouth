@@ -6,7 +6,7 @@ import { daylight } from "../../gfx/shading/soft";
 import { G, matrixOf, Sculpt, bevel, slices, stud, trim, type V3 } from "../../gfx/sculpt";
 import { Cover, type Block } from "../../world/cover";
 import { EchoScreen, SCREEN } from "../../world/screen";
-import { SIZE } from "../../world/size";
+import { CROWDED, grown, SIZE } from "../../world/size";
 import { World } from "../../world/world";
 import { studs as roundStuds } from "./bricks";
 import { BrickPeople } from "./people";
@@ -179,14 +179,28 @@ function slab(long: boolean): BufferGeometry {
   return s.bury().geometry();
 }
 
+let shapes: Record<"taxi" | "tower" | "long" | "small", BufferGeometry> | null = null;
+const pieces = () => (shapes ??= { taxi: car(), tower: pile(), long: slab(true), small: slab(false) });
+
 /** What stands in the ring. Turned half around it looks the same, so both players find the same things in the same places. */
 export function blocks(): Block[] {
-  const taxi = car(), tower = pile(), long = slab(true), small = slab(false), half = (b: Block): Block[] => [b, { ...b, angle: b.angle + Math.PI, turn: b.turn + Math.PI }];
+  const { taxi, tower, long, small } = pieces(), half = (b: Block): Block[] => [b, { ...b, angle: b.angle + Math.PI, turn: b.turn + Math.PI }];
   return [
     ...half({ shape: taxi, angle: 45 * DEG, turn: 71 * DEG, far: 11.2, reach: 0.95 }),
     ...half({ shape: tower, angle: 135 * DEG, turn: 161 * DEG, far: 10.6 }),
     ...half({ shape: long, angle: 82 * DEG, turn: 24 * DEG, far: 6.6, reach: 0.95, wide: 1, top: LOW }),
     ...half({ shape: small, angle: 158 * DEG, turn: 12 * DEG, far: 12.6, wide: 1.05, top: LOW }),
+  ];
+}
+
+/** The same things for six, on two circles between their places: everybody has a car on one side and a pile on the other. */
+export function crowded(): Block[] {
+  const { taxi, tower, long, small } = pieces(), thrice = (b: Block): Block[] => [0, 120, 240].map((a) => ({ ...b, angle: b.angle + a * DEG, turn: b.turn + a * DEG }));
+  return [
+    ...thrice({ shape: taxi, angle: 30 * DEG, turn: 56 * DEG, far: 15.4, reach: 0.95 }),
+    ...thrice({ shape: tower, angle: 90 * DEG, turn: 116 * DEG, far: 15.1 }),
+    ...thrice({ shape: long, angle: 90 * DEG, turn: 32 * DEG, far: 7.8, reach: 0.95, wide: 1, top: LOW }),
+    ...thrice({ shape: small, angle: 30 * DEG, turn: 44 * DEG, far: 7.8, wide: 1.05, top: LOW }),
   ];
 }
 
@@ -279,6 +293,9 @@ export class BrickTown extends World {
   readonly crowd = new BrickPeople(ROWS, new Vector3(...SUN), HAZE, street);
   readonly screen = new EchoScreen();
   readonly cover: Cover;
+  /** Everything around the ring. It can grow as a whole. */
+  private town = new Group();
+  private by = 1;
   private clouds: InstancedMesh[] = [];
   private floor = baseplate(300);
   private view = new Frustum();
@@ -296,7 +313,7 @@ export class BrickTown extends World {
     daylight.uAirTint.value.set("#d6f0ff");
     daylight.uPolish.value = 0.55;
     scene.fog = new Fog(HAZE, 80, 420);
-    this.cover = new Cover(blocks());
+    this.cover = new Cover(blocks(), crowded());
     // The whole width of the bigger ring has shadows when two people stand at its ends.
     const shade = this.sun.shadow.camera;
     shade.left = shade.bottom = -16.5;
@@ -326,7 +343,8 @@ export class BrickTown extends World {
     this.floor.root.traverse((o) => (o as Mesh).isMesh && (o.renderOrder = GROUND));
     this.crowd.root.traverse((o) => (o as Mesh).isMesh && (o.renderOrder = STANDS));
     this.screen.root.traverse((o) => (o as Mesh).isMesh && (o.renderOrder = HOUSES));
-    this.root.add(sky(), this.floor.root, still, seats, wall, this.crowd.root, this.screen.root, this.cover.root);
+    this.town.add(seats, wall, this.crowd.root, this.screen.root);
+    this.root.add(sky(), this.floor.root, still, this.town, this.cover.root);
     // Nothing here moves by itself except clouds, and pieces of cover that sink.
     for (const part of [this.floor.root, still, seats, wall, this.crowd.root, this.screen.root]) part.traverse((o) => {
       o.updateMatrix();
@@ -360,8 +378,27 @@ export class BrickTown extends World {
       this.streets.push(street);
       slim(mesh, () => street.near);
     } else slim(mesh, (camera) => size(camera, 80));
-    this.root.add(mesh);
+    (order === LAST ? this.root : this.town).add(mesh);
     return mesh;
+  }
+
+  /** A bigger ring pushes the wall, the stands and the houses outward, as if the whole town were built larger. */
+  override widen(on: boolean): void {
+    const by = on ? CROWDED : 1, k = by / this.by;
+    this.cover.widen(on);
+    if (k === 1) return;
+    this.by = by;
+    this.size = grown(SIZE, by);
+    this.town.scale.setScalar(by);
+    this.floor.widen(on);
+    this.crowd.widen(by);
+    for (const street of this.streets) {
+      street.grown = street.grown.map((g) => g * k);
+      for (const b of street.bounds) {
+        b.center.multiplyScalar(k);
+        b.radius *= k;
+      }
+    }
   }
 
   override prepare(camera: PerspectiveCamera, level: number): void {

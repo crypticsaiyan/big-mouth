@@ -9,6 +9,7 @@ import { despair } from "../../shared/reasons";
 import { LAWS, priceIn, REALM, stands } from "../../shared/realm";
 import type { Recipe } from "../../shared/recipe";
 import { latest } from "../hotWords";
+import { byBot, realmAgainst } from "./contenders";
 import { countdown } from "./bigOnes";
 import { boostsOf, editPlayer, gain } from "./match";
 import { over } from "./verdict";
@@ -38,11 +39,9 @@ async function earlier(ctx: MutationCtx, duel: Doc<"duels">, seat: number, recip
   return recent.reverse().flatMap((c) => (c.recipe ? [{ key: c.key, name: c.recipe.name, recipe: c.recipe as Recipe }] : []));
 }
 
-/** Records belong to people. What the practice bot thinks up counts for the house. */
-export const byBot = (duel: Doc<"duels">, seat: number) => duel.bot && seat === 1;
-
 export const mayBig = (duel: Doc<"duels">, seat: number) =>
-  unlocked(duel.players[seat]!.hype ?? CALM, (duel.players[1 - seat]!.charge?.at ?? 0) > Date.now());
+  !(duel.rumble && (duel.players[seat]!.charge?.at ?? 0) > Date.now()) &&
+  unlocked(duel.players[seat]!.hype ?? CALM, !duel.rumble && (duel.players[1 - seat]!.charge?.at ?? 0) > Date.now());
 export const locked = (duel: Doc<"duels">, seat: number, name: string): Locked => {
   const hype = duel.players[seat]!.hype ?? CALM;
   return { status: "locked", name, filled: filled(hype), spent: hype.used >= HYPE.most };
@@ -81,7 +80,7 @@ export async function arm(
   // In training a word is worth the same every time.
   const worth = duelHit(made.recipe, duel.training ? [] : await earlier(ctx, duel, cast.seat, made.recipe), power);
   if (hot && worth.amount > 0) worth.hot = true;
-  worth.cost = priceIn(worth.cost, realm, duel.players[1 - cast.seat]!.realm, now);
+  worth.cost = priceIn(worth.cost, realm, realmAgainst(duel, cast.seat), now);
   if (speaker.edge && worth.amount > 0) duel = await editPlayer(ctx, duel, cast.seat, { edge: false });
   if (!cast.final && duel.state === "live") {
     const have = manaNow(speaker.mana, duel.since, Date.now());

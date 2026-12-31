@@ -33,7 +33,7 @@ const QUICK = ["uppercut", "thunder punch", "claw slash", "headbutt", "flying ki
 
 /** The practice partner. It runs around, gets out of some attacks, sometimes with a parry, and thinks out loud at human speed. How well, see level.ts. */
 export class Bot {
-  private next = 4;
+  private next: number;
   private t: Temper;
   private wander = Math.random() * 9;
   private reads = false;
@@ -48,15 +48,17 @@ export class Bot {
   /** What it does about the big attack that is counting down over the rival. */
   private plan: { word: string; how: "break" | "answer" | "wait" } | null = null;
 
-  constructor(readonly level: Level) {
+  /** `calm` makes it speak less often: with five of them in one ring nobody could follow, and the words would run out. */
+  constructor(readonly level: Level, private calm = 1) {
     this.t = temperOf(level, 0);
+    this.next = calm > 1 ? 2.5 + Math.random() * 7 : 4;
   }
   get temper(): Readonly<Temper> {
     return this.t;
   }
 
-  /** `lead` says how far it is ahead, -1 to 1. */
-  update(dt: number, me: Fighter, foe: Fighter, active: boolean, lead: number, used: readonly string[], say: (word: string) => void, brawl: Brawl, mana: number, theirs = false, mayBig = false): void {
+  /** `lead` says how far it is ahead, -1 to 1. `rivals` are all it has to watch out for, `foe` included. */
+  update(dt: number, me: Fighter, foe: Fighter, rivals: readonly Fighter[], active: boolean, lead: number, used: readonly string[], say: (word: string) => void, brawl: Brawl, mana: number, theirs = false, mayBig = false): void {
     // Copies fool it like anybody else.
     const { want, at } = me.runner, blind = has(me.ails, "blind"), prey = blind ? new Vector3(Math.sin(this.wander * 2) * 6, 0, Math.cos(this.wander * 1.7) * 6) : foe.boosts.guess.at;
     want.x = want.y = 0;
@@ -71,7 +73,7 @@ export class Bot {
     want.y = gap > 8 ? 0.9 : gap < 4.2 ? -0.8 : Math.sin(this.wander * 0.8) * 0.35;
 
     this.handle(dt, me, foe, gap, brawl);
-    const threat = blind ? null : foe.charging;
+    const threat = blind ? null : (foe.charging ?? rivals.find((r) => r.charging && r.foe === me)?.charging ?? null);
     if (threat?.id !== this.plan?.word) {
       const dice = Math.random();
       this.plan = threat && { word: threat.id, how: dice > t.minds ? "wait" : mayBig && mana >= MANA.big && dice < t.dares ? "answer" : "break" };
@@ -85,8 +87,8 @@ export class Bot {
       this.itch = Math.min(this.itch, 0.25);
     } else if (me.charging) want.y = gap < 7 ? -1 : 0;
 
-    this.escape(dt, me, foe, prey);
-    const attack = foe.act?.step && !foe.act.live ? foe.act : null;
+    this.escape(dt, me, rivals, prey);
+    const attack = rivals.find((r) => r.act?.step && !r.act.live && r.act.target === me)?.act ?? null;
     if (attack !== this.seen) {
       this.seen = attack;
       this.reads = attack !== null && Math.random() < t.reads;
@@ -109,7 +111,7 @@ export class Bot {
     // With something good in the hand it talks less.
     if (brawl.read(me).held) this.next += dt * 0.5;
     if (me.busy || (this.next -= dt) > 0) return;
-    this.next = t.talks[0] + Math.random() * (t.talks[1] - t.talks[0]);
+    this.next = (t.talks[0] + Math.random() * (t.talks[1] - t.talks[0])) * this.calm;
     const plan = this.plan?.how, free = (w: string) => !findRepeat(ideaKey(w), used), cost = (w: string) => costOf(w) ?? 25;
     const huge = mayBig && mana >= MANA.big;
     const list = plan === "break" ? QUICK : theirs && huge ? DOMAINS : plan === "answer" ? [...POWERS, ...DOMAINS] : huge && Math.random() < t.dares ? POWERS : BOT_WORDS.filter((w) => cost(w) < MANA.big);
@@ -120,9 +122,9 @@ export class Bot {
     else this.next = 0.6;
   }
   /** Red paint under the feet: out of it, over it, or a roll through it when it is too late to run. It misreads some of them. */
-  private escape(dt: number, me: Fighter, foe: Fighter, prey: Vector3): void {
+  private escape(dt: number, me: Fighter, rivals: readonly Fighter[], prey: Vector3): void {
     const { want, at } = me.runner;
-    const near = (foe.act?.zones ?? []).filter((z) => z.left > 0 && inZone(z.zone, at, 0.5)).sort((a, b) => a.left - b.left)[0];
+    const near = rivals.flatMap((r) => r.act?.zones ?? []).filter((z) => z.left > 0 && inZone(z.zone, at, 0.5)).sort((a, b) => a.left - b.left)[0];
     if (!near) return;
     const { zone, left } = near, seen = this.marks.get(near) ?? { reads: Math.random() < this.t.marks, after: 0.2 + Math.random() * 0.22 };
     this.marks.set(near, seen);

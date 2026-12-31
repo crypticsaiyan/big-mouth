@@ -10,7 +10,6 @@ import { FISTS } from "../shared/items";
 import { FIRST_GRAB_MS } from "../shared/pace";
 import { FIRST_OUTFIT } from "../shared/outfit";
 import type { Fighter } from "../src/engine/duel/fighter";
-import type { Line } from "../src/engine/duel/types";
 import { Witness } from "../src/engine/duel/witness";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -185,7 +184,7 @@ describe("what the attacker sees", () => {
   const stage = () => {
     const told: { casts: [string, number][]; fists: number }[] = [];
     const runner = { at: new Vector3(), vel: new Vector3(), untouchable: false, rolling: 0 }, foe = { runner, parrying: 0 }, line = { silence: 0 };
-    const witness = new Witness({ saw: (casts: [string, number][], fists: number) => void told.push({ casts, fists }) } as unknown as Line, foe as unknown as Fighter, () => line.silence);
+    const witness = new Witness({ saw: (casts, fists) => void told.push({ casts, fists }) }, foe as unknown as Fighter, () => line.silence);
     const wait = (s: number) => { for (let i = 0; i < s * 20; i++) witness.update(0.05); };
     const near = (p: Vector3) => p.length() < 1.5;
     return { told, runner, foe, line, witness, wait, near };

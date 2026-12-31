@@ -30,24 +30,52 @@ export interface Block {
 export const corners = (make: (i: number) => Pick<Block, "shape" | "reach" | "paint">): Block[] =>
   [0, 1, 2, 3].map((i) => ({ angle: Math.PI / 4 + (i * Math.PI) / 2, turn: Math.PI / 4 + (i * Math.PI) / 2 + 0.45, ...make(i) }));
 
+interface Stone {
+  mesh: Mesh;
+  at: Vector3;
+  along: Vector3;
+  wide: number;
+  top: number;
+  up: boolean;
+  sink: number;
+}
+
 /** Big things inside the ring. They stop bodies and thrown things, and a boss can smash each one once. */
 export class Cover {
   readonly root = new Group();
   /** In another world there are no carts to hide behind. */
   gone = false;
   private nearest = new Vector3();
-  private stones: { mesh: Mesh; at: Vector3; along: Vector3; wide: number; top: number; up: boolean; sink: number }[] = [];
+  private stones: Stone[] = [];
+  /** What lies there for two people, and for six. */
+  private sets: { stones: Stone[]; root: Group }[];
 
-  constructor(blocks: Block[]) {
+  constructor(blocks: Block[], crowded: Block[] = blocks) {
+    this.sets = (crowded === blocks ? [blocks] : [blocks, crowded]).map((list) => this.lay(list));
+    this.widen(false);
+  }
+
+  /** Puts out the pieces for a crowd, or the usual ones. */
+  widen(on: boolean): void {
+    const set = (on && this.sets[1]) || this.sets[0]!;
+    for (const s of this.sets) s.root.visible = s === set;
+    this.stones = set.stones;
+    this.reset();
+  }
+
+  private lay(blocks: Block[]): { stones: Stone[]; root: Group } {
+    const root = new Group(), stones: Stone[] = [];
     for (const { shape, angle: a, turn, reach = 0, far = RING, wide = RADIUS, top = Infinity, paint } of blocks) {
       const mesh = slim(new Mesh(shape, paint?.() ?? matter({ transparent: true })));
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.rotation.y = turn;
       const at = around(a, far);
       mesh.position.copy(at);
-      this.root.add(mesh);
-      this.stones.push({ mesh, at, along: new Vector3(Math.cos(turn), 0, -Math.sin(turn)).multiplyScalar(reach), wide, top, up: true, sink: 0 });
+      root.add(mesh);
+      stones.push({ mesh, at, along: new Vector3(Math.cos(turn), 0, -Math.sin(turn)).multiplyScalar(reach), wide, top, up: true, sink: 0 });
     }
+    this.root.add(root);
+    return { stones, root };
   }
 
   reset(): void {
@@ -60,7 +88,7 @@ export class Cover {
   }
 
   /** The nearest point on the middle line of a piece. */
-  private heart(s: (typeof this.stones)[number], x: number, z: number): Vector3 {
+  private heart(s: Stone, x: number, z: number): Vector3 {
     const long = s.along.lengthSq();
     const k = long ? MathUtils.clamp(((x - s.at.x) * s.along.x + (z - s.at.z) * s.along.z) / long, -1, 1) : 0;
     return this.nearest.copy(s.at).addScaledVector(s.along, k);

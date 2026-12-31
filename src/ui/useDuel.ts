@@ -2,13 +2,15 @@ import { ConvexError } from "convex/values";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Game } from "../engine/game";
+import { levelsFor } from "../../shared/level";
+import { savedLevel } from "../engine/duel/level";
 import { DuelLine, type Way } from "../net/duelLine";
 import { remember } from "../net/useRun";
 import { noteFailure } from "../net/watchdog";
 
-/** How long a stranger may take to appear before the practice bot steps in. */
+/** Seconds that a stranger may take to appear before a bot steps in. Nobody knows how good it is. */
 export const PATIENCE = 9;
-export type Lobby = { kind: Way; code: string; error: string; previous?: Id<"duels"> };
+export type Lobby = { kind: Way; code: string; error: string; previous?: Id<"duels">; /** Rumble: who is in, and when bots take the empty places, as Date.now() counts. */ crew?: string[]; startsAt?: number | null };
 
 /** A second tab must not take over the controls or cancel the first tab's match. */
 function claim(): Promise<(() => void) | null> {
@@ -24,6 +26,8 @@ function claim(): Promise<(() => void) | null> {
 /** Finds an opponent, hands the match to the engine, and keeps the two connected until somebody leaves. */
 export function useDuel(game: Game | null, nickname: string) {
   const [lobby, setLobby] = useState<Lobby | null>(null);
+  /** The bot of this match only stepped in for a player. It does not ask for a rematch. */
+  const [stand, setStand] = useState(false);
   const [duelId, setDuelId] = useState<Id<"duels"> | null>(null);
   const line = useRef<DuelLine | null>(null);
   const release = useRef<(() => void) | null>(null);
@@ -46,9 +50,13 @@ export function useDuel(game: Game | null, nickname: string) {
   }, [disconnect]);
   useEffect(() => leave, [leave]);
 
-  /** The match is lost, but the result card still comes. */
+  /** The match is lost, but the result card still comes. A rumble goes on without whoever leaves it. */
   const resign = useCallback(async () => {
     const giving = line.current;
+    if (giving?.score?.rumble) {
+      leave();
+      return game?.title();
+    }
     if (!giving || (await giving.resign()) || line.current !== giving) return;
     // No answer. Then at least let them out.
     leave();
@@ -67,7 +75,7 @@ export function useDuel(game: Game | null, nickname: string) {
     // A slip of the finger should not lose a match against a person. The browser words the question.
     const ask = (event: BeforeUnloadEvent) => {
       const score = line.current?.score;
-      if (score?.state === "live" && !score.bot) event.preventDefault();
+      if (score?.state === "live" && !score.bot && (!score.rumble || score.players.some((p, i) => i !== score.seat && p.level === null && !p.gone))) event.preventDefault();
     };
     window.addEventListener("pagehide", hide);
     window.addEventListener("beforeunload", ask);
@@ -119,13 +127,21 @@ export function useDuel(game: Game | null, nickname: string) {
       line.current = made;
       setLobby({ kind, code: made.code, error: "", previous });
       // The server only listens while the other seat is empty, so asking again after a reload changes nothing.
-      if (kind === "bot" || kind === "train" || (kind === "again" && bot)) made.invite(kind === "train" || dummy);
-      let going = false;
+      if (kind === "bot" || kind === "train" || (kind === "again" && bot)) made.invite(savedLevel(), kind === "train" || dummy);
+      let going = false, patience: ReturnType<typeof setTimeout> | undefined;
+      if (kind === "find") patience = setTimeout(() => line.current === made && !going && made.invite(levelsFor(1)[0]!), PATIENCE * 1000);
+      made.onLost = () => {
+        if (going || line.current !== made) return;
+        leave();
+        setLobby({ kind, code: "", error: "The connection was away for too long, so your place is gone." });
+      };
       made.onScore = (score) => {
         if (score.state === "waiting") {
           if (kind === "join") setLobby({ kind: "host", code: made.code, error: "" });
+          if (score.rumble) setLobby({ kind, code: made.code, error: "", crew: score.players.map((p) => p.nickname), startsAt: score.fillAt === null ? null : Date.now() + score.fillAt - made.now() });
           return;
         }
+        clearTimeout(patience);
         if (score.state === "over") {
           free();
           release.current = null;
@@ -135,12 +151,13 @@ export function useDuel(game: Game | null, nickname: string) {
         // Closed before it began: the same person is looking for a fight in another tab, or the other one is gone again.
         if (score.state === "over" && (!resume || score.winner === null)) {
           leave();
-          return setLobby({ kind, code: "", error: score.players.length < 2 ? "You are looking for a fight in another tab." : "Your rival left before the bell." });
+          return setLobby({ kind, code: "", error: score.players.length < 2 ? "You are looking for a fight in another tab." : score.rumble ? "That rumble is over." : "Your rival left before the bell." });
         }
         going = true;
+        setStand(kind === "find" && score.bot);
         if (document.hidden && score.state === "live" && !score.bot) {
           const old = document.title;
-          document.title = "Your rival is here!";
+          document.title = score.rumble ? "The rumble begins!" : "Your rival is here!";
           document.addEventListener("visibilitychange", () => (document.title = old), { once: true });
           game.sound.bell();
         }
@@ -156,10 +173,7 @@ export function useDuel(game: Game | null, nickname: string) {
           made.onWords = (words) => duel.words(score.state === "over" ? words.filter((w) => !w.final) : words);
           made.onWords(made.words);
           if (score.state === "over") duel.podium();
-          made.onSample = (sample) => {
-            duel.track.delay = made.direct ? 110 : 420;
-            duel.track.push(sample, made.now());
-          };
+          made.onSample = (...news) => duel.heard(...news);
         });
       };
       if (made.score) made.onScore(made.score);
@@ -179,9 +193,8 @@ export function useDuel(game: Game | null, nickname: string) {
 
   return useMemo(
     () => ({
-      lobby, duelId, begin, leave, resign,
-      invite: () => line.current?.invite(),
+      lobby, duelId, stand, begin, leave, resign,
     }),
-    [lobby, duelId, begin, leave, resign],
+    [lobby, duelId, stand, begin, leave, resign],
   );
 }

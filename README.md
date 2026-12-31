@@ -1,6 +1,6 @@
 # Big Mouth
 
-**A 3D fighting game in the browser where your mouth is the weapon. Say any attack and it happens, but every idea works only once, for both players.**
+**A 3D fighting game in the browser where your mouth is the weapon. Say any attack and it happens, but every idea works only once for everyone in the ring.**
 
 **[Play it now](https://frugal-axolotl-455.convex.site)**: no login, no download, and typing works as well as talking. Made for Build Break with Convex, Firecrawl, AssemblyAI, Supermemory and Sentry.
 
@@ -27,7 +27,7 @@ The same idea decides everything two people can reach for at once: the last free
 
 ## Try it in 60 seconds
 
-1. Open the [game](https://frugal-axolotl-455.convex.site) and press **Fight a player**. If nobody else is there within nine seconds, a practice bot steps in and says that it is one.
+1. Open the [game](https://frugal-axolotl-455.convex.site) and press **Fight a player**. If nobody else is there within nine seconds, a bot at a random level steps in.
 2. Allow the microphone and say "fireball", or skip that and press Enter to type.
 3. Say `katana`, run to it (W A S D), pick it up and click to swing.
 4. Say `katana` again. It is spent now, and repeating it hurts you.
@@ -40,7 +40,7 @@ The same idea decides everything two people can reach for at once: the last free
 
 | Partner | What it does here | See it yourself | Code |
 |---|---|---|---|
-| **Convex** | The referee. Pairs players, decides who said a word first, owns health and rounds, hands out weapons on the floor, runs the clocks, and serves the site itself | Press "Fight a player" alone: the practice bot plays through the same server functions as a person. Or "Fight a friend", and open the link in a private window | [`duelWords.ts`](convex/duelWords.ts), [`duels.ts`](convex/duels.ts), [`duelBlows.ts`](convex/duelBlows.ts), [`schema.ts`](convex/schema.ts) |
+| **Convex** | The referee. Pairs players, decides who said a word first, owns health and rounds, hands out weapons on the floor, runs the clocks, and serves the site itself | Press "Fight a player" alone: the bot plays through the same server functions as a person. Or "Fight a friend", and open the link in a private window | [`duelWords.ts`](convex/duelWords.ts), [`duels.ts`](convex/duels.ts), [`duelBlows.ts`](convex/duelBlows.ts), [`schema.ts`](convex/schema.ts) |
 | **Firecrawl** | The news. Every night it searches the headlines of the day, and five words from them hit harder for everybody until the next night. The server adds that to the damage ([`arm.ts`](convex/lib/arm.ts)), and each pays once per match | The hot words on the title screen. Each links to the article it came from | [`hotWords.ts`](convex/hotWords.ts), [`firecrawl.ts`](convex/lib/firecrawl.ts) |
 | **AssemblyAI** | Two jobs. **The ears:** streaming speech turns a shout into text. **The forge:** a small model behind its LLM gateway designs weapons nobody has said before | Allow the microphone, then say an attack that cannot exist | [`mic.ts`](src/voice/mic.ts), [`voice.ts`](convex/voice.ts), [`design.ts`](convex/lib/design.ts) |
 | **Supermemory** | The memory of the bosses. They look up your earlier fights, name your favorite attack and take 40% less from your top three | "Fight a boss" twice and use the same attack in both. The second time the boss tells you | [`tapes.ts`](convex/tapes.ts), [`supermemory.ts`](convex/lib/supermemory.ts) |
@@ -94,13 +94,14 @@ So a program that parries and dodges with perfect timing, or admits just enough 
 - **Mega attacks have to be earned.** Good play fills a hype meter, for about one mega in a match. It takes almost half of your mana and counts down "3, 2, 1". Where it will land glows red, so the rival can run, or hurt you in time and break it.
 - **Domains and time stop.** "Domain expansion" takes over the arena for 14 seconds with a law on the side of its owner. "Stop time" freezes the rival and everything in the air.
 - **Combos.** What the first attack leaves behind makes the right second one hit harder: soak them, then say lightning. There are five, and the plate of the rival says what fits now.
-- **Push of war.** When two mega attacks meet, both players hammer Space or scream into the microphone.
+- **Push of war.** In a duel, when two mega attacks meet, both players hammer Space or scream into the microphone.
 
 **Modes**
 
-- **Player against player**, with strangers or by a link to a friend. First to two knockouts, no time limit. The practice bot has three levels.
+- **Player against player**, with strangers or by a link to a friend. First to two knockouts, no time limit. A friend link waits for your friend.
+- **Royal Rumble.** Six fighters share one list of spent words. The fight starts when six join or after 20 seconds, when bots fill any empty places. One life each. A knockout earns you 20 health. Last one standing wins.
 - **Fight a boss.** Choose Sir Rustalot, The Soup Giant or The Champion. Each has an attack that nobody dodges: the ground turns violet, a parry softens it, and a heavy hit stops it. Nothing gives you health back, and one knockout ends the fight. They remember you.
-- **Practice.** A training dummy, where words are free and can be repeated, or a bot. The attack book lists the attacks with a scene of their own, and one tap tries them on the dummy.
+- **Practice.** A training dummy, where words are free and can be repeated, or a bot at a level you choose. The attack book lists the attacks with a scene of their own, and one tap tries them on the dummy.
 - **Request a move.** Players vote for attacks they want animated by hand. [`docs/votes.md`](docs/votes.md) tells how votes are counted without a login.
 - **Your own fighter.** Six heads, tops and legs to mix, hats, things for the back, dyes and skin colors.
 
@@ -125,7 +126,7 @@ Step by step, with the files: [`docs/how-it-works.md`](docs/how-it-works.md).
 | Your votes for new moves, and that you have finished a match | Convex | For good, so nobody votes twice |
 | Errors and timings, never words or nicknames | Sentry | As set in Sentry. No session recording |
 
-"Forget me" on the title screen deletes the Supermemory space and your boss fights at once. Your voice goes from the browser straight to AssemblyAI, and the game keeps no recording. In a match the two browsers learn each other's network address, as in any video call.
+"Forget me" on the title screen deletes the Supermemory space and your boss fights at once. Your voice goes from the browser straight to AssemblyAI, and the game keeps no recording. In a match the browsers learn each other's network addresses, as in any video call.
 
 ## Run it
 

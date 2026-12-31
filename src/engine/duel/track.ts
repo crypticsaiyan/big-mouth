@@ -19,6 +19,8 @@ export interface Deed {
   at: Vector3;
   /** Whoever shoots decides whether it was aimed well. Whoever is shot at decides whether they were still there. */
   hit: boolean;
+  /** Rumble: the seat that was shot, or whose blow is answered. In a match between two it is always the other one. */
+  to?: number;
 }
 /** Where somebody points. `on` is 0 for the rival, 1 and up for a copy of them, -1 for nobody, AUTO when the camera does the aiming. */
 export interface Aim {
@@ -27,9 +29,10 @@ export interface Aim {
 }
 export const AUTO = 9;
 
+/** In a rumble the last number of a deed is 0 for a miss, or one more than the seat it is for. */
 export const sampleOf = (now: number, r: Runner, mouth: number, parrying: boolean, aim: Aim, deed: Deed | null, breath = 1): Sample =>
   [Math.round(now), round(r.at.x), round(r.at.y), round(r.at.z), round(r.vel.x), round(r.vel.z), round(r.heading), round(r.rolling), round(MathUtils.clamp(mouth, 0, 1)), parrying ? 1 : 0, ...aim.at.toArray().map(round), aim.on,
-    ...(deed ? [deed.seq, DEEDS.indexOf(deed.kind), deed.word, deed.use, ...deed.at.toArray().map(round), deed.hit ? 1 : 0] : []), round(breath)];
+    ...(deed ? [deed.seq, DEEDS.indexOf(deed.kind), deed.word, deed.use, ...deed.at.toArray().map(round), deed.hit ? 1 + (deed.to ?? 0) : 0] : []), round(breath)];
 
 /** Shows the other player a moment late, so there is always a next position to move toward and nothing jumps. */
 export class Track {
@@ -45,6 +48,10 @@ export class Track {
   onDeed: (deed: Deed) => void = () => {};
   private newest = 0;
   private deeds: { time: number; deed: Deed }[] = [];
+  /** Six in one ring: a deed says who it is for. */
+  crowd = false;
+  /** How far from the middle anybody can be. */
+  ring = RING;
   /** Milliseconds behind the newest news. */
   delay = 110;
 
@@ -58,12 +65,12 @@ export class Track {
     if (![9, 10, 14, 15, 22, 23].includes(s.length) || !Number.isSafeInteger(s[0]) || Math.abs(now - s[0]!) > 3000) return;
     for (const n of s) if (!Number.isFinite(n)) return;
     // A high jump can start on cover and a launch can catch it in the air.
-    if (Math.hypot(s[1]!, s[3]!) > RING + 1 || s[2]! < 0 || s[2]! > 14) return;
+    if (Math.hypot(s[1]!, s[3]!) > this.ring + 1 || s[2]! < 0 || s[2]! > 14) return;
     // Knockback is separate from velocity. Heading can wind up over many turns.
     if (Math.hypot(s[4]!, s[5]!) > 16 || Math.abs(s[6]!) > 10000 || s[7]! < 0 || s[7]! > 0.44 || s[8]! < 0 || s[8]! > 1) return;
     // A miss can go another 2.3 rings past the hero.
-    if (s.length >= 14 && (Math.hypot(s[10]!, s[11]!, s[12]!) > 6 * RING || !Number.isInteger(s[13]) || s[13]! < -1 || s[13]! > AUTO)) return;
-    if (s.length >= 22 && (Math.hypot(s[18]!, s[19]!, s[20]!) > 6 * RING || !Number.isSafeInteger(s[16]))) return;
+    if (s.length >= 14 && (Math.hypot(s[10]!, s[11]!, s[12]!) > 6 * this.ring || !Number.isInteger(s[13]) || s[13]! < -1 || s[13]! > AUTO)) return;
+    if (s.length >= 22 && (Math.hypot(s[18]!, s[19]!, s[20]!) > 6 * this.ring || !Number.isSafeInteger(s[16]))) return;
     const last = this.samples.at(-1);
     if (last && s[0]! <= last[0]!) return;
     this.lag = Math.min(this.lag + 0.5, now - s[0]!);
@@ -73,7 +80,7 @@ export class Track {
     const [seq, kind, word, use, x, y, z, hit] = s.slice(14);
     if (hit === undefined || !Number.isSafeInteger(seq) || seq! <= this.newest || !DEEDS[kind!] || !Number.isSafeInteger(use) || use! < 0) return;
     this.newest = seq!;
-    this.deeds.push({ time: s[0]!, deed: { seq: seq!, kind: DEEDS[kind!]!, word: word!, use: use!, at: new Vector3(x, y, z), hit: hit === 1 } });
+    this.deeds.push({ time: s[0]!, deed: { seq: seq!, kind: DEEDS[kind!]!, word: word!, use: use!, at: new Vector3(x, y, z), hit: this.crowd ? hit > 0 : hit === 1, ...(this.crowd && hit > 0 && { to: hit - 1 }) } });
   }
 
   /** Moves the runner to where the player was `delay` ago. Returns how wide the mouth is open. */

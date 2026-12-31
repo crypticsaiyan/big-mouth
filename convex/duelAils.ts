@@ -3,9 +3,11 @@ import { internalMutation, mutation } from "./_generated/server";
 import { AFTER, dripping, has } from "../shared/reasons";
 import { standsStill, STOP_MS } from "../shared/halt";
 import { LAWS, stands } from "../shared/realm";
-import { manaNow } from "../shared/mana";
+import { manaNow, OPENING_MS } from "../shared/mana";
 import { BURN_MS } from "../shared/pace";
-import { stopTime } from "./lib/bigOnes";
+import { speaker } from "./lib/contenders";
+import { startTicking } from "./lib/aftermath";
+import { openRealm, stopTime } from "./lib/bigOnes";
 import { ailsOf, changeHealth, editPlayer, endRound, fighting, frozen, seated } from "./lib/match";
 import { internal } from "./_generated/api";
 
@@ -24,11 +26,12 @@ export const tick = internalMutation({
     });
     if (fighting(duel, now) && !standsStill(duel.halt, now)) {
       // Both clocks tick together. Apply a survivor's change before a knockout resets the round.
-      if (changes.every((c) => c.lethal)) {
+      if (!duel.rumble && changes.every((c) => c.lethal)) {
         await endRound(ctx, duel, null);
         return ctx.db.patch("duels", duelId, { ticking: false });
       }
       for (const { seat, change } of changes.sort((a, b) => Number(a.lethal) - Number(b.lethal))) {
+        if (!fighting(duel, now)) break;
         if (!change) continue;
         await changeHealth(ctx, duel, seat, change);
         duel = (await ctx.db.get("duels", duelId))!;
@@ -37,6 +40,21 @@ export const tick = internalMutation({
     if (changes.some((c) => c.busy) && fighting(duel, now))
       await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId, round: duel.round });
     else await ctx.db.patch("duels", duelId, { ticking: false });
+  },
+});
+
+/** A rumble has one domain at a time. A broken countdown never takes the arena. */
+export const open = internalMutation({
+  args: { duelId: v.id("duels"), castId: v.id("casts") },
+  handler: async (ctx, { duelId, castId }): Promise<void> => {
+    const duel = await ctx.db.get("duels", duelId);
+    if (!duel?.rumble || !fighting(duel, Date.now())) return;
+    const cast = await ctx.db.get("casts", castId);
+    if (!cast?.goesAt || cast.goesAt > Date.now() || duel.players[cast.seat]!.charge?.cast !== castId) return;
+    const realm = openRealm(cast, cast.goesAt, OPENING_MS);
+    const players = duel.players.map((p, i) => ({ ...p, realm: i === cast.seat ? realm : undefined }));
+    await ctx.db.patch("duels", duelId, { players });
+    await startTicking(ctx, duel);
   },
 });
 
@@ -76,11 +94,11 @@ export const pause = internalMutation({
 
 /** Stop, drop and roll: a roll puts out the fire, but not before it has burned for a moment. Told by the browser of whoever rolled. */
 export const putOut = mutation({
-  args: { duelId: v.id("duels"), me: v.string(), bot: v.boolean(), round: v.optional(v.number()) },
-  handler: async (ctx, { duelId, me, bot, round }) => {
+  args: { duelId: v.id("duels"), me: v.string(), as: v.optional(v.number()), bot: v.boolean(), round: v.optional(v.number()) },
+  handler: async (ctx, { duelId, me, bot, as, round }) => {
     const { duel, seat: mine } = await seated(ctx, duelId, me),
-      seat = bot && duel.bot ? 1 : mine;
-    if ((round !== undefined && round !== duel.round) || !fighting(duel, Date.now()) || frozen(duel, seat)) return;
+      seat = speaker(duel, mine, { bot, as });
+    if (seat < 0 || (round !== undefined && round !== duel.round) || !fighting(duel, Date.now()) || frozen(duel, seat)) return;
     const now = Date.now();
     const ails = ailsOf(duel, seat).map((a) =>
       (a.kind === "burn" || a.kind === "scorch") && !a.doused

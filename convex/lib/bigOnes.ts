@@ -39,8 +39,8 @@ async function meet(ctx: MutationCtx, duel: Doc<"duels">, a: Doc<"casts">, b: Do
  */
 export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<"casts">): Promise<Doc<"duels">> {
   const now = Date.now(),
-    other = 1 - cast.seat,
-    theirs = duel.players[other]!.charge,
+    other = duel.rumble ? -1 : 1 - cast.seat,
+    theirs = duel.players[other]?.charge,
     domain = isDomain(cast.recipe as Recipe);
   const answered = theirs && theirs.at > now ? await ctx.db.get("casts", theirs.cast) : null;
   if (theirs && answered?.worth) {
@@ -58,21 +58,28 @@ export async function countdown(ctx: MutationCtx, duel: Doc<"duels">, cast: Doc<
     return meet(ctx, duel, cast, answered, goesAt);
   }
   // Nobody has to look at two things at once, so the clock waits until the last big one is over.
-  const free = theirs ? theirs.at + (theirs.lull ?? 0) : struggling(duel, now) ? duel.struggle!.at + STRUGGLE.ms + 1200 : 0;
+  const free = duel.rumble
+    ? Math.max(...duel.players.map(({ charge }) => charge ? charge.at + (charge.lull ?? 0) : 0))
+    : theirs ? theirs.at + (theirs.lull ?? 0) : struggling(duel, now) ? duel.struggle!.at + STRUGGLE.ms + 1200 : 0;
   // Nothing big happens while time stands still: whoever is frozen could not get away from it.
   const goesAt = Math.max(now, free, duel.halt?.until ?? 0) + COUNTDOWN_MS;
-  const standing = duel.players[other]!.realm,
+  const standing = duel.players[other]?.realm,
     owner = domain && stands(standing, goesAt) ? await ctx.db.get("casts", standing.cast) : null;
   await ctx.db.patch("casts", cast._id, { goesAt, ...(owner && { clash: owner._id }) });
   duel = await editPlayer(ctx, duel, cast.seat, {
     charge: { cast: cast._id, at: goesAt, hurt: 0, lull: owner ? 0 : lullOf(cast.recipe as Recipe) },
-    ...(domain && !owner && { realm: openRealm(cast, goesAt, OPENING_MS) }),
+    ...(domain && !duel.rumble && !owner && { realm: openRealm(cast, goesAt, OPENING_MS) }),
   });
+  if (domain && duel.rumble) {
+    // Until it actually opens this domain can still be broken, leaving the old one standing.
+    await ctx.scheduler.runAt(goesAt, internal.duelAils.open, { duelId: duel._id, castId: cast._id });
+    return duel;
+  }
   if (owner) return meet(ctx, duel, cast, owner, goesAt);
   if (reasonOf(cast.recipe as Recipe) === "halt") {
     if (!duel.halt || duel.halt.until <= now) return stopTime(ctx, duel, cast, goesAt);
     // Keep the first stop on the clock until both players can move again.
-    await ctx.scheduler.runAt(duel.halt.until, internal.duelAils.nextStop, { duelId: duel._id, castId: cast._id });
+    await ctx.scheduler.runAt(duel.rumble ? goesAt : duel.halt.until, internal.duelAils.nextStop, { duelId: duel._id, castId: cast._id });
     return duel;
   }
   return domain ? startTicking(ctx, duel) : duel;

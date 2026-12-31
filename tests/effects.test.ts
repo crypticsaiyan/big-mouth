@@ -36,7 +36,7 @@ it("judges every step through a hitch and shows the last one once", () => {
   });
   const heard = vi.fn(), particles = { update: vi.fn((_dt: number) => {}) }, arena = { screen: {}, center() {}, stand() {}, carry() {}, update: vi.fn() };
   const game = Object.assign(Object.create(Game.prototype), {
-    hud, hero, runner, arena, cam, stage: { camera }, duel: { me, rival: me, update, present() {} },
+    hud, hero, runner, arena, cam, stage: { camera }, duel: { me, seen: me, rival: me, update, present() {} },
     particles, popups: { update: vi.fn() }, marks: new Marks(), focus: new Vector3(), gaze: new Vector3(),
     time: 0, last: 0, elapsed: 0, motion: 0, sparkTime: 0, popupTime: 0, worldTime: 0, breath: 0, freeze: 0.075, replay() {}, finish() {}, draw() {},
   });

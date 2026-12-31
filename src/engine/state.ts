@@ -4,7 +4,8 @@ import type { Grip } from "../../shared/items";
 import type { Reason } from "../../shared/reasons";
 import type { Recipe } from "../../shared/recipe";
 
-export type Phase = "title" | "intro" | "fight" | "final" | "ko" | "recap" | "lost";
+/** "watch" is the time after your own knockout in a rumble, while the others fight on. */
+export type Phase = "title" | "intro" | "fight" | "final" | "ko" | "watch" | "recap" | "lost";
 /** How to get out of the attack that is coming. */
 export type Escape = "jump" | "dodge" | "roll" | "parry" | "red" | "brace" | null;
 
@@ -116,8 +117,35 @@ export interface DuelHud {
   disputed: boolean;
   rematch: boolean;
   lastWord: string | null;
+  /** Six in one ring. Null in a match between two. `rival` above is then whoever the player goes for right now, or was last. */
+  rumble: RumbleHud | null;
   /** Everything said in this match, by both. Newest last. */
   spent: { key: string; name: string; mine: boolean; hurt: number; final: boolean; worldFirst: boolean }[];
+}
+
+/** One of the six, in the order of their seats. */
+export interface Contender {
+  seat: number;
+  name: string;
+  face: string | null;
+  hp: number;
+  /** Knockouts in this rumble. */
+  kos: number;
+  me: boolean;
+  bot: boolean;
+  /** The player goes for this one right now. */
+  focus: boolean;
+  /** 1 for the winner, 6 for the first one out. Null while standing. */
+  place: number | null;
+}
+export interface RumbleHud {
+  all: readonly Contender[];
+  /** How many still stand. */
+  standing: number;
+  /** Set once the player is out, or has won. */
+  place: number | null;
+  /** Who knocked the player out. Null for a fire, or for leaving. */
+  by: string | null;
 }
 
 const NONE: readonly Reason[] = [];

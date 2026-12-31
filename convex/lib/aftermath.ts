@@ -25,7 +25,7 @@ export async function aftermath(
   duel: Doc<"duels">,
   target: number,
   recipe: Recipe,
-  hit: { first: boolean; spot?: number[] | undefined; small?: boolean },
+  hit: { first: boolean; by?: number; spot?: number[] | undefined; small?: boolean },
 ): Promise<{ after: Partial<After>; left: Doc<"duels"> }> {
   const reason = reasonOf(recipe);
   if (!reason) return { after: {}, left: duel };
@@ -46,16 +46,16 @@ export async function aftermath(
         : boosts.filter((b) => !after.ends?.includes(b.kind));
   const players = duel.players.map((p, i) => {
     if (i === target) return { ...p, ails, boosts: keeps, ...(after.mana && hit.first && gain(duel, i, -after.mana)) };
-    return after.ends === "steal" && hit.first && newest
+    return (i === hit.by || !duel.rumble) && !p.place && after.ends === "steal" && hit.first && newest
       ? { ...p, boosts: [...boostsOf(duel, i).filter((b) => b.kind !== newest.kind), newest] }
       : p;
   });
   if (after.drops && hit.first) {
     const c = await held(ctx, duel, target);
-    if (c) await ctx.db.patch("casts", c._id, { holder: undefined, spot: floorSpot(hit.spot) ?? c.spot });
+    if (c) await ctx.db.patch("casts", c._id, { holder: undefined, spot: floorSpot(hit.spot) ?? c.spot ?? (duel.rumble ? [0, 0] : undefined) });
   }
   const left = { ...duel, players };
-  await ctx.db.patch("duels", duel._id, { players });
+  // changeHealth writes these players with the damage.
   return { after, left: dripping(ails.map((a) => a.kind)) ? await startTicking(ctx, left) : left };
 }
 

@@ -1,8 +1,8 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { blocks } from "../src/engine/looks/blocks/town";
+import { blocks, crowded } from "../src/engine/looks/blocks/town";
 import { Cover } from "../src/engine/world/cover";
-import { SIZE } from "../src/engine/world/size";
+import { CROWDED, grown, SIZE } from "../src/engine/world/size";
 
 const list = blocks(), cover = new Cover(list);
 const spot = (b: (typeof list)[number]) => new Vector3(Math.sin(b.angle) * b.far!, 0, Math.cos(b.angle) * b.far!);
@@ -23,6 +23,38 @@ describe("the arena of bricks", () => {
       expect(spot(a).length() + (a.wide ?? 1.15)).toBeLessThan(SIZE.ring);
       for (const b of list.slice(i + 1)) expect(spot(a).distanceTo(spot(b)) - wide(a) - wide(b)).toBeGreaterThan(0.9);
     });
+  });
+});
+
+describe("the arena for six", () => {
+  const all = crowded(), size = grown(SIZE, CROWDED), wide = (b: (typeof all)[number]) => (b.wide ?? 1.15) + (b.reach ?? 0);
+  it("has more floor for everybody and looks the same from every second place", () => {
+    expect(size.ring ** 2 / SIZE.ring ** 2).toBeGreaterThan(1.7);
+    for (const b of all) {
+      const turned = spot(b).applyAxisAngle(new Vector3(0, 1, 0), (Math.PI * 2) / 3);
+      expect(all.some((o) => o.shape === b.shape && spot(o).distanceTo(turned) < 0.01)).toBe(true);
+    }
+  });
+  it("puts everybody the same distance from a car, a pile and both low bricks", () => {
+    const near = (seat: number) => [...new Set(all.map((b) => b.shape))].map((shape) => Math.min(...all.filter((b) => b.shape === shape).map((b) => spot(b).distanceTo(new Vector3(Math.sin((seat * Math.PI) / 3), 0, Math.cos((seat * Math.PI) / 3)).multiplyScalar(size.corner * 1.35)))));
+    for (let seat = 1; seat < 6; seat++) near(seat).forEach((d, i) => expect(d).toBeCloseTo(near(0)[i]!, 5));
+  });
+  it("leaves the starting places, the last two and the ways between the pieces free", () => {
+    const six = new Cover(blocks(), all);
+    six.widen(true);
+    for (let seat = 0; seat < 6; seat++) expect(six.block(new Vector3(Math.sin((seat * Math.PI) / 3), 0, Math.cos((seat * Math.PI) / 3)).multiplyScalar(size.corner * 1.35), 1.1)).toBe(false);
+    for (const z of [6, -6, SIZE.corner, -SIZE.corner]) expect(six.block(new Vector3(0, 0, z), 1.1)).toBe(false);
+    all.forEach((a, i) => {
+      expect(spot(a).length() + wide(a)).toBeLessThan(size.ring - 1);
+      for (const b of all.slice(i + 1)) expect(spot(a).distanceTo(spot(b)) - wide(a) - wide(b)).toBeGreaterThan(0.9);
+    });
+  });
+  it("goes back to the usual pieces for two", () => {
+    const one = new Cover(blocks(), all), near = new Vector3(0.1, 0, 0), car = spot(all[0]!).add(near), old = spot(list[0]!).add(near);
+    one.widen(true);
+    expect([one.block(car.clone(), 0.45), one.block(old.clone(), 0.45)]).toEqual([true, false]);
+    one.widen(false);
+    expect([one.block(car.clone(), 0.45), one.block(old.clone(), 0.45)]).toEqual([false, true]);
   });
 });
 

@@ -28,6 +28,7 @@ import { quiet, Settings, type Choices } from "./Options";
 import { Practice } from "./Practice";
 import { Lost, Recap } from "./Recap";
 import { Requests } from "./Requests";
+import { RumbleCard, Watch } from "./Rumble";
 import { ThumbPad } from "./ThumbPad";
 import { Title } from "./Title";
 import { HowTo } from "./HowTo";
@@ -90,8 +91,10 @@ export default function Show({ invited }: { /** The code in a link from a friend
   const fighting = hud.phase === "fight" || (hud.phase === "final" && duel?.won !== false);
   // It opens a moment before the bell, so the first word counts, and stays open while somebody lies on the floor.
   const mic = useMic(game, fighting || hud.phase === "intro" || (hud.phase === "ko" && duel?.won === null), (text) => game?.shout(text));
-  const playing = ["intro", "fight", "final", "ko"].includes(hud.phase);
-  useControls(game, fighting, playing, input);
+  const watching = hud.phase === "watch";
+  const playing = watching || ["intro", "fight", "final", "ko"].includes(hud.phase);
+  // A spectator needs the mouse to leave or start another rumble.
+  useControls(game, fighting, playing && !watching, input);
   useAwake(touch && playing);
   const key = useKeyNames();
   const closeBook = useCallback(() => (setReading(false), void focusOn("book")), []);
@@ -221,11 +224,11 @@ export default function Show({ invited }: { /** The code in a link from a friend
   };
 
   /** Against a person leaving means losing, until the last word is all that is left. */
-  const resigns = !!duel && !duel.bot && hud.phase !== "final";
+  const resigns = !!duel && (!!duel.rumble || !duel.bot) && !watching && hud.phase !== "final";
 
   return (
     <div
-      className={`show phase-${hud.phase} ${hud.slow ? "is-slow" : ""}`}
+      className={`show phase-${hud.phase} ${hud.slow ? "is-slow" : ""} ${duel?.rumble ? "is-rumble" : ""}`}
       onClickCapture={(e) => {
         if (playing || !game || !(e.target as Element).closest("button")) return;
         game.sound.unlock();
@@ -250,10 +253,10 @@ export default function Show({ invited }: { /** The code in a link from a friend
           }}
         />
       )}
-      {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onBot={match.invite} onNext={() => duelNow("find")} onCancel={match.leave} />}
+      {hud.phase === "title" && match.lobby && <Lobby lobby={match.lobby} onNext={() => duelNow(match.lobby?.kind === "rumble" ? "rumble" : "find")} onCancel={match.leave} />}
       {asking && (hud.phase === "title" || hud.phase === "recap") && !match.lobby && <Requests onBack={() => (setAsking(false), focusOn("ask"))} />}
       {hud.phase === "title" && learning && !match.lobby && <HowTo touch={touch} keyName={key} onBack={closeHowTo} />}
-      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !picking && !reading && !tuning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onBoss={pickBoss} onDuel={(kind) => first(kind === "host" ? "friend" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
+      {hud.phase === "title" && !dressing && !gate && !asking && !learning && !practising && !picking && !reading && !tuning && !match.lobby && <Title hot={hot} nickname={nickname} ready={!!game} failed={failed} onNickname={setNickname} onBoss={pickBoss} onDuel={(kind) => first(kind === "host" ? "friend" : kind === "rumble" ? "rumble" : "player", () => duelNow(kind))} onCloset={() => setDressing(true)} onAsk={() => setAsking(true)} onHowTo={() => setLearning(true)} onPractice={() => setPractising(true)} onBook={() => setReading(true)} />}
       {hud.phase === "title" && picking && !gate && !match.lobby && <Bosses coming={coming} failed={missing} onPick={(id) => first("boss", () => void start(id))} onBack={closeBosses} />}
       {hud.phase === "title" && tuning && !gate && !match.lobby && <Settings {...choices} onMic={() => (setTuning(false), setGate({ go: () => focusOn("settings"), from: "settings" }))} onBack={closeSettings} />}
       {hud.phase === "title" && practising && !gate && !reading && !match.lobby && <Practice onTrain={() => first("practice", () => duelNow("train"))} onBot={() => first("practice", () => duelNow("bot"))} onBook={() => setReading(true)} onBack={closePractice} />}
@@ -270,9 +273,12 @@ export default function Show({ invited }: { /** The code in a link from a friend
           onShout={(t) => game.shout(t)}
         />
       )}
-      {hud.phase === "recap" && game && duel && !asking && (
-        <DuelCard duel={duel} onNext={() => duelNow("find")} onRematch={() => duelNow("again")} onTitle={toTitle} onAsk={() => setAsking(true)} />
-      )}
+      {watching && duel?.rumble && <Watch rumble={duel.rumble} onNext={() => duelNow("rumble")} onTitle={toTitle} />}
+      {hud.phase === "recap" && game && duel && !asking && (duel.rumble ? (
+        <RumbleCard rumble={duel.rumble} spent={duel.spent} onNext={() => duelNow("rumble")} onTitle={toTitle} onAsk={() => setAsking(true)} />
+      ) : (
+        <DuelCard duel={duel} again={!match.stand} onNext={() => duelNow("find")} onRematch={() => duelNow("again")} onTitle={toTitle} onAsk={() => setAsking(true)} />
+      ))}
       {hud.phase === "recap" && game && !duel && !curtain && <Recap hud={hud} onNext={() => (run.advance("won"), setCurtain(true))} />}
       {curtain && <Finale hud={hud} onAgain={() => void start(hud.bossId)} onOther={toBosses} onTitle={toTitle} />}
       {hud.phase === "lost" && game && (
@@ -283,7 +289,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
           touch={touch} {...choices} keyName={key}
           onBook={training ? () => setReading(true) : null}
           person={resigns}
-          free={duel?.bot ?? false}
+          free={watching || (!!duel?.bot && !duel.rumble)}
           onLeave={resigns ? () => void match.resign() : toTitle}
         />
       )}

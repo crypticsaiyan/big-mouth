@@ -148,6 +148,23 @@ it("detaches a cached tab without forfeiting the seat", async () => {
   expect(convex.mutation.mock.calls.map(([fn]) => getFunctionName(fn))).toEqual(["duels:beat"]);
 });
 
+it("says so when the place in a waiting room is gone, but keeps a result card whose match was cleared away", async () => {
+  for (const [state, times] of [["waiting", 1], ["over", 0]] as const) {
+    let result: object | null = { state, code: "HELLO" }, news = () => {};
+    convex.query.mockResolvedValue(result);
+    convex.mutation.mockResolvedValue(Date.now());
+    convex.watchQuery.mockImplementation((fn) => {
+      const watch = getFunctionName(fn) === "duels:watch";
+      return { onUpdate: (f: () => void) => (watch && (news = f), () => {}), localQueryResult: () => (watch ? result : []) };
+    });
+    const line = (await DuelLine.resume("duel" as Id<"duels">))!, lost = (line.onLost = vi.fn());
+    result = null;
+    news();
+    expect(lost).toHaveBeenCalledTimes(times);
+    line.close(false);
+  }
+});
+
 it("shows a pending rematch only to the rival, until cancel, timeout or acceptance", async () => {
   vi.useFakeTimers();
   const t = convexTest(schema, import.meta.glob("../convex/**/*.ts"));

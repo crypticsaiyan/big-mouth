@@ -8,6 +8,7 @@ Scripts that play the real game in Chrome against `npm run dev`. Each writes pic
 |---|---|
 | `node scripts/duel.mjs <folder>` | A match against the practice bot |
 | `node scripts/pair.mjs <folder>` | Two browsers that find and fight each other |
+| `node scripts/rumble.mjs <folder> 3` | A royal rumble with that many browsers, bots in the other places. `relay`, `phone`, `slow`, `leave` and `reload` make it harder |
 | `node scripts/whole.mjs <folder>` | A whole match with a look away, a reload and a rematch |
 | `node scripts/skill.mjs <folder>` | Parries, dodges and flying, on cue |
 | `node scripts/items.mjs <folder>` | Picking up, aiming, disarming, diving. `solo-items.mjs` does it against a boss |

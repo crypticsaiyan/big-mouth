@@ -5,7 +5,7 @@ import { stud } from "../../gfx/sculpt";
 import { LIGHTS } from "../../gfx/shading/lights";
 import { daylight } from "../../gfx/shading/soft";
 import { NOISE, standing } from "../../world/print";
-import { SIZE } from "../../world/size";
+import { CROWDED, SIZE } from "../../world/size";
 
 /** One stud every half meter. */
 const CELL = 0.5, CELLS = 256, REAL = SIZE.fence - 1.1, TILE = 8;
@@ -29,9 +29,9 @@ const SMILE = [
   ".........LLLLLLLLLLLLLLLL.........",
 ];
 
-/** Color of the brick at a place. */
-function brickAt(i: number, k: number): string {
-  const x = (i + 0.5) * CELL, z = (k + 0.5) * CELL, r = Math.hypot(x, z);
+/** Color of the brick at a place, in a town that has grown `by` so much. */
+function brickAt(i: number, k: number, by: number): string {
+  const x = ((i + 0.5) * CELL) / by, z = ((k + 0.5) * CELL) / by, r = Math.hypot(x, z);
   const row = SMILE[k + 7], c = row?.[i + 17];
   if (c === "L") return PAL.lip;
   if (c === "T") return PAL.tooth;
@@ -50,18 +50,22 @@ function brickAt(i: number, k: number): string {
 }
 
 /** The baseplate. Close to the fight its studs are real, farther out they are drawn. */
-export function baseplate(radius: number): { root: Group; /** Call when the lens has moved. */ watch(lens: PerspectiveCamera, level: number): void } {
+export function baseplate(radius: number): { root: Group; /** Makes everything on it bigger, or as it was. */ widen(on: boolean): void; /** Call when the lens has moved. */ watch(lens: PerspectiveCamera, level: number): void } {
   const data = new Uint8Array(CELLS * CELLS * 4), c = new Color();
-  for (let k = 0; k < CELLS; k++) for (let i = 0; i < CELLS; i++) {
-    const { r, g, b } = c.set(brickAt(i - CELLS / 2, k - CELLS / 2)).convertLinearToSRGB();
-    data.set([r * 255, g * 255, b * 255, 255], (k * CELLS + i) * 4);
-  }
+  const color = (by: number) => {
+    for (let k = 0; k < CELLS; k++) for (let i = 0; i < CELLS; i++) {
+      const { r, g, b } = c.set(brickAt(i - CELLS / 2, k - CELLS / 2, by)).convertLinearToSRGB();
+      data.set([r * 255, g * 255, b * 255, 255], (k * CELLS + i) * 4);
+    }
+  };
+  color(1);
   const map = new DataTexture(data, CELLS, CELLS);
   map.colorSpace = SRGBColorSpace;
   map.magFilter = map.minFilter = NearestFilter;
   map.needsUpdate = true;
 
   const reach = { value: REAL };
+  let real = REAL;
   const paint = (studs: boolean) => {
     const m = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.4 });
     m.onBeforeCompile = (shader) => {
@@ -100,35 +104,50 @@ export function baseplate(radius: number): { root: Group; /** Call when the lens
   floor.receiveShadow = true;
   root.add(floor);
   // The studs lie in square tiles. What is behind the lens is not drawn, and far tiles have fewer corners.
-  const tiles = new Map<string, { at: Vector3; spots: Matrix4[] }>(), n = Math.ceil(REAL / CELL), skin = paint(true);
+  const skin = paint(true);
   // Fewer corners for studs farther away. Each is a little larger, so it is as much too wide at the corners as it is too narrow between them: `off` meters.
   const rounds = [6, 8, 12].map((n) => {
     const flat = Math.cos(Math.PI / n), k = 2 / (1 + flat);
     return { shape: stud(n).clone().scale(k, 1, k), off: 0.168 * (k - 1) };
   });
-  for (let k = -n; k < n; k++) for (let i = -n; i < n; i++) {
-    const x = (i + 0.5) * CELL, z = (k + 0.5) * CELL;
-    if (Math.hypot(x, z) >= REAL) continue;
-    const tx = Math.floor(x / TILE + 0.5), tz = Math.floor(z / TILE + 0.5), name = `${tx},${tz}`;
-    let t = tiles.get(name);
-    if (!t) tiles.set(name, (t = { at: new Vector3(tx * TILE, 0, tz * TILE), spots: [] }));
-    t.spots.push(new Matrix4().makeScale(0.336, 0.056, 0.336).setPosition(x, 0.028, z));
-  }
-  const laid = [...tiles.values()].map(({ at, spots }) => {
-    const mesh = new InstancedMesh(rounds[2]!.shape, skin, spots.length);
-    spots.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.receiveShadow = true;
-    root.add(mesh);
-    return { at, mesh };
-  });
+  const lay = (from: number, to: number) => {
+    const tiles = new Map<string, { at: Vector3; spots: Matrix4[] }>(), n = Math.ceil(to / CELL);
+    for (let k = -n; k < n; k++) for (let i = -n; i < n; i++) {
+      const x = (i + 0.5) * CELL, z = (k + 0.5) * CELL, r = Math.hypot(x, z);
+      if (r < from || r >= to) continue;
+      const tx = Math.floor(x / TILE + 0.5), tz = Math.floor(z / TILE + 0.5), name = `${tx},${tz}`;
+      let t = tiles.get(name);
+      if (!t) tiles.set(name, (t = { at: new Vector3(tx * TILE, 0, tz * TILE), spots: [] }));
+      t.spots.push(new Matrix4().makeScale(0.336, 0.056, 0.336).setPosition(x, 0.028, z));
+    }
+    return [...tiles.values()].map(({ at, spots }) => {
+      const mesh = new InstancedMesh(rounds[2]!.shape, skin, spots.length);
+      spots.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.receiveShadow = true;
+      mesh.renderOrder = floor.renderOrder;
+      root.add(mesh);
+      return { at, mesh };
+    });
+  };
+  const laid = lay(0, REAL);
+  /** The studs that only a bigger ring needs, made the first time. */
+  let more: typeof laid = [];
   return {
     root,
+    widen(on) {
+      if (on && !more.length) more = lay(REAL, REAL * CROWDED);
+      for (const { mesh } of more) mesh.visible = false;
+      real = on ? REAL * CROWDED : REAL;
+      reach.value = real;
+      color(on ? CROWDED : 1);
+      map.needsUpdate = true;
+    },
     watch(lens, level) {
       // Only the plainest pictures have to live with painted ones.
       const flat = level > 2;
       if (flat && reach.value === 0) return;
-      reach.value = flat ? 0 : REAL;
-      for (const { at, mesh } of laid) {
+      reach.value = flat ? 0 : real;
+      for (const { at, mesh } of real > REAL ? [...laid, ...more] : laid) {
         mesh.visible = !flat;
         if (flat) continue;
         const { x, y, z } = lens.position, half = TILE / 2;

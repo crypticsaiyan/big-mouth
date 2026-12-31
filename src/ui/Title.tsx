@@ -13,7 +13,7 @@ interface Props {
   onNickname(name: string): void;
   onBoss(): void;
   /** A match against somebody online, or a private one for a friend. */
-  onDuel(kind: "find" | "host"): void;
+  onDuel(kind: "find" | "rumble" | "host"): void;
   onCloset(): void;
   onAsk(): void;
   onHowTo(): void;
@@ -64,6 +64,7 @@ export function Title({ hot, nickname, ready, failed, onNickname, onBoss, onDuel
       ) : (
         <div className="modes">
           <ModeCard go="player" art="player" name={ready ? "Fight a player" : "Warming up"} tells="Online, no login" ready={ready} onClick={() => onDuel("find")} />
+          <ModeCard go="rumble" art="rumble" name="Royal Rumble" tells="Six in one ring, last one stands" ready={ready} onClick={() => onDuel("rumble")} />
           <ModeCard go="friend" art="friend" name="Fight a friend" tells="Send them a link" ready={ready} onClick={() => onDuel("host")} />
           <ModeCard go="boss" art="show" name="Fight a boss" tells="Choose one of three" ready={ready} onClick={onBoss} />
           <ModeCard go="practice" art="practice" name="Practice" tells="Dummy, or a bot" ready={ready} onClick={onPractice} />

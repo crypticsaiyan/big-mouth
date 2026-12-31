@@ -1,3 +1,4 @@
+import { RUMBLE } from "../../shared/rumble";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
@@ -27,17 +28,17 @@ export async function dropDuel(ctx: MutationCtx, duelId: Id<"duels">): Promise<b
   for (const s of await ctx.db
     .query("seats")
     .withIndex("by_player", (q) => q.eq("duelId", duelId))
-    .take(2))
+    .take(RUMBLE.seats))
     await ctx.db.delete("seats", s._id);
   for (const h of await ctx.db
     .query("heartbeats")
     .withIndex("by_duel", (q) => q.eq("duelId", duelId))
-    .take(2))
+    .take(RUMBLE.seats))
     await ctx.db.delete("heartbeats", h._id);
   for (const s of await ctx.db
     .query("sightings")
     .withIndex("by_duel", (q) => q.eq("duelId", duelId))
-    .take(2))
+    .take(RUMBLE.seats * (RUMBLE.seats - 1)))
     await ctx.db.delete("sightings", s._id);
   await ctx.db.delete("duels", duelId);
   return true;

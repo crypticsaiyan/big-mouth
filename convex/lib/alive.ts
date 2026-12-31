@@ -1,3 +1,4 @@
+import { RUMBLE } from "../../shared/rumble";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
@@ -19,7 +20,7 @@ export async function seen(ctx: MutationCtx, duel: Doc<"duels">): Promise<number
   const rows = await ctx.db
     .query("heartbeats")
     .withIndex("by_duel", (q) => q.eq("duelId", duel._id))
-    .take(2);
+    .take(RUMBLE.seats);
   const at = duel.players.map((p, seat) => Math.max(p.seenAt, rows.find((r) => r.seat === seat)?.at ?? 0));
   return duel.bot ? at.map(() => at[0]!) : at;
 }

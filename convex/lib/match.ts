@@ -9,19 +9,17 @@ import { AFTER, bite, has } from "../../shared/reasons";
 import { REALM, stands } from "../../shared/realm";
 import { STRUGGLE } from "../../shared/struggle";
 import type { Recipe } from "../../shared/recipe";
+import { RUMBLE } from "../../shared/rumble";
+import { byBot } from "./contenders";
+import { knockout } from "./knockout";
 import { limits } from "../limits";
 
 /** The practice bot has no connection of its own. */
-export const seatOf = (duel: Doc<"duels"> | null, me: string) => (duel && me !== "bot" ? duel.players.findIndex((p) => p.key === me) : -1);
+export const seatOf = (duel: Doc<"duels"> | null, me: string) => duel ? duel.players.findIndex((p, i) => p.key === me && !byBot(duel, i)) : -1;
 
 /** The same from a row that never changes, for subscriptions. See `seats` in schema.ts. */
-export const seatFor = async (ctx: Pick<QueryCtx, "db">, duelId: Id<"duels">, me: string): Promise<number> =>
-  (
-    await ctx.db
-      .query("seats")
-      .withIndex("by_player", (q) => q.eq("duelId", duelId).eq("key", me))
-      .unique()
-  )?.seat ?? -1;
+export const seatFor = (ctx: Pick<QueryCtx, "db">, duelId: Id<"duels">, me: string) =>
+  ctx.db.query("seats").withIndex("by_player", (q) => q.eq("duelId", duelId).eq("key", me)).unique();
 
 /** A round has no time limit. It runs until somebody is knocked out or leaves. */
 export const fighting = (duel: Doc<"duels">, now: number) => duel.state === "live" && now >= duel.since;
@@ -69,7 +67,7 @@ export const damageShare = (duel: Doc<"duels">, seat: number, recipe: Recipe): n
     recipe,
     boostsOf(duel, seat).map((b) => b.kind),
     ailsOf(duel, seat).map((a) => a.kind),
-  ) * (stands(duel.players[seat]!.realm, Date.now()) ? REALM.takes : 1);
+  ) * (stands(duel.players[seat]!.realm, Date.now()) ? REALM.takes : 1) * (duel.rumble ? RUMBLE.takes : 1);
 
 export async function editPlayer(
   ctx: MutationCtx,
@@ -106,7 +104,7 @@ export const unstop = (duel: Doc<"duels">, cast: Id<"casts">) =>
   duel.halt?.cast === cast ? { halt: undefined, idle: (duel.idle ?? 0) - STOP_MS } : {};
 
 /** Somebody was hurt while a big attack counted down. Enough of that breaks it, and the mana goes to whoever did it. */
-async function strain(ctx: MutationCtx, duel: Doc<"duels">, seat: number, lost: number): Promise<Doc<"duels">> {
+async function strain(ctx: MutationCtx, duel: Doc<"duels">, seat: number, lost: number, attacker: number): Promise<Doc<"duels">> {
   const { charge } = duel.players[seat]!;
   if (!charge || lost <= 0 || Date.now() >= charge.at) return duel;
   const hurt = charge.hurt + lost;
@@ -116,13 +114,13 @@ async function strain(ctx: MutationCtx, duel: Doc<"duels">, seat: number, lost: 
   const players = duel.players.map((p, i) =>
     i === seat
       ? { ...p, charge: undefined, ...(p.realm?.cast === charge.cast && { realm: undefined }) }
-      : { ...p, ...gain(duel, i, MANA.broke, HYPE.broke) },
+      : i === attacker ? { ...p, ...gain(duel, i, MANA.broke, HYPE.broke) } : p,
   );
   return { ...duel, ...unstop(duel, charge.cast), ...(meets && { struggle: undefined }), players };
 }
 
 /** The owner of a domain was hurt inside it. Enough of that and the place falls apart. */
-function crack(duel: Doc<"duels">, seat: number, lost: number): Doc<"duels"> {
+function crack(duel: Doc<"duels">, seat: number, lost: number, attacker: number): Doc<"duels"> {
   const { realm } = duel.players[seat]!;
   if (!stands(realm, Date.now()) || lost <= 0) return duel;
   const hurt = realm.hurt + lost,
@@ -132,7 +130,7 @@ function crack(duel: Doc<"duels">, seat: number, lost: number): Doc<"duels"> {
     players: duel.players.map((p, i) =>
       i === seat
         ? { ...p, realm: broken ? undefined : { ...realm, hurt } }
-        : broken
+        : broken && i === attacker
           ? { ...p, ...gain(duel, i, REALM.mana, HYPE.broke) }
           : p,
     ),
@@ -178,7 +176,16 @@ export async function endRound(ctx: MutationCtx, duel: Doc<"duels">, winner: num
 }
 
 /** Changes somebody's health. Zero ends the round. `weight` is how much it counts against a countdown. `back` is what the other one gets or loses by it, which knocks nobody out. */
-export async function changeHealth(ctx: MutationCtx, duel: Doc<"duels">, seat: number, by: number, back = 0, weight = 1): Promise<void> {
+export async function changeHealth(
+  ctx: MutationCtx,
+  duel: Doc<"duels">,
+  seat: number,
+  by: number,
+  { attacker = duel.rumble ? -1 : 1 - seat, back = 0, weight = 1, spot }: {
+    attacker?: number; back?: number; weight?: number; spot?: number[];
+  } = {},
+): Promise<void> {
+  if (duel.players[seat]!.place) return;
   // Poison lets nothing heal.
   if (
     by > 0 &&
@@ -188,22 +195,31 @@ export async function changeHealth(ctx: MutationCtx, duel: Doc<"duels">, seat: n
     )
   )
     by = 0;
-  duel = crack(await strain(ctx, duel, seat, -by * weight), seat, -by);
+  // A knockout cancels a countdown without paying a second prize for breaking it.
+  if (!duel.rumble || duel.players[seat]!.hp + by > 0)
+    duel = crack(await strain(ctx, duel, seat, -by * weight, attacker), seat, -by, attacker);
   // Vampire teeth do not work through poison either.
   if (
     back > 0 &&
     has(
-      ailsOf(duel, 1 - seat).map((a) => a.kind),
+      ailsOf(duel, attacker).map((a) => a.kind),
       "sick",
     )
   )
     back = 0;
   const { hp: had } = duel.players[seat]!,
     hp = Math.max(0, Math.min(FULL, had + by));
-  const players = duel.players.map((p, i) => ({
-    ...p,
-    ...(i === seat ? { hp } : { hp: Math.max(1, Math.min(FULL, p.hp + back)), hype: cheer(p.hype ?? CALM, (had - hp) * HYPE.hurt) }),
-  }));
+  const drop = floorSpot(spot);
+  const players = duel.players.map((p, i) => {
+    if (i === seat) return {
+      ...p, hp,
+      ...(duel.rumble && drop && { spot: drop }),
+      ...(duel.rumble && attacker >= 0 && hp < had && { credit: { seat: attacker, at: Date.now() } }),
+    };
+    if (i !== attacker || p.place) return p;
+    return { ...p, hp: Math.max(1, Math.min(FULL, p.hp + back)), hype: cheer(p.hype ?? CALM, (had - hp) * HYPE.hurt) };
+  });
+  if (!hp && duel.rumble) return void (await knockout(ctx, { ...duel, players }, [seat]));
   if (hp > 0) await ctx.db.patch("duels", duel._id, { players, struggle: duel.struggle, halt: duel.halt, idle: duel.idle });
   else await endRound(ctx, { ...duel, players }, 1 - seat);
 }

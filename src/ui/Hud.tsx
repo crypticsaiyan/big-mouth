@@ -134,7 +134,7 @@ export function Hud({ store, nickname, voice = false, touch = false }: { store: 
   const live = hud.phase === "fight" || hud.phase === "final";
   return (
     <>
-      {hud.duel && (live || hud.phase === "intro" || (hud.phase === "ko" && hud.duel.won === null)) && <Versus store={store} hud={hud} duel={hud.duel} nickname={nickname} />}
+      {hud.duel && (live || hud.phase === "watch" || hud.phase === "intro" || (hud.phase === "ko" && hud.duel.won === null)) && <Versus store={store} hud={hud} duel={hud.duel} nickname={nickname} />}
       {live && !hud.duel && (
         <>
           <div className="plate plate-you">
@@ -169,7 +169,7 @@ export function Hud({ store, nickname, voice = false, touch = false }: { store: 
         <div className={`jump-hint ${hud.escape === "brace" ? "jump-hint-sure" : ""}`}>{hud.escape === "jump" ? <>Jump <kbd>Space</kbd></> : hud.escape === "roll" ? <>Roll <kbd>Shift</kbd></> : hud.escape === "parry" ? <>Parry <kbd>F</kbd></> : hud.escape === "red" ? <>Get out of the red</> : hud.escape === "brace" ? <>No dodging! Parry <kbd>F</kbd></> : <>Get out of the way</>}</div>
       )}
       {live && !hud.locked && <i key={hud.hit} className={`cross ${hud.duel ? "" : "cross-low"} ${hud.hit ? "cross-hit" : ""}`} aria-hidden="true" />}
-      {hud.charge && hud.phase === "fight" && <Countdown charge={hud.charge} solo={!hud.duel} answer={hud.hype.ready} />}
+      {hud.charge && hud.phase === "fight" && <Countdown charge={hud.charge} solo={!hud.duel} answer={!hud.duel?.rumble && hud.hype.ready} />}
       {live && <Contest store={store} voice={voice} touch={touch} />}
       {hud.stopped && live && (
         <div className={`stopped ${hud.stopped.mine ? "" : "stopped-out"}`} role="alert">

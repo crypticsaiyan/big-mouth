@@ -4,6 +4,7 @@ import { BOOST, BOOST_WORDS, boostRecipe } from "../../../shared/boosts";
 import { isQuiet, FULL, LAST_WORD_MS, READY_MS, RIPOSTE } from "../../../shared/duel";
 import { halted, standsStill } from "../../../shared/halt";
 import { CALM, filled, HYPE, unlocked, type Hype } from "../../../shared/hype";
+import { ordinal, RUMBLE } from "../../../shared/rumble";
 import { cleanShout, findRepeat, ideaKey, titleOf } from "../../../shared/idea";
 import { itemOf } from "../../../shared/items";
 import { BREAK, costOf, MANA, manaNow } from "../../../shared/mana";
@@ -22,7 +23,7 @@ import { sightOf } from "../aim";
 import { inside } from "../camera";
 import { Turf, type Ground } from "../fx/turf";
 import { ELEMENT_COLOR, P } from "../gfx/palette";
-import type { DuelHud, Fever } from "../state";
+import type { DuelHud, Fever, RumbleHud } from "../state";
 import { performAttack, type ActWorld } from "../weapons/attacks";
 import { inZone, playLive, type Field, type Zone } from "../weapons/live";
 import { playOf, PLAYS } from "../weapons/moves/plays";
@@ -32,8 +33,8 @@ import { SIZE } from "../world/size";
 import { Bot, IDEAS } from "./bot";
 import { leadOf, savedLevel } from "./level";
 import { Brawl } from "./brawl";
-import { Fighter, HELD, type Act } from "./fighter";
-import { Ring, RING } from "./ring";
+import { Fighter, HELD, tollOf, type Act } from "./fighter";
+import { Ring } from "./ring";
 import { Clash } from "./struggle";
 import { AUTO, sampleOf, Track, type Aim } from "./track";
 import type { Studio } from "./studio";
@@ -55,16 +56,31 @@ const GRACE = 0.25;
 const dice = (id: string, sides: number) => [...id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % sides;
 const fromLens = (s: Studio, x: number, z: number) => Math.hypot(s.stage.camera.position.x - x, s.stage.camera.position.z - z);
 
+/** Seconds that a body stays on the floor of a rumble before it is carried away. */
+const CARRIED = 3.4;
+/** Seconds in which the player sees themselves fall, before they watch the others. */
+const FALLEN = 2;
+
 /**
  * One match between two people, played by both browsers at once. The server says who said what and how healthy
  * everybody is. Each browser moves its own fighter and judges what hits that fighter, because that is where a dodge
  * happens. The other fighter is a picture of what the other browser reports.
+ *
+ * A royal rumble is the same with six in one ring (shared/rumble.ts): everybody can hurt everybody, whoever is knocked
+ * out watches the rest, and the bots are played by the browser of one of the people, the keeper.
  */
 export class Duel {
   readonly me: Fighter;
-  readonly rival: Fighter;
-  readonly track = new Track();
-  private readonly bot: Bot | null;
+  /** Whoever I go for. In a rumble that changes, and after my own knockout it is whoever the one I watch goes for. */
+  rival: Fighter;
+  /** Everybody, by seat. */
+  readonly all: readonly Fighter[];
+  /** Whoever the lens follows: me, until I am knocked out. */
+  seen: Fighter;
+  /** What the other browsers say about their fighters. */
+  private readonly tracks: ReadonlyMap<Fighter, Track>;
+  /** A mind for every bot. Only one browser uses them, see `owns`. */
+  private readonly bots: ReadonlyMap<Fighter, Bot>;
   private readonly ring: Ring;
   private readonly brawl: Brawl;
   /** Where I point. */
@@ -81,7 +97,7 @@ export class Duel {
   private endedFor = 0;
   /** Health lost here that the server has not confirmed yet. */
   private pending = 0;
-  private faces: { rival: string | null } = { rival: null };
+  private faces: (string | null)[] = [];
   private coached = 0;
   /** The next word of the player, said while the last one was still busy. */
   private waiting: string | null = null;
@@ -90,11 +106,11 @@ export class Duel {
   /** Two big ones pushing against each other, and how hard this browser has pushed for each fighter. */
   private clash: { at: number; view: Clash; mine: number; bot: number; count: number; sent: number } | null = null;
   /** Boosts the server knows of, so one that was stolen shows up on the thief. */
-  private seen = new Map<string, number>();
-  private doused = 0;
+  private lent = new Map<string, number>();
+  private doused = new Map<Fighter, number>();
   private litter: Act[] = [];
-  /** What I saw land on the other player. Nobody needs one against the bot. */
-  private readonly witness: Witness | null;
+  /** What I saw land on each of the other people. Nobody needs one against a bot. */
+  private readonly witnesses: ReadonlyMap<Fighter, Witness>;
   /** The countdowns that are on right now. */
   private omens = new Map<Fighter, { id: string; omen: Omen }>();
   /** Attacks on their way back to whoever sent them. */
@@ -102,56 +118,103 @@ export class Duel {
   private timers?: Set<ReturnType<typeof setTimeout>>;
   private disposed = false;
 
-  constructor(private s: Studio, private line: Line, private score: Score, hero: Hero, runner: Runner, other: Hero, private ids: () => number) {
-    const { players, seat, bot } = score;
+  /** `others` are the bodies of everybody else, in the order of their seats. */
+  constructor(private s: Studio, private line: Line, private score: Score, hero: Hero, runner: Runner, others: readonly Hero[], private ids: () => number) {
+    const { players, seat, bot, rumble } = score;
     this.startingKeys = new Set(score.usedKeys);
-    this.me = new Fighter(seat, players[seat]!.nickname, hero, runner, s, () => this.badges());
-    this.rival = new Fighter(1 - seat, players[1 - seat]!.nickname, other, new Runner(other), s, () => this.badges());
-    hero.rival = false;
-    other.rival = true;
-    this.bot = bot ? new Bot(savedLevel()) : null;
-    this.ring = new Ring(this.rival.name);
-    this.turf = new Turf(s);
-    this.witness = bot ? null : new Witness(line, this.rival, () => this.track.silence(line.now()));
-    this.brawl = new Brawl(s, line, {
-      me: this.me, rival: this.rival, bot, owns: this.owns, aim: this.aimOf, known: this.known, hurt: this.hurt, number: this.number, toll: this.toll, perfect: this.perfect, count: this.counted, ache: this.ache, share: this.share, saw: (...sight) => this.witness?.saw(...sight), excuse: (deed) => this.witness?.excuse(deed), renumber: (from, to) => this.witness?.renumber(from, to), knuckles: (by) => knuckles(this.realm(by), line.now()),
-      live: (by) => this.live && !this.locked && (!by || by !== this.stoppedOne),
+    s.arena.widen(rumble);
+    const { ring } = (s.cam.size = s.arena.size);
+    const bodies = [...others];
+    this.all = players.map((p, i) => {
+      const body = i === seat ? hero : bodies.shift()!;
+      body.rival = i !== seat;
+      return new Fighter(i, p.nickname, body, i === seat ? runner : new Runner(body), s, () => this.badges());
     });
-    this.track.onDeed = (deed) => this.brawl.play(this.rival, deed);
-    for (const f of [this.me, this.rival]) {
+    this.me = this.seen = this.all[seat]!;
+    const rest = this.all.filter((f) => f !== this.me);
+    // Everybody starts with whoever stands across.
+    for (const f of this.all) f.foe = this.all[(f.seat + this.all.length / 2) % this.all.length]!;
+    this.rival = this.me.foe;
+    this.bots = new Map(rest.filter((f) => bot || players[f.seat]!.level).map((f) => [f, new Bot(players[f.seat]!.level ?? savedLevel(), rumble ? 1.7 : 1)]));
+    this.tracks = new Map((rumble || !bot ? rest : []).map((f) => {
+      const track = new Track();
+      track.crowd = rumble;
+      track.ring = ring;
+      track.onDeed = (deed) => this.brawl.play(f, deed);
+      return [f, track];
+    }));
+    this.ring = new Ring(new Map(rest.map((f) => [f.seat, f.name])), ring);
+    this.turf = new Turf(s);
+    this.witnesses = new Map(rest.filter((f) => rumble || !this.bots.has(f)).map((f) => [f, new Witness({ saw: (casts, fists) => line.saw(f.seat, casts, fists) }, f, () => this.tracks.get(f)!.silence(line.now()))]));
+    this.brawl = new Brawl(s, line, {
+      me: this.me, crowd: rumble, foes: this.foes, of: this.of, owns: this.owns, aim: this.aimOf, known: this.known, hurt: this.hurt, number: this.number, toll: this.toll, perfect: this.perfect, count: this.counted, ache: this.ache, share: this.share, close: this.involves,
+      saw: (foe, ...sight) => this.watched(foe)?.saw(...sight), excuse: (foe, deed) => this.witnesses.get(foe)?.excuse(deed), renumber: (from, to) => this.witnesses.forEach((w) => w.renumber(from, to)), knuckles: (by) => knuckles(this.realm(by), line.now()),
+      live: (by) => this.live && !this.locked && (!by || !this.stopped(by)),
+    });
+    for (const f of this.all) {
       f.letFall = (word, weapon) => this.brawl.catch(word, weapon, f);
       f.carried = () => [this.brawl.things.held(f)?.model.root].filter((o) => o !== undefined);
       f.boosts.moves = this.owns(f);
+      f.runner.edge = ring;
     }
     s.stage.scene.add(this.ring.root);
-    this.me.runner.edge = this.rival.runner.edge = RING;
     s.cam.snug = true;
     s.cam.locked = !s.cam.held;
     s.arena.cover.reset();
-    this.me.corner();
-    this.rival.corner();
+    for (const f of this.all) f.corner(this.all.length);
+    // Back after a reload: whoever is out already stays out.
+    for (const f of this.all) if (rumble && (players[f.seat]!.place ?? 1) > 1) {
+      if (score.state === "live" || f !== this.loser) this.carryOff(f);
+      else f.out = f.down = true;
+    }
+    if (this.me.out) this.watch();
     s.hud.set({ phase: "intro", hp: FULL, bossHp: FULL, bossHpMax: FULL, breath: 1, shield: 0, busy: null, used: [], timeLeft: null, bossLine: null, banner: null, escape: null, caught: null, anger: 0, cut: null });
     this.tell({ spent: [], won: null });
     this.opening();
   }
 
-  /** Pictures for the health plates, taken by the game before the first bell. */
-  portraits(rival: string | null): void {
-    this.faces.rival = rival;
+  /** Pictures for the health plates by seat, taken by the game before the first bell. */
+  portraits(faces: (string | null)[]): void {
+    this.faces = faces;
     this.tell({});
+  }
+
+  /** News of a fighter from another browser. `foe` is the seat it goes for, `delay` how far behind the picture stays. */
+  heard(seat: number, foe: number, sample: number[], delay: number): void {
+    const f = this.all[seat], track = f && this.tracks.get(f);
+    if (!track || this.owns(f)) return;
+    track.delay = delay;
+    track.push(sample, this.line.now());
+    if (this.score.rumble && foe !== seat && this.all[foe]) f.foe = this.all[foe];
   }
 
   private tell(patch: Partial<DuelHud>): void {
     const { players, bot, training, round, winner, walkover, disputed, lastWord, seat } = this.score;
     const old = this.s.hud.get().duel;
-    const name = this.rival.name, kos = players[1 - seat]!.kos, face = this.faces.rival;
+    const name = this.rival.name, { kos } = players[this.rival.seat]!, face = this.faces[this.rival.seat] ?? null;
     const rival = old?.rival.name === name && old.rival.kos === kos && old.rival.face === face ? old.rival : { name, kos, face };
     this.s.hud.set({
       duel: {
         spent: old?.spent ?? [], won: winner === null ? null : winner === seat, count: old?.count ?? 0, ...patch,
-        bot, training, round, walkover, disputed, lastWord, rematch: this.score.rematch, mine: players[seat]!.kos, rival,
+        bot, training, round, walkover, disputed, lastWord, rematch: this.score.rematch, mine: players[seat]!.kos, rival, rumble: this.crowd(),
       },
     });
+  }
+
+  /** The list of all six, for the edge of the screen. */
+  private crowd(): RumbleHud | null {
+    const { rumble, players, seat, winner } = this.score;
+    if (!rumble) return null;
+    const mine = players[seat]!;
+    return {
+      all: this.all.map((f) => {
+        const p = players[f.seat]!;
+        return { seat: f.seat, name: f.name, face: f === this.me ? this.s.hud.get().face : (this.faces[f.seat] ?? null), hp: p.place && p.place > 1 ? 0 : p.hp, kos: p.kos, me: f === this.me, bot: p.level !== null, focus: f === this.rival && f !== this.me, place: p.place };
+      }),
+      standing: players.filter((p) => !p.place || p.place === 1).length,
+      place: winner === seat ? 1 : mine.place,
+      by: mine.by === null || mine.by === seat ? null : (this.all[mine.by]?.name ?? null),
+    };
   }
 
   /** Tells the health plates who is how strong. */
@@ -159,9 +222,29 @@ export class Duel {
     this.s.hud.set({ boosts: this.me?.boosts.chips ?? [], rivalBoosts: this.rival?.boosts.chips ?? [] });
   }
 
-  private owns = (f: Fighter): boolean => f === this.me || this.bot !== null;
-  private other = (f: Fighter): Fighter => (f === this.me ? this.rival : this.me);
-  private of = (seat: number): Fighter => (seat === this.me.seat ? this.me : this.rival);
+  /** Does this browser move that fighter? Its own, and the bots, unless somebody else keeps them. */
+  /** Nobody needs a witness for bodies that live in this browser. The bots of a rumble can move here when their keeper leaves. */
+  private watched = (foe: Fighter): Witness | undefined => (this.owns(foe) ? undefined : this.witnesses.get(foe));
+  private owns = (f: Fighter): boolean => f === this.me || (this.bots.has(f) && (!this.score.rumble || this.score.keeper === this.me.seat));
+  private other = (f: Fighter): Fighter => f.foe;
+  private of = (seat: number): Fighter => this.all[seat]!;
+  /** Everybody whom `f` can hurt. */
+  private foes = (f: Fighter): readonly Fighter[] => (this.score.rumble ? this.all.filter((x) => x !== f && !x.out) : [f.foe]);
+  private get standing(): readonly Fighter[] {
+    return this.score.rumble ? this.all.filter((f) => !f.out) : this.all;
+  }
+  /** What five others do to each other must not shake the picture of whoever is busy elsewhere. */
+  private involves = (a: Fighter, b: Fighter = a): boolean => !this.score.rumble || a === this.seen || b === this.seen;
+
+  /** From now on I go for this one, and the plates tell about them. */
+  private turnTo(f: Fighter): void {
+    if (f === this.rival) return;
+    this.rival = f;
+    if (!this.me.out) this.me.foe = f;
+    this.badges();
+    this.s.hud.set({ bossHp: this.score.players[f.seat]!.hp, rivalAils: f.ails, rivalHype: this.fever(f) });
+    this.tell({});
+  }
 
   /* ---------------- news from the server ---------------- */
 
@@ -175,13 +258,14 @@ export class Duel {
     if (score.round !== old.round && score.state === "live") this.roundOver(old, score);
     const mine = this.lying?.mine ?? score.players[score.seat]!.hp;
     if (!this.owing || score.round !== old.round) this.s.hud.set({ hp: mine });
-    const theirs = score.players[1 - score.seat]!.hp, lost = old.players[1 - score.seat]!.hp - theirs;
+    const foe = this.rival.seat, theirs = score.players[foe]!.hp, lost = old.players[foe]!.hp - theirs;
     this.s.hud.set({ bossHp: this.lying?.theirs ?? theirs });
-    if (lost > 0 && score.round === old.round) this.number(this.rival, -this.brawl.counted(lost));
+    if (score.rumble) this.falls(old, score);
+    else if (lost > 0 && score.round === old.round) this.number(this.rival, -this.brawl.counted(lost, this.rival));
     // The dummy gets up at once, so it is told in a word.
     if (score.training && lost < -30) {
       this.s.popups.add("Knocked out!", this.rival.base(new Vector3()).setY(3), P.bulb, 0.7, 1.6, 1);
-      this.ring.hush(1300);
+      this.ring.hush(this.rival.seat, 1300);
       this.s.arena.crowd.cheer(1);
     }
     if (score.state === "final" && (!this.synced || old.state === "live")) this.lastCall(old, score);
@@ -189,10 +273,101 @@ export class Duel {
     if (score.state === "over" && old.state !== "over") {
       this.ending = "waiting";
       this.endedFor = 0;
-      if (old.state === "live" && !score.walkover) this.lastCall(old, score);
+      // Nobody waits for the last word of a bot.
+      if (old.state === "live" && !score.walkover && !score.rumble) this.lastCall(old, score);
       else if (this.live) this.stop();
     }
     this.tell({});
+  }
+
+  /** News of a rumble: what the others lost, and who is out. */
+  private falls(old: Score, score: Score): void {
+    for (const f of this.all) {
+      const p = score.players[f.seat]!, was = old.players[f.seat]!;
+      f.boosts.moves = this.owns(f);
+      if (was.hp > p.hp && !this.owns(f)) this.number(f, -this.brawl.counted(was.hp - p.hp, f));
+      // When the last person falls the match is over, and the bots that still stand get their places without falling.
+      if (p.place === null || p.place === 1 || f.out || f.down || (score.state === "over" && this.bots.has(f) && f.seat !== score.last)) continue;
+      this.knockedOut(f, p.by === null || p.by === f.seat ? null : this.of(p.by));
+    }
+  }
+
+  /** One less. */
+  private knockedOut(who: Fighter, by: Fighter | null): void {
+    const { place } = this.score.players[who.seat]!, { hud, sound, arena, popups, particles } = this.s, left = this.score.players.filter((p) => !p.place).length;
+    this.brawl.leave(who);
+    this.omens.get(who)?.omen.end();
+    this.omens.delete(who);
+    who.drop();
+    who.boosts.clear();
+    who.ails = [];
+    if (by) who.foe = by;
+    who.out = true;
+    who.gone = 0;
+    arena.screen.show({ kind: "word", word: `${who.name} is out!`, note: left > 1 ? `${left} left` : "The last one", tone: P.bulb });
+    // The last one to fall gets a scene. Before a last word `lastCall` plays it.
+    if (this.score.state === "final" && who === this.loser) return;
+    if (this.score.state === "over" && who !== this.me) return this.fall(who, "Knocked out");
+    if (who === this.me) {
+      this.waiting = null;
+      this.fall(who, "You are out", by ? `${ordinal(place!)} of ${this.all.length}. ${by.name} got you.` : `${ordinal(place!)} of ${this.all.length}.`);
+      hud.set({ phase: "ko", busy: null, escape: null, edge: false, hp: 0, held: null, near: null });
+      return;
+    }
+    this.topple(who);
+    const mine = by === this.me;
+    this.s.banner(mine ? "You knocked out" : `${by ? by.name : "Something"} knocked out`, who.name, mine ? P.bulb : P.rust, mine ? `${RUMBLE.prize} health for you. ${left} left.` : `${left} left.`, !mine);
+    popups.add("Knocked out!", who.base(new Vector3()).setY(who.runner.at.y + 2.8), P.bulb, 0.7, 1.6, 1);
+    if (mine) {
+      particles.confetti(this.me.base(new Vector3()).setY(5), 30);
+      sound.cheer(1.3);
+      this.s.slowDown(0.4, 0.35);
+    }
+    arena.crowd.cheer(mine ? 1 : 0.6);
+    this.retarget();
+  }
+
+  /** The body goes down without a scene. */
+  private topple(who: Fighter): void {
+    who.down = true;
+    who.hero.rig.play(heroClips.knockout);
+    this.s.particles.explode(who.base(new Vector3()).add(new Vector3(0, 1.2, 0)), 1.2, P.bulb, 0.6);
+    this.s.sound.hit("metal", this.involves(who, who.foe) ? 1 : 0.5);
+    if (!this.owns(who)) return;
+    who.runner.knock(who.foe.runner.at, 13);
+    who.runner.launch(5.6);
+  }
+
+  /** Nobody trips over a body. After a moment it is gone. */
+  private carryOff(f: Fighter): void {
+    f.out = f.down = true;
+    f.gone = CARRIED + 1;
+    f.hero.root.visible = false;
+  }
+
+  /** Whoever went for somebody who is out needs another one. */
+  private retarget(): void {
+    for (const f of this.standing) if (f.foe.out) f.foe = this.nearest(f) ?? f.foe;
+    if (this.seen.out && this.seen !== this.me) this.watch();
+    this.turnTo(this.seen.foe);
+  }
+  private nearest(f: Fighter): Fighter | null {
+    const { at } = f.runner;
+    return this.foes(f).reduce<Fighter | null>((a, b) => (!a || b.runner.at.distanceTo(at) < a.runner.at.distanceTo(at) ? b : a), null);
+  }
+
+  /** The player is out. The lens goes to whoever did it, or to whoever still stands. */
+  private watch(): void {
+    const { standing, seen } = this, next = !seen.foe.out && seen.foe !== this.me ? seen.foe : (this.nearest(seen) ?? standing[0]);
+    if (!next) return;
+    this.seen = next;
+    this.s.cam.locked = true;
+    this.s.cam.face(next.runner.heading);
+    if (this.score.state === "live") {
+      this.s.cam.release();
+      this.s.hud.set({ phase: "watch" });
+    }
+    this.turnTo(next.foe);
   }
 
   words(list: readonly Word[]): void {
@@ -225,17 +400,30 @@ export class Duel {
       else by.queue = by.queue.map((q) => (q.id === w.id ? w : q));
       if (by.act?.word.id === w.id) by.act.word = w;
       // Their browser judged the hit, so the number appears when their news arrives.
-      const change = w.landed - (old?.landed ?? 0);
-      if (old && change && !w.clash && !this.owns(this.struck(w))) {
-        this.number(this.struck(w), change);
-        if (change < 0 && !old.landed && w.holder === null && !w.outcome) this.label(this.struck(w), w.recipe!);
-        if (change < 0) this.toll(this.other(this.struck(w)), this.struck(w), -change, w.recipe!);
+      if (old && w.fates) {
+        const dealer = w.holder === null ? by : this.of(w.holder);
+        w.fates.forEach((fate, seat) => {
+          const f = this.of(seat), was = old.fates?.[seat] ?? { landed: 0, outcome: null }, change = fate.landed - was.landed;
+          if (this.owns(f)) return;
+          if (change && this.involves(f, dealer)) {
+            this.number(f, change);
+            if (change < 0 && !was.landed && w.holder === null && !fate.outcome) this.label(f, w.recipe!);
+          }
+          if (change < 0 && f !== dealer) this.toll(dealer, f, -change, w.recipe!);
+          if (was.outcome || !fate.outcome || f.out) return;
+          if (fate.outcome === "parry") this.riposte(by, f, w, this.actOf(w, by));
+          else if (this.involves(f, dealer)) this.s.popups.add("Perfect dodge", f.base(new Vector3()).setY(2.6), P.bulb, 0.5, 1.2, 1);
+        });
+      } else if (old) {
+        const change = w.landed - old.landed;
+        if (change && !w.clash && !this.owns(this.struck(w))) {
+          this.number(this.struck(w), change);
+          if (change < 0 && !old.landed && w.holder === null && !w.outcome) this.label(this.struck(w), w.recipe!);
+          if (change < 0) this.toll(this.other(this.struck(w)), this.struck(w), -change, w.recipe!);
+        }
+        if (w.outcome === "parry" && !old.outcome && !this.owns(this.struck(w))) this.riposte(by, this.other(by), w, this.actOf(w, by));
+        if (w.outcome === "dodge" && !old.outcome && !this.owns(this.struck(w))) this.s.popups.add("Perfect dodge", this.struck(w).base(new Vector3()).setY(2.6), P.bulb, 0.5, 1.2, 1);
       }
-      if (w.outcome === "parry" && old && !old.outcome && !this.owns(this.struck(w))) {
-        const a = [by.act, ...this.litter].find((x) => x?.word.id === w.id);
-        this.riposte(by, this.other(by), w, a ?? null);
-      }
-      if (w.outcome === "dodge" && old && !old.outcome && !this.owns(this.struck(w))) this.s.popups.add("Perfect dodge", this.struck(w).base(new Vector3()).setY(2.6), P.bulb, 0.5, 1.2, 1);
       if (w.state === "ready" && old?.state !== "ready") this.announce(w, by);
     }
     const spent = this.order.flatMap((id) => {
@@ -244,6 +432,8 @@ export class Duel {
     });
     this.tell({ spent });
   }
+
+  private actOf = (w: Word, by: Fighter): Act | null => [by.act, ...this.litter].find((x) => x?.word.id === w.id) ?? null;
 
   /** Is it a thing that somebody can still use in this round? */
   private lies(w: Word): boolean {
@@ -263,6 +453,8 @@ export class Duel {
     if (!recipe || !worth) return;
     const mine = by === this.me;
     if (mine) find(recipe);
+    // Six people talk at once. The player hears of what is meant for them, of the big ones, and of words that nobody has said before.
+    if (this.score.rumble && !mine && !w.final && !w.worldFirst && !w.goesAt && (w.target !== this.me.seat || worth.side === "boost" || worth.side === "self")) return;
     if (w.clash) {
       this.s.banner(mine ? "You answer with" : `${by.name} answers with`, recipe.name, mine ? P.bulb : P.lip, "Get ready to push!");
       return;
@@ -274,7 +466,7 @@ export class Duel {
       this.s.sound.worldFirst();
       this.s.particles.confetti(by.hold(new Vector3()), 40);
     } else if (worth.hot) this.s.banner(mine ? "Hot word, hits harder" : `${who} took a hot word`, recipe.name, mine ? P.bulb : P.lip, recipe.line, true);
-    else if (worth.side === "gift") this.s.banner(mine ? "That is no weapon" : `${who} got soft`, recipe.name, P.teal, mine ? `${this.rival.name} loves it.` : "A present, for you.", !mine);
+    else if (worth.side === "gift") this.s.banner(mine ? "That is no weapon" : `${who} got soft`, recipe.name, P.teal, mine ? `${by.foe.name} loves it.` : "A present, for you.", !mine);
     else if (worth.side === "self") this.s.banner(mine ? "That only hurts you" : `${who} said the wrong thing`, recipe.name, P.lip, mine ? "Choose words that hit." : "Enjoy the show.", !mine);
     else if (worth.side === "boost") this.s.banner(mine ? "You power up" : `${who} powers up`, recipe.name, mine ? P.teal : P.rust, mine ? BOOST[recipe.boost!].tells : BOOST[recipe.boost!].title, true);
     else if (itemOf(recipe, worth.amount) && !w.final) this.s.banner(mine ? "Pick it up" : `${who} drops`, recipe.name, mine ? P.bulb : P.rust, "Whoever grabs it first can use it.", true);
@@ -286,14 +478,14 @@ export class Duel {
 
   private get speaking(): boolean {
     const { state, winner, seat } = this.score;
-    return (state === "live" && this.live) || (state === "final" && winner === seat);
+    return (state === "live" && this.live && !this.me.out) || (state === "final" && winner === seat);
   }
 
   shout(raw: string): boolean {
     const shout = cleanShout(raw);
     // Whatever the microphone hears now is a scream, and screams push.
     if (!this.speaking || shout.length < 2 || this.clash) return false;
-    if (this.stoppedOne === this.me) {
+    if (this.stopped(this.me)) {
       this.s.sound.buzz();
       return true;
     }
@@ -305,7 +497,7 @@ export class Duel {
     if (senseOf(raw) === "nonsense") {
       this.babble(titleOf(shout));
       // Only the server can take the mana.
-      void this.line.say(raw, false, this.brawl.spot(this.me)).catch(() => {});
+      void this.line.say(raw, this.me.seat, this.rival.seat, this.brawl.spot(this.me)).catch(() => {});
       return true;
     }
     if (this.score.state === "live" && this.tooBig(shout) && !this.mayBig(this.me) && !findRepeat(ideaKey(shout), this.score.usedKeys)) {
@@ -337,7 +529,8 @@ export class Duel {
   /** Is this a word for a full meter? The armory may know more, then the server says so. */
   private tooBig = (shout: string): boolean => costOf(shout) === MANA.big || (costOf(shout) === null && soundsLikePower(shout));
   private mayBig(f: Fighter): boolean {
-    return unlocked(this.hype(f), (this.other(f).charging?.goesAt ?? 0) > this.line.now());
+    // Two big ones can only meet when there are two people.
+    return unlocked(this.hype(f), !this.score.rumble && (this.other(f).charging?.goesAt ?? 0) > this.line.now());
   }
   private fever(f: Fighter): Fever {
     const h = this.hype(f);
@@ -361,15 +554,22 @@ export class Duel {
   /** Somebody lost too much health while the big one counted down. */
   private broken(by: Fighter, w: Word): void {
     const mine = by === this.me, at = by.base(new Vector3()).add(new Vector3(0, 2.4, 0));
-    if (by.act?.word.id === w.id && by.act.step) by.act.parried = by.act.missed = by.act.dud = true;
+    if (by.act?.word.id === w.id && by.act.step) by.act.dud = true;
     else if (by.act?.word.id === w.id || by.forging?.word?.id === w.id) by.shatter();
     if (mine) this.s.hud.set({ busy: null });
     this.s.particles.burst({ at, bit: "shard", count: 22, color: [ELEMENT_COLOR[w.recipe!.el]!, P.tooth], speed: 11, size: 0.36, gravity: 16, life: 0.9 });
     this.s.particles.impact(at, 1.8, P.tooth);
     this.s.sound.power("shatter");
-    this.s.cam.shake(0.4);
-    this.s.freeze(0.08);
-    this.s.banner(mine ? "They broke your" : "You broke their", w.recipe!.name, mine ? P.lip : P.bulb, mine ? `${this.rival.name} gets ${MANA.broke} mana.` : `${MANA.broke} mana for you.`);
+    if (by.out) return;
+    // In a crowd it falls apart because of everybody. Whoever hit last gets the mana.
+    const breaker = this.score.rumble ? by.hater : by.foe;
+    if (this.involves(by, breaker ?? by)) {
+      this.s.cam.shake(0.4);
+      this.s.freeze(0.08);
+    }
+    if (mine) this.s.banner("They broke your", w.recipe!.name, P.lip, breaker ? `${breaker.name} gets ${MANA.broke} mana.` : undefined);
+    else if (breaker === this.me) this.s.banner("You broke their", w.recipe!.name, P.bulb, `${MANA.broke} mana for you.`);
+    else this.s.banner(`${breaker?.name ?? "Somebody"} broke`, w.recipe!.name, P.teal, `${by.name} has to start again.`, true);
     this.s.arena.crowd.cheer(1);
     this.s.sound.cheer(1);
   }
@@ -378,8 +578,9 @@ export class Duel {
   private countdowns(dt: number, now: number): void {
     const { hud, stage, particles, sound } = this.s;
     let shown: ReturnType<typeof hud.get>["charge"] = null;
-    for (const f of [this.me, this.rival]) {
-      const w = this.live && !this.locked ? f.charging : null, on = this.omens.get(f), left = w ? (w.goesAt! - now) / 1000 : 0;
+    let soon = Infinity;
+    for (const f of this.all) {
+      const w = this.live && !this.locked && !f.out ? f.charging : null, on = this.omens.get(f), left = w ? (w.goesAt! - now) / 1000 : 0;
       if (on && on.id !== w?.id) {
         on.omen.end();
         this.omens.delete(f);
@@ -388,24 +589,29 @@ export class Duel {
       const { omen } = this.omens.get(f) ?? this.omens.set(f, { id: w.id, omen: new Omen({ root: f.stage, particles, sound }, () => f.base(new Vector3()), w.recipe!.el === "none" ? P.amber : ELEMENT_COLOR[w.recipe!.el]!) }).get(f)!;
       omen.update(dt, left, stage.camera.quaternion);
       // The one that threatens me is the one to read.
-      if (!shown || f === this.rival) shown = { id: w.id, name: w.recipe!.name, mine: f === this.me, left: Math.min(3, Math.max(0, Math.ceil(left))), strain: Math.min(1, this.score.players[f.seat]!.strain / BREAK), clash: w.clash };
+      const first = this.score.rumble ? left - (f === this.me || w.target === this.me.seat ? 100 : 0) : f === this.me ? 1 : 0;
+      if (first >= soon) continue;
+      soon = first;
+      shown = { id: w.id, name: w.recipe!.name, mine: f === this.me, left: Math.min(3, Math.max(0, Math.ceil(left))), strain: Math.min(1, this.score.players[f.seat]!.strain / BREAK), clash: w.clash };
     }
     const old = hud.get().charge;
     if (shown?.id !== old?.id || shown?.left !== old?.left || shown?.strain !== old?.strain || shown?.clash !== old?.clash) hud.set({ charge: shown });
-    for (const f of [this.me, this.rival]) {
-      const key = f === this.me ? "hype" : "rivalHype", was = hud.get()[key], fever = this.fever(f);
-      if (was.fill === fever.fill && was.ready === fever.ready && was.used === fever.used) continue;
-      hud.set({ [key]: fever });
-      if (fever.ready && !was.ready && this.live) this.hot(f);
+    for (const f of this.standing) {
+      const fever = this.fever(f), key = f === this.me ? "hype" : f === this.rival ? "rivalHype" : null, was = key && hud.get()[key];
+      if (was && (was.fill !== fever.fill || was.ready !== fever.ready || was.used !== fever.used)) hud.set({ [key]: fever });
+      if (fever.ready && !f.hot && this.live) this.hot(f);
+      f.hot = fever.ready;
     }
   }
 
   /** The meter is full. Everybody hears it, because now something is going to happen. */
   private hot(f: Fighter): void {
     const mine = f === this.me, at = f.base(new Vector3());
-    this.s.sound.ready();
-    this.s.sound.cheer(1.1);
-    this.s.arena.crowd.cheer(1);
+    if (mine || !this.score.rumble) {
+      this.s.sound.ready();
+      this.s.sound.cheer(1.1);
+      this.s.arena.crowd.cheer(1);
+    }
     this.s.particles.ring(at.clone().setY(at.y + 0.08), 3.4, "#ffb21f", 0.6);
     this.s.particles.burst({ at: at.setY(at.y + 0.6), bit: "flame", count: 14, color: ["#ffb21f", "#ff5a1f"], speed: 5, size: 0.4, gravity: -5, life: 0.7 });
     this.s.popups.add(mine ? "Mega ready!" : `${f.name} has a mega`, at.setY(at.y + 2.6), mine ? P.bulb : P.lip, 0.56, 1.6, 1);
@@ -414,11 +620,11 @@ export class Duel {
   /* ---------------- stopped time ---------------- */
 
   private stopping = false;
-  /** While the clock stands, one of the two is a statue, and so is everything around them. */
+  /** While the clock stands, everybody but one is a statue, and so is everything around them. Returns the one who moves. */
   private stopTime(now: number): Fighter | null {
     const { halt } = this.score, { hud, stage, sound } = this.s;
-    const frozen = this.live && standsStill(halt, now) ? this.of(1 - halt.by) : null;
-    if (frozen) {
+    const mover = this.live && standsStill(halt, now) ? this.of(halt.by) : null;
+    if (mover) {
       const left = (halt!.until - now) / 1000, second = Math.ceil(left);
       if (!this.stopping) {
         this.stopping = true;
@@ -426,14 +632,16 @@ export class Duel {
         sound.power("freeze");
       }
       if (hud.get().stopped?.left !== second) {
-        hud.set({ stopped: { mine: frozen !== this.me, left: second } });
+        hud.set({ stopped: { mine: mover === this.me, left: second } });
         // The only clock that still runs.
         sound.tink();
       }
       stage.cinema.still = Math.min(1, left * 3);
       // Nobody is saved by a roll that never ends.
-      frozen.runner.rolling = frozen.parrying = 0;
-      if (this.owns(frozen)) frozen.runner.stun = 0.05;
+      for (const f of this.standing) if (f !== mover) {
+        f.runner.rolling = f.parrying = 0;
+        if (this.owns(f)) f.runner.stun = 0.05;
+      }
     } else if (this.stopping) {
       this.stopping = false;
       stage.cinema.still = 0;
@@ -442,7 +650,7 @@ export class Duel {
       sound.power("shatter");
       this.s.cam.shake(0.3);
     }
-    return frozen;
+    return mover;
   }
   /** Everything but the crowd's phones stands still. */
   get still(): boolean {
@@ -453,7 +661,7 @@ export class Duel {
     const { hud, sound, particles, stage } = this.s, at = by.base(new Vector3()).add(new Vector3(0, 1.2, 0));
     let t = 0;
     by.setPose("call");
-    hud.set({ cut: { id: this.ids(), kind: "call", big: recipe.name, small: "", tone: "#d8f0ff", ...(by === this.me ? {} : { face: this.faces.rival }) } });
+    hud.set({ cut: { id: this.ids(), kind: "call", big: recipe.name, small: "", tone: "#d8f0ff", ...(by === this.me ? {} : { face: this.faces[by.seat] ?? null }) } });
     sound.power("domain");
     this.s.impact(0.12, true);
     for (const [size, life] of [[5, 0.5], [12, 0.7], [24, 0.9]] as const) particles.ring(at, size, "#d8f0ff", life, stage.camera.quaternion);
@@ -472,50 +680,48 @@ export class Duel {
 
   /** What the server knows about both: what sticks to them, what they lost or stole, whose place this is. */
   private conditions(dt: number, now: number): void {
-    const { me, rival, score } = this, { hud } = this.s;
+    const { me, score } = this, { hud } = this.s;
     let on: Ground | null = null;
-    for (const f of [me, rival]) {
-      const p = score.players[f.seat]!, mine = f === me, foe = this.other(f);
-      const old = mine ? hud.get().ails : hud.get().rivalAils;
+    for (const f of this.standing) {
+      const p = score.players[f.seat]!, mine = f === me;
       const active = this.ailments;
       active.length = 0;
       if (this.live) for (const a of p.ails) if (a.until > now) active.push(a.kind);
-      if (old.length !== active.length || active.some((kind, i) => kind !== old[i])) {
-        f.ails = active.slice();
-        hud.set(mine ? { ails: f.ails } : { rivalAils: f.ails });
-      } else f.ails = old;
+      if (f.ails.length !== active.length || active.some((kind, i) => kind !== f.ails[i])) f.ails = active.slice();
+      const key = mine ? "ails" : f === this.rival ? "rivalAils" : null;
+      if (key && hud.get()[key] !== f.ails) hud.set({ [key]: f.ails });
       // Fire goes out when they roll.
-      if (this.owns(f) && f.runner.rolling > 0 && now > this.doused && f.ails.some((a) => a === "burn" || a === "scorch")) {
-        this.doused = now + 900;
-        this.line.putOut(!mine);
-        this.s.popups.add("Put out", f.base(new Vector3()).setY(f.runner.at.y + 2.6), P.teal, 0.46, 1.1, 1);
+      if (this.owns(f) && f.runner.rolling > 0 && now > (this.doused.get(f) ?? 0) && f.ails.some((a) => a === "burn" || a === "scorch")) {
+        this.doused.set(f, now + 900);
+        this.line.putOut(f.seat);
+        if (this.involves(f)) this.s.popups.add("Put out", f.base(new Vector3()).setY(f.runner.at.y + 2.6), P.teal, 0.46, 1.1, 1);
         f.puff(8);
       }
-      const law = this.realm(foe);
+      const law = this.realmAgainst(f);
       f.ground = law ? (LAWS[law.world]!.pace ?? REALM.pace) : 1;
       // Its scene comes first.
       const realm = this.live && !(f.act?.word.goesAt && !f.act.step) && this.realm(f);
-      if (realm) on = { id: `${realm.world} ${realm.name}`, world: realm.world, name: realm.name, mine, left: (realm.until - Math.max(now, standsStill(score.halt, now) ? score.halt.until : 0)) / 1000, hurt: realm.hurt, owner: f.runner.at, facing: this.facing.subVectors(foe.runner.at, f.runner.at) };
+      if (realm) on = { id: `${realm.world} ${realm.name}`, world: realm.world, name: realm.name, mine, left: (realm.until - Math.max(now, standsStill(score.halt, now) ? score.halt.until : 0)) / 1000, hurt: realm.hurt, owner: f.runner.at, facing: this.facing.subVectors(f.foe.runner.at, f.runner.at) };
       this.agree(f, p.boosts, now);
     }
     // While scenes play they show worlds of their own.
     this.turf.update(dt, on, this.locked);
-    hud.set({ price: rateIn(score.players[me.seat]!.realm, score.players[rival.seat]!.realm, now) });
+    hud.set({ price: rateIn(score.players[me.seat]!.realm, score.rumble ? this.realmAgainst(me) : score.players[this.rival.seat]!.realm, now) });
   }
 
   /** Boosts that the server took away or handed to the other one. */
   private agree(f: Fighter, list: Score["players"][number]["boosts"], now: number): void {
-    if (!list.length && !this.seen.size) return;
+    if (!list.length && !this.lent.size) return;
     const until = now + 300;
-    for (const c of f.boosts.chips) if (this.seen.has(`${f.seat} ${c.kind}`) && !list.some((b) => b.until > until && b.kind === c.kind)) f.boosts.end(c.kind);
-    for (const [key] of this.seen) if (key.startsWith(`${f.seat} `) && !list.some((b) => b.until > until && key === `${f.seat} ${b.kind}`)) this.seen.delete(key);
+    for (const c of f.boosts.chips) if (this.lent.has(`${f.seat} ${c.kind}`) && !list.some((b) => b.until > until && b.kind === c.kind)) f.boosts.end(c.kind);
+    for (const [key] of this.lent) if (key.startsWith(`${f.seat} `) && !list.some((b) => b.until > until && key === `${f.seat} ${b.kind}`)) this.lent.delete(key);
     for (const b of list) {
       if (b.until <= until) continue;
-      const key = `${f.seat} ${b.kind}`, since = this.seen.get(key);
-      if (since === undefined) this.seen.set(key, now);
+      const key = `${f.seat} ${b.kind}`, since = this.lent.get(key);
+      if (since === undefined) this.lent.set(key, now);
       // Usually it is only a moment ahead of the picture. After a while it must be stolen.
       else if (since > 0 && now - since > 900) {
-        this.seen.set(key, 0);
+        this.lent.set(key, 0);
         if (!f.boosts.has(b.kind) && this.live) f.boosts.give(boostRecipe(BOOST[b.kind].title, b.kind)!, (b.until - now) / 1000);
       }
     }
@@ -523,7 +729,7 @@ export class Duel {
 
   /** Two big attacks meet. Hammering and screaming decide, the server counts. */
   private struggle(dt: number, now: number): void {
-    const { struggle } = this.score, { me, rival, s } = this;
+    const { struggle } = this.score, { me, rival, s } = this, bot = this.bots.get(rival);
     if (!this.clash && struggle && struggle.won === undefined && this.live && now >= struggle.at + GRACE * 1000 && now < struggle.at + STRUGGLE.ms + 2000) {
       const camp = (f: Fighter) => ({ ...struggle.sides[f.seat]!, chest: () => f.base(new Vector3()).add(new Vector3(0, 1.3 * f.boosts.size, 0)) });
       for (const f of [me, rival]) {
@@ -531,7 +737,7 @@ export class Duel {
         if (this.owns(f)) f.runner.vel.set(0, 0, 0);
       }
       // Pushes are cumulative. After a reload the server already counted the first ones.
-      this.clash = { at: struggle.at, mine: struggle.force[me.seat]!, bot: this.bot ? struggle.force[rival.seat]! : 0, count: 0, sent: 0, view: new Clash(s, [camp(me), camp(rival)], (own) => this.decided(own)) };
+      this.clash = { at: struggle.at, mine: struggle.force[me.seat]!, bot: bot ? struggle.force[rival.seat]! : 0, count: 0, sent: 0, view: new Clash(s, [camp(me), camp(rival)], (own) => this.decided(own)) };
       this.waiting = null;
       s.hud.set({ busy: null, escape: null });
     }
@@ -544,11 +750,11 @@ export class Duel {
       clash.mine = Math.min(clash.mine, mostPushes(now - clash.at));
       const theirs = same ? struggle.force[rival.seat]! : 0, force = me.seat === 0 ? [clash.mine, Math.max(theirs, clash.bot)] : [Math.max(theirs, clash.bot), clash.mine];
       // The bot has two fingers, and gets nervous when it falls behind.
-      if (this.bot) clash.bot += dt * MathUtils.clamp(this.bot.temper.pushes + Math.sin(this.time * 2.1) * 1.8 + (clash.mine - clash.bot) * 0.07, 2, 9.5);
+      if (bot) clash.bot += dt * MathUtils.clamp(bot.temper.pushes + Math.sin(this.time * 2.1) * 1.8 + (clash.mine - clash.bot) * 0.07, 2, 9.5);
       if (now - clash.sent > 220) {
         clash.sent = now;
-        this.line.push(clash.mine, false);
-        if (this.bot) this.line.push(clash.bot, true);
+        this.line.push(clash.mine, me.seat);
+        if (bot) this.line.push(clash.bot, rival.seat);
       }
       const by = same ? sign * lead(struggle.start, force) : 0, pos = MathUtils.clamp(0.5 + by / (2 * STRUGGLE.gap), 0, 1);
       if (same && struggle.won !== undefined) clash.view.finish(struggle.won < 0 ? null : struggle.won === me.seat);
@@ -603,13 +809,13 @@ export class Duel {
   private async utter(by: Fighter, shout: string, raw = shout): Promise<void> {
     if (by !== this.me && senseOf(raw) === "nonsense") {
       this.puzzled(by);
-      void this.line.say(raw, true, this.brawl.spot(by)).catch(() => {});
+      void this.line.say(raw, by.seat, by.foe.seat, this.brawl.spot(by)).catch(() => {});
       return;
     }
     by.open(shout, null);
     const mine = by.forging!, { round } = this.score;
     if (by === this.me) this.s.hud.set({ busy: shout });
-    const reply = await this.line.say(raw, by !== this.me, this.brawl.spot(by)).catch((): Reply => ({ status: "offline" }));
+    const reply = await this.line.say(raw, by.seat, by.foe.seat, this.brawl.spot(by)).catch((): Reply => ({ status: "offline" }));
     // The news that a word was turned away may be faster than this reply. Then the mouth is already free, but the reason still counts.
     if (this.disposed || reply.status === "said" || (by.forging !== mine && (by.forging || reply.status === "offline" || this.score.round !== round))) return;
     // A slow forge outlasts the wait, but the server has the word and its news brings the weapon. Unless it never comes.
@@ -622,7 +828,8 @@ export class Duel {
     this.s.hud.set({ busy: null });
     this.s.sound.buzz();
     if (reply.status === "repeat") {
-      this.s.banner(reply.mine ? "Every idea works once" : `${this.rival.name} was faster`, reply.mine ? "You said that!" : "Already said!", P.lip, `${reply.original} is gone for both of you.`);
+      const key = ideaKey(reply.original), first = this.score.rumble && [...this.known.values()].find((w) => w.key === key), faster = first ? this.of(first.seat).name : this.score.rumble ? "Somebody" : this.rival.name;
+      this.s.banner(reply.mine ? "Every idea works once" : `${faster} was faster`, reply.mine ? "You said that!" : "Already said!", P.lip, `${reply.original} is gone for ${this.score.rumble ? "all of you" : "both of you"}.`);
       this.s.hud.set({ caught: ideaKey(shout) });
       this.later(() => this.s.hud.set({ caught: null }), 1500);
       this.s.arena.crowd.cheer(0.4);
@@ -641,12 +848,12 @@ export class Duel {
 
   /** Nobody can move while a domain opens, while the last word plays, or while two big ones push. */
   get locked(): boolean {
-    return this.me.staged || this.rival.staged || this.clash !== null;
+    return this.all.some((f) => f.staged) || this.clash !== null;
   }
 
   /** Arms up at the right moment sends the attack back. */
   parry(): boolean {
-    if (this.mash() || this.locked || !this.me.parry()) return false;
+    if (this.mash() || this.locked || this.me.out || !this.me.parry()) return false;
     this.s.sound.blade();
     return true;
   }
@@ -697,6 +904,19 @@ export class Duel {
 
   /** Both step up: past one shoulder, then past the other. */
   private opening(): void {
+    const { cam, arena, sound } = this.s;
+    if (this.score.rumble) {
+      // Down from the sky over all six, to right behind my back.
+      const { at, heading } = this.me.runner, back = new Vector3(Math.sin(heading), 0, Math.cos(heading)), side = new Vector3(back.z, 0, -back.x);
+      cam.face(heading);
+      cam.play(inside({ from: at.clone().addScaledVector(back, -4).addScaledVector(side, 9).setY(9.5), to: at.clone().addScaledVector(back, -5).addScaledVector(side, 1.6).setY(3.4), look: new Vector3(0, 0.4, 0), lookTo: new Vector3(0, 1.2, 0), fov: 58, fovTo: 52, time: 2.2, hold: true }, this.s.arena.size));
+      arena.screen.show({ kind: "boss", name: "Royal Rumble", title: "Six in the ring. The last one standing wins" });
+      arena.crowd.mood = 0.7;
+      sound.startMusic();
+      sound.intensity = 0.6;
+      for (const f of this.foes(this.me)) f.hero.rig.play(heroClips.call);
+      return;
+    }
     const mine = this.me.runner.at.z > 0 ? 1 : -1;
     this.s.cam.face(mine > 0 ? Math.PI : 0);
     this.s.cam.play({ from: new Vector3(3.4 * mine, 1.3, (4.4 - SIZE.corner) * mine), to: new Vector3(2.2 * mine, 1.25, (3.2 - SIZE.corner) * mine), look: new Vector3(0, 1.35, -SIZE.corner * mine), fov: 44, time: 1.9, hold: true });
@@ -722,7 +942,15 @@ export class Duel {
   private lastCall(old: Score, score: Score): void {
     const won = score.winner === this.me.seat;
     this.stop();
-    if (score.players.some((p, i) => p.kos > old.players[i]!.kos)) this.fall(this.of(1 - score.winner!), won ? "Final word" : "Speechless", won ? "Say one last new thing. Make it count." : `${this.rival.name} gets the last word.`);
+    if (score.rumble) {
+      // The two who are left look at each other.
+      const champion = this.of(score.winner!);
+      champion.foe = this.loser;
+      this.loser.foe = champion;
+      this.seen = champion;
+      this.turnTo(this.loser);
+    }
+    if (score.rumble ? this.loser.gone < 0.5 : score.players.some((p, i) => p.kos > old.players[i]!.kos)) this.fall(this.loser, won ? "Final word" : "Speechless", won ? "Say one last new thing. Make it count." : `${this.of(score.winner!).name} gets the last word.`);
     this.s.hud.set({ phase: "final" });
     this.s.arena.crowd.mood = 0.85;
     this.s.arena.screen.show({ kind: "word", word: "Finish it!", note: "One last new idea", tone: P.lip });
@@ -731,11 +959,11 @@ export class Duel {
 
   private stop(): void {
     this.live = false;
-    this.witness?.clear();
+    this.witnesses.forEach((w) => w.clear());
     this.warned = Math.max(0, this.warned - 3);
     this.stopTime(this.line.now());
     this.waiting = null;
-    for (const f of [this.me, this.rival]) {
+    for (const f of this.all) {
       // The blow that ended it may finish flying.
       if (f.act?.step) {
         f.hush();
@@ -743,7 +971,7 @@ export class Duel {
       } else f.drop();
     }
     this.s.hud.set({ busy: null, escape: null, timeLeft: null, edge: false });
-    for (const f of [this.me, this.rival]) f.boosts.clear();
+    for (const f of this.all) f.boosts.clear();
     this.calm();
     this.turf.clear();
     this.brawl.clear();
@@ -774,7 +1002,7 @@ export class Duel {
     const away = at.clone().sub(up.runner.at).setY(0).normalize(), side = new Vector3(away.z, 0, -away.x);
     if (at.clone().addScaledVector(side, 5).length() > at.clone().addScaledVector(side, -5).length()) side.negate();
     const eye = at.clone().setY(at.y + 1.3);
-    cam.play(inside({ from: at.clone().addScaledVector(away, 0.6).addScaledVector(side, 6).setY(0.95), to: at.clone().addScaledVector(away, 2.4).addScaledVector(side, 4.4).setY(1.25), look: eye, fov: 52, fovTo: 46, time: 1.7, hold: this.score.state === "live" }));
+    cam.play(inside({ from: at.clone().addScaledVector(away, 0.6).addScaledVector(side, 6).setY(0.95), to: at.clone().addScaledVector(away, 2.4).addScaledVector(side, 4.4).setY(1.25), look: eye, fov: 52, fovTo: 46, time: 1.7, hold: this.score.state === "live" }, this.s.arena.size));
     let flown = 0, lies = false;
     const target = new Vector3();
     const step = (dt: number) => {
@@ -791,7 +1019,7 @@ export class Duel {
       return false;
     };
     this.returns.push({ step });
-    this.s.banner(who === this.me ? `${this.rival.name} scores` : `${who.name} is down`, text, who === this.me ? P.lip : P.bulb, sub);
+    this.s.banner(who !== this.me ? `${who.name} is down` : this.score.rumble ? "Down you go" : `${this.rival.name} scores`, text, who === this.me ? P.lip : P.bulb, sub);
     this.s.slowDown(0.3, 1);
     this.s.sound.cheer(1.4);
     this.s.arena.crowd.cheer(1);
@@ -802,7 +1030,7 @@ export class Duel {
   private finish(at: Vector3 | null, tone: string = P.lip): void {
     this.ending = "fallen";
     this.endedFor = 0;
-    const loser = this.of(1 - this.score.winner!), champion = this.other(loser);
+    const { loser } = this, champion = this.of(this.score.winner!);
     if (at) {
       this.s.impact(0.18, true);
       this.s.particles.explode(at, 2.6, tone, 1);
@@ -830,13 +1058,13 @@ export class Duel {
   update(dt: number, real: number, t: number, yaw: number, breath: number): void {
     this.time = t;
     const { hud, cam } = this.s;
-    const now = this.line.now(), { state, since, seat, players } = this.score;
+    const now = this.line.now(), { state, since, rumble } = this.score;
     const wait = (since - now) / 1000;
     if (state === "live") {
       if (!this.live && wait <= 0) this.start();
       else if (!this.live && wait <= READY_MS / 1000) {
         const count = Math.ceil(wait);
-        if (this.me.down || this.rival.down || hud.get().phase !== "intro") this.newRound();
+        if (!this.score.rumble ? this.me.down || this.rival.down || hud.get().phase !== "intro" : hud.get().phase !== "intro") this.newRound();
         if (hud.get().duel?.count !== count) {
           this.tell({ count });
           if (count <= 3) this.s.sound.tink();
@@ -848,77 +1076,145 @@ export class Duel {
 
     this.conditions(real, now);
     this.struggle(real, now);
-    const frozen = this.stopTime(now);
-    const { me, rival, locked } = this;
-    if (!frozen && this.returns.length) {
+    const mover = this.stopTime(now), frozen = (f: Fighter) => mover !== null && f !== mover;
+    const { me, locked } = this;
+    if (!mover && this.returns.length) {
       const { returns } = this;
       let n = 0;
       for (const r of returns) if (!r.step(dt)) returns[n++] = r;
       returns.length = n;
     }
-    if (!this.bot) rival.parrying = this.track.parrying ? 0.05 : 0;
+    for (const [f, track] of this.tracks) if (!this.owns(f)) f.parrying = track.parrying ? 0.05 : 0;
+    if (rumble) this.choose(real);
     this.point(yaw);
     if (this.litter.length) {
       const { litter } = this;
       let n = 0;
       for (const a of litter) {
-        if (a.word.seat === frozen?.seat || !a.step!(dt)) litter[n++] = a;
+        if (frozen(this.of(a.word.seat)) || !a.step!(dt)) litter[n++] = a;
         else a.weapon.dispose();
       }
       litter.length = n;
     }
     // A power is a scene: everybody else waits until it is over.
-    for (const f of [me, rival]) if ((!locked || f.staged) && f !== frozen) this.fight(f, dt);
+    for (const f of this.standing) if ((!locked || f.staged) && !frozen(f)) this.fight(f, dt);
     const free = (state === "live" && this.live && !locked) || (state === "final" && !locked);
-    me.update(me === frozen ? 0 : dt, real, t, yaw, rival, free && me !== frozen, null);
-    if (this.score.training) {
-      // It stands there and takes it.
-      rival.runner.want.x = rival.runner.want.y = 0;
-      rival.update(rival === frozen ? 0 : dt, real, t, Math.atan2(me.runner.at.x - rival.runner.at.x, me.runner.at.z - rival.runner.at.z), me, free && rival !== frozen, null);
-    } else if (this.bot) {
-      const at = rival.runner.at, foe = me.boosts.guess.at;
-      const speaks = rival === frozen ? false : state === "live" ? this.live : state === "final" && this.score.winner !== seat && now > since + 2200;
-      this.bot.update(real, rival, me, speaks, leadOf(players[1 - seat]!.kos - players[seat]!.kos, players[1 - seat]!.hp - players[seat]!.hp), this.score.usedKeys, (w) => void this.utter(rival, w), this.brawl, this.mana(rival), this.realm(me) !== null || frozen === me, this.mayBig(rival));
-      rival.update(rival === frozen ? 0 : dt, real, t, Math.atan2(foe.x - at.x, foe.z - at.z), me, free && rival !== frozen, null);
-    } else rival.update(rival === frozen ? 0 : dt, real, t, 0, me, free, () => this.track.play(rival.runner, now, real));
+    for (const f of this.all) {
+      if (f.out && !this.sinks(f, real)) continue;
+      this.steer(f, frozen(f) ? 0 : dt, real, t, f === me ? yaw : null, free && !frozen(f), now, mover);
+    }
     this.brawl.update(dt, t);
-    this.witness?.update(real);
+    this.witnesses.forEach((w, f) => (this.owns(f) ? w.clear() : w.update(real)));
     this.countdowns(real, now);
-    if (!this.bot && now - this.sent > 48) {
+    if (this.tracks.size && now - this.sent > 48) {
       this.sent = now;
-      this.line.move(sampleOf(now, me.runner, me.hero.mouth, me.parrying > 0, this.mine, this.brawl.deed, breath));
+      for (const f of this.standing) if (this.owns(f)) this.line.move(f.seat, f.foe.seat, sampleOf(now, f.runner, f.hero.mouth, f.parrying > 0, this.aimOf(f), this.brawl.deedOf(f), f === me ? breath : 1));
     }
   }
 
+  /** One fighter for one frame: steered by the player (`yaw` is where the lens looks), by a bot, or by news from another browser. */
+  private steer(f: Fighter, dt: number, real: number, t: number, yaw: number | null, free: boolean, now: number, mover: Fighter | null): void {
+    const { state, since, players, training, usedKeys, winner } = this.score, { foe } = f, { at } = f.runner, others = this.foes(f), bot = this.bots.get(f);
+    if (yaw !== null) return f.update(dt, real, t, yaw, others, free, null);
+    if (!this.owns(f)) return f.update(dt, real, t, 0, others, free, () => this.tracks.get(f)!.play(f.runner, now, real));
+    let prey = foe.runner.at;
+    // The dummy stands there and takes it.
+    if (training) f.runner.want.x = f.runner.want.y = 0;
+    else if (bot && !f.out) {
+      prey = foe.boosts.guess.at;
+      const mine = players[f.seat]!, theirs = players[foe.seat]!, stopped = mover !== null && f !== mover;
+      const speaks = stopped ? false : state === "live" ? this.live : state === "final" && winner === f.seat && now > since + 2200;
+      bot.update(real, f, foe, others, speaks, leadOf(this.score.rumble ? 0 : mine.kos - theirs.kos, mine.hp - theirs.hp), usedKeys, (w) => void this.utter(f, w), this.brawl, this.mana(f), this.realmAgainst(f) !== null || mover === f, this.mayBig(f));
+    }
+    f.update(dt, real, t, Math.atan2(prey.x - at.x, prey.z - at.z), others, free, null);
+  }
+
+  /** A body on the floor of a rumble. False once it has been carried away. */
+  private sinks(f: Fighter, real: number): boolean {
+    const was = f.gone;
+    f.gone += real;
+    if (f === this.me && f === this.seen && this.score.state === "live" && f.gone > FALLEN) this.watch();
+    // The last word needs somebody to land on.
+    if (f.gone < CARRIED || (this.score.state !== "live" && f === this.loser)) return true;
+    if (was < CARRIED) f.puff(14);
+    f.hero.root.visible = false;
+    return false;
+  }
+
+  /** Seconds until everybody thinks again about whom to go for. */
+  private thinks = new Map<Fighter, number>();
+  /** Who goes for whom. A person picks with the crosshair, see `point`. With the lens locked on, and for bots, the closest one is a good guess. */
+  private choose(dt: number): void {
+    const { me, s } = this;
+    for (const f of this.standing) {
+      if (!this.owns(f)) continue;
+      const left = (this.thinks.get(f) ?? Math.random()) - dt, lost = f.foe.out;
+      this.thinks.set(f, left);
+      if ((left > 0 && !lost) || (f === me && !s.cam.locked && !lost)) continue;
+      this.thinks.set(f, f === me ? 0.2 : 0.7 + Math.random() * 0.8);
+      const { at } = f.runner;
+      let best = f.foe, least = Infinity;
+      for (const x of this.foes(f)) {
+        const dx = x.runner.at.x - at.x, dz = x.runner.at.z - at.z, far = Math.hypot(dx, dz);
+        let cost = far - (x === f.foe ? 2.6 : 0);
+        if (f === me) {
+          // Whoever the lens looks at after the player has turned it. Otherwise nobody jumps from one to the other.
+          const off = Math.abs(MathUtils.euclideanModulo(Math.atan2(dx, dz) - s.cam.yaw + Math.PI, Math.PI * 2) - Math.PI);
+          cost += s.cam.turned ? off * 9 : off * 1.5;
+        } else {
+          // Not all on the same one. Whoever hurt it, whoever owns the place and whoever is counting down matters more.
+          cost += this.standing.filter((o) => o !== f && o.foe === x).length * 3 + Math.random() * 2.5;
+          if (f.hater === x && f.sore < 4) cost -= 3.5;
+          if (this.realm(x)) cost -= 12;
+          if (x.charging) cost -= 5;
+          cost += this.score.players[x.seat]!.hp * 0.02;
+        }
+        if (cost >= least) continue;
+        least = cost;
+        best = x;
+      }
+      if (f === me) this.turnTo(best);
+      else f.foe = best;
+    }
+    // The lens shows whom the watched one goes for.
+    if (me.out) this.turnTo(this.seen.foe);
+  }
+
   present(): void {
-    const { rival, locked } = this, { hud } = this.s;
-    const { x, y, z } = rival.runner.at, { phase } = hud.get();
-    this.ring.place(x, y, z, fromLens(this.s, x, z), phase === "fight" && !locked && rival.offset.lengthSq() < 1 && !rival.held, rival.boosts.decoys);
-    hud.set({ mana: Math.floor(this.mana(this.me)), rivalMana: Math.floor(this.mana(this.rival)), rivalBreath: Math.round(this.track.breath * 40) / 40 });
+    const { rival, locked } = this, { hud } = this.s, { phase } = hud.get(), shown = (phase === "fight" || phase === "watch") && !locked;
+    for (const f of this.all) {
+      if (f === this.me) continue;
+      const { x, y, z } = f.runner.at;
+      this.ring.place(f.seat, x, y, z, fromLens(this.s, x, z), shown && !f.out && f.offset.lengthSq() < 1 && !f.held, f.boosts.decoys, f === rival || phase === "watch");
+    }
+    hud.set({ mana: Math.floor(this.mana(this.me)), rivalMana: Math.floor(this.mana(rival)), rivalBreath: Math.round((this.tracks.get(rival)?.breath ?? 1) * 40) / 40 });
   }
 
   private newRound(): void {
     this.lying = null;
-    this.me.drop();
-    this.rival.drop();
-    this.me.corner();
-    this.rival.corner();
-    this.s.cam.face(this.me.runner.at.z > 0 ? Math.PI : 0);
+    for (const f of this.standing) {
+      f.drop();
+      f.corner(this.all.length);
+    }
+    this.s.cam.face(this.me.runner.heading);
     this.s.cam.release();
     this.s.stage.cinema.reset();
     this.s.hud.set({ phase: "intro", cut: null, hp: FULL, bossHp: FULL });
-    const { round } = this.score;
+    const { round, rumble } = this.score;
+    if (rumble) return this.s.banner("One life each", "Royal Rumble", P.bulb, "Everybody against everybody.");
     this.s.banner(round > 1 ? "Old words stay used" : "First to two knockouts", `Round ${round}`, P.bulb);
   }
 
   private start(): void {
-    if (this.me.down || this.rival.down) this.newRound();
+    const { rumble } = this.score;
+    if (!rumble && (this.me.down || this.rival.down)) this.newRound();
     this.live = true;
     this.s.cam.release();
-    this.s.hud.set({ phase: "fight" });
+    this.s.hud.set({ phase: this.me.out ? "watch" : "fight" });
     this.tell({ count: 0 });
     this.s.sound.bell();
     this.s.arena.crowd.cheer(0.8);
+    if (rumble) return this.me.out ? undefined : this.s.banner("The last one standing wins", "Fight!", P.lip, "Say any attack. Each word works once, for all six.");
     this.s.banner(this.score.round === 1 ? "Your mouth is the weapon" : "Say something new", "Fight!", P.lip, this.score.round === 1 ? "Say any attack. Each word works once, for both of you." : undefined);
   }
 
@@ -927,7 +1223,11 @@ export class Duel {
     const { hud } = this.s, { phase } = hud.get();
     if (phase === "recap") return;
     if (this.score.disputed) return this.podium();
-    if (this.ending === "waiting") {
+    const { rumble, winner } = this.score;
+    if (this.ending === "waiting" && rumble && this.of(winner!) !== this.me && this.score.players[winner!]!.level) {
+      // A bot has won. It does not get a last word, only the cheers.
+      if (this.endedFor > 2.4) this.crown(this.of(winner!));
+    } else if (this.ending === "waiting") {
       const last = [...this.known.values()].find((w) => w.final && w.state === "ready");
       // The last word is still flying. Without one there is nothing to wait for.
       if (!last || this.score.walkover || this.endedFor > 12) this.finish(null);
@@ -936,8 +1236,23 @@ export class Duel {
     }
   }
 
+  private crown(champion: Fighter): void {
+    this.ending = "fallen";
+    this.endedFor = 0;
+    for (const f of this.all) if (f !== champion && !f.out) f.out = true;
+    this.seen = champion;
+    champion.hero.rig.play(heroClips.cheer);
+    this.s.particles.confetti(champion.base(new Vector3()).setY(6), 80);
+    this.s.banner("The last one standing", `${champion.name} wins`, P.lip);
+    this.s.arena.screen.show({ kind: "ko", word: `${champion.name}!` });
+    this.s.arena.crowd.mood = 1;
+    this.s.arena.crowd.cheer(1.2);
+    this.s.sound.cheer(1.6);
+    const c = champion.runner.at, front = new Vector3(Math.sin(champion.runner.heading), 0, Math.cos(champion.runner.heading)), side = new Vector3(front.z, 0, -front.x);
+    this.s.cam.play(inside({ from: c.clone().addScaledVector(front, 5.5).addScaledVector(side, 2).setY(1.6), to: c.clone().addScaledVector(front, 3.6).addScaledVector(side, -0.8).setY(1.3), look: c.clone().setY(1.3), fov: 48, fovTo: 42, time: 2.6, hold: true }, this.s.arena.size));
+  }
+
   private fight(by: Fighter, dt: number): void {
-    const foe = this.other(by);
     const waits = by.act && !by.act.step && !by.act.word.final ? by.act.word.goesAt : null;
     if (waits) {
       // The server names the moment, so it is the same in both browsers.
@@ -946,15 +1261,20 @@ export class Duel {
       if (by.pose === "invoke" && by.posed > 2.1) by.setPose("invoke");
     }
     const ready = by.prepare(dt, this.s.stage.camera.quaternion);
-    if (ready) this.release(by, foe, ready);
+    if (ready) {
+      const { target } = ready.word, meant = target === null || target === undefined ? null : this.of(target);
+      ready.target = ready.word.final ? (this.score.rumble ? this.loser : by.foe) : meant && !meant.out && meant !== by ? meant : by.foe;
+      this.release(by, ready.target, ready);
+    }
     const a = by.act;
-    if (a && a.share > a.told && (a.quiet += dt) > TELL) this.report(a, foe, true);
+    if (a) for (const [f, toll] of a.tolls) if (toll.share > toll.told && (toll.quiet += dt) > TELL) this.report(a, f, true);
     if (a?.step && !ready) {
       let n = 0;
       for (const z of a.zones) if ((z.left -= dt) > -0.1) a.zones[n++] = z;
       a.zones.length = n;
       const { chase, lands } = playOf(a.word.recipe!);
       // What streams out of the hands goes where they point, all the time. The rest was thrown and is on its way.
+      const foe = a.target;
       if (!lands) this.pick(by, foe, a);
       const at = a.fixed ?? this.quarry(foe, a), speed = (a.fixed ? 15 : chase * (foe.boosts.has("ghost") ? 0.25 : 1)) * dt;
       const x = at.x - by.aim.x, z = at.z - by.aim.z, far = Math.hypot(x, z);
@@ -967,9 +1287,9 @@ export class Duel {
         if (by.act === a) by.act = null;
         by.setPose("none");
         by.offset.set(0, 0, 0);
-        this.report(a, foe, true);
+        this.reportAll(a);
         // Now that everybody can move again, whoever was hit cannot.
-        for (const f of [by, foe]) {
+        for (const f of this.all) {
           if (f.later && this.owns(f)) f.runner.stun = Math.max(f.runner.stun, f.later);
           f.later = 0;
         }
@@ -978,7 +1298,7 @@ export class Duel {
     // The next word does not wait for the pieces of the last one to come to rest.
     if (by.act?.spent && !playOf(by.act.word.recipe!).busy) {
       this.litter.push(by.act);
-      this.report(by.act, foe, true);
+      this.reportAll(by.act);
       by.act = null;
       by.setPose("none");
     }
@@ -1050,38 +1370,60 @@ export class Duel {
   private reach = (a: Act): number => playOf(a.word.recipe!).reach + (a.word.final ? 9 : 0);
 
   /** Where the hands of a fighter point. */
-  private aimOf = (by: Fighter): Aim => (by === this.me ? this.mine : this.bot ? { at: by.eyes, on: AUTO } : this.track.aim);
+  private aimOf = (by: Fighter): Aim => (by === this.me ? this.mine : this.owns(by) ? { at: by.eyes, on: AUTO } : this.tracks.get(by)!.aim);
 
   /** Follows the crosshair, or the rival while the camera is locked on. */
   private point(yaw: number): void {
-    const { me, rival, s } = this;
-    if (s.cam.locked || !this.live) {
+    const { me, s } = this;
+    if (me.out) this.mine.on = AUTO;
+    else if (s.cam.locked || !this.live) {
+      const { rival } = this;
       // The lens keeps all of them in the picture and does not tell who is real.
       rival.boosts.center(this.mine.at).setY(rival.runner.at.y + AIM * rival.boosts.size);
       this.mine.on = AUTO;
       me.eyes.copy(this.mine.at);
     } else {
-      const sight = sightOf(s.cam, me.runner.at, rival.targets(), s.arena.cover), far = Math.hypot(sight.at.x - me.runner.at.x, sight.at.z - me.runner.at.z);
+      const all = this.foes(me), sight = sightOf(s.cam, me.runner.at, all.length > 1 ? all.flatMap((f) => f.targets()) : this.rival.targets(), s.arena.cover), far = Math.hypot(sight.at.x - me.runner.at.x, sight.at.z - me.runner.at.z);
       this.mine.at.copy(sight.at);
       this.mine.on = sight.near;
+      // Of several rivals I go for the one under the crosshair, and stay with them until it is on somebody else.
+      if (all.length > 1 && sight.near >= 0) {
+        for (const f of all) {
+          const bodies = f.targets().length;
+          if (this.mine.on >= bodies) {
+            this.mine.on -= bodies;
+            continue;
+          }
+          this.turnTo(f);
+          break;
+        }
+      }
       // A crosshair on the floor in front of the toes does not turn the body around.
       if (far > 2) me.eyes.copy(sight.at);
       else me.eyes.set(me.runner.at.x + Math.sin(yaw) * 6, me.runner.at.y + 1, me.runner.at.z + Math.cos(yaw) * 6);
     }
-    if (this.bot || this.track.aim.on === AUTO) {
-      if (this.bot) rival.eyes.copy(me.boosts.guess.at);
-      else me.boosts.center(rival.eyes);
-      rival.eyes.y = me.runner.at.y + AIM * me.boosts.size;
-    } else rival.eyes.copy(this.track.aim.at);
+    for (const f of this.standing) {
+      if (f === me) continue;
+      const { foe } = f, aim = this.owns(f) ? null : this.tracks.get(f)!.aim;
+      if (aim && aim.on !== AUTO) {
+        f.eyes.copy(aim.at);
+        continue;
+      }
+      if (aim) foe.boosts.center(f.eyes);
+      else f.eyes.copy(foe.boosts.guess.at);
+      f.eyes.y = foe.runner.at.y + AIM * foe.boosts.size;
+    }
   }
 
   /** Decides what a spoken attack goes for: whoever the crosshair is close to, or the place it points at. */
   private pick(by: Fighter, foe: Fighter, a: Act): void {
-    const { at, on } = this.aimOf(by), recipe = a.word.recipe!;
+    const { at, on } = this.aimOf(by), recipe = a.word.recipe!, bot = this.owns(by) ? this.bots.get(by) : undefined;
     a.fixed = null;
     // The bot throws some words at where somebody stood. What streams out of its hands follows them, like everybody's.
-    if (this.bot && by === this.rival && !a.step && a.word.worth!.side === "foe" && recipe.atk !== "power" && !a.word.final && playOf(recipe).lands && Math.random() < this.bot.temper.sloppy) a.fixed = foe.boosts.guess.at.clone().setY(0);
+    if (bot && !a.step && a.word.worth!.side === "foe" && recipe.atk !== "power" && !a.word.final && playOf(recipe).lands && Math.random() < bot.temper.sloppy) a.fixed = foe.boosts.guess.at.clone().setY(0);
     if (on === AUTO || recipe.atk === "power" || a.word.final || a.word.worth!.side !== "foe") return;
+    // The crosshair has moved on to somebody else since. The word still flies to whom it was meant for.
+    if (on >= 0 && by.foe !== foe) return;
     if (on >= 0) a.fooled = Math.min(on, foe.boosts.decoys.length) - 1;
     // Nobody leaps across the whole ring.
     else a.fixed = at.clone().sub(by.runner.at).setY(0).clampLength(1.5, playOf(recipe).busy && playOf(recipe).lands ? 8 : 24).add(by.runner.at).setY(0);
@@ -1115,9 +1457,9 @@ export class Duel {
         const { at, on } = this.aimOf(by);
         // A crosshair on the open floor means that place. Everybody else gets a guess at where they are running.
         if (on === -1) out.copy(at);
-        else out.copy(on > 0 ? (foe.boosts.decoys[on - 1] ?? foe.runner.at) : this.quarry(foe, a)).addScaledVector(foe.runner.vel, foe.runner.rolling ? 0 : 0.32);
+        else out.copy(on > 0 && by.foe === foe ? (foe.boosts.decoys[on - 1] ?? foe.runner.at) : this.quarry(foe, a)).addScaledVector(foe.runner.vel, foe.runner.rolling ? 0 : 0.32);
         if (foe.boosts.has("ghost")) out.add(new Vector3(Math.sin(dice(a.word.id, 7)) * 1.8, 0, Math.cos(dice(a.word.id, 7)) * 1.8));
-        return out.setY(0).clampLength(0, RING);
+        return out.setY(0).clampLength(0, this.s.arena.size.ring);
       },
       prey: () => foe.runner.at,
       warn: (zone, seconds) => {
@@ -1128,37 +1470,41 @@ export class Duel {
           by.aim.add(new Vector3(Math.sin(zone.way), 0, Math.cos(zone.way)).multiplyScalar(zone.long! / 2));
           marks.lane(zone.r * 2, 0, zone.long!, seconds).place(zone.x, zone.z, zone.way);
         }
-        if (foe !== this.me) return;
+        const here = this.me.runner.at;
+        if (this.score.rumble ? by === this.me || this.me.out || Math.hypot(here.x - by.aim.x, here.z - by.aim.z) > zone.r + 3 : foe !== this.me) return;
         this.later(() => this.live && this.s.sound.tink(), Math.max(0, seconds - GLINT) * 1000);
         if (this.warned++ > 9) return;
         hud.set({ escape: zone.low ? "jump" : "red" });
         this.later(() => hud.set({ escape: null }), seconds * 1000);
       },
-      land: (share, zone, at, last) => this.impact(by, foe, a, share, zone, at, last),
+      land: (share, zone, at, last) => this.impact(by, a, share, zone, at, last),
       plant: (seconds) => {
         if (this.owns(by)) by.runner.stun = Math.max(by.runner.stun, seconds);
       },
       pull: (to, speed, dt) => {
-        const { at } = foe.runner, x = to.x - at.x, z = to.z - at.z, far = Math.hypot(x, z);
-        if (!this.owns(foe) || far < 0.3 || far > 8 || foe.runner.untouchable || foe === this.stoppedOne) return;
-        at.x += (x / far) * speed * dt;
-        at.z += (z / far) * speed * dt;
+        for (const f of this.foes(by)) {
+          const { at } = f.runner, x = to.x - at.x, z = to.z - at.z, far = Math.hypot(x, z);
+          if (!this.owns(f) || far < 0.3 || far > 8 || f.runner.untouchable || this.stopped(f)) continue;
+          at.x += (x / far) * speed * dt;
+          at.z += (z / far) * speed * dt;
+        }
       },
     };
   }
   private warned = 0;
-  private get stoppedOne(): Fighter | null {
-    const { halt } = this.score;
-    return halt && halted(halt, 1 - halt.by, this.line.now()) ? this.of(1 - halt.by) : null;
-  }
+  /** Is this one a statue while somebody else has stopped the time? */
+  private stopped = (f: Fighter): boolean => halted(this.score.halt, f.seat, this.line.now());
 
   /** One part of a big attack comes down on its mark. Whoever is not there is not hurt. */
-  private impact(by: Fighter, foe: Fighter, a: Act, share: number, zone: Zone, at: Vector3, last: boolean): void {
-    const recipe = a.word.recipe!, here = foe.runner.at, { s } = this;
+  private impact(by: Fighter, a: Act, share: number, zone: Zone, at: Vector3, last: boolean): void {
     if (last) a.spent = true;
     if (a.dud || a.word.round !== this.score.round || !this.live) return;
-    const tone = ELEMENT_COLOR[recipe.el]!, over = (text: string, color: string, size = 0.46) => s.popups.add(text, foe.base(new Vector3()).setY(here.y + 2.5), color, size, 1.1, 1);
-    s.arena.pop(at.x, at.y + 0.6, at.z + 1, tone, 30);
+    this.s.arena.pop(at.x, at.y + 0.6, at.z + 1, ELEMENT_COLOR[a.word.recipe!.el]!, 30);
+    for (const foe of this.foes(by)) this.impactOn(foe, by, a, share, zone, last);
+  }
+  private impactOn(foe: Fighter, by: Fighter, a: Act, share: number, zone: Zone, last: boolean): void {
+    const recipe = a.word.recipe!, here = foe.runner.at, toll = tollOf(a, foe), near = this.involves(by, foe), { s } = this;
+    const tone = ELEMENT_COLOR[recipe.el]!, over = (text: string, color: string, size = 0.46) => near && s.popups.add(text, foe.base(new Vector3()).setY(here.y + 2.5), color, size, 1.1, 1);
     foe.boosts.decoys.forEach((d, i) => {
       const spot = d.clone();
       if (d.y > -9 && inZone(zone, spot) && foe.boosts.pop(i)) s.popups.add("Wrong one", spot.setY(spot.y + 2.5), P.teal, 0.5, 1.2, 1);
@@ -1166,15 +1512,15 @@ export class Duel {
     const inside = inZone(zone, here, foe.boosts.wide * 0.5), jumped = zone.low === true && here.y > 0.7;
     if (!inside || jumped || foe.runner.untouchable) {
       // Waiting for the last moment pays more than running away early.
-      if (inside && (jumped || foe.runner.sharp) && !a.slick) {
-        a.slick = true;
+      if (inside && (jumped || foe.runner.sharp) && !toll.slick) {
+        toll.slick = true;
         if (this.owns(foe)) {
-          void this.line.outplay(a.word.id, "dodge");
+          void this.line.outplay(a.word.id, foe.seat, "dodge");
           this.perfect(foe);
         }
-      } else if (last && !a.struck) {
+      } else if (last && !toll.struck && foe === a.target) {
         over(a.fooled >= 0 ? "Missed" : "Dodged", P.teal, 0.5);
-        s.sound.cheer(0.6);
+        if (near) s.sound.cheer(0.6);
       }
       if (last) this.report(a, foe, true);
       return;
@@ -1185,51 +1531,55 @@ export class Duel {
       return void over("Blocked", P.tooth, 0.5);
     }
     // Nobody slaps a meteor back. Arms up at the right moment still take half of it.
-    const held = foe.parrying > 0 || foe.boosts.has("mirror"), amount = a.word.worth!.amount * this.share(foe, recipe), first = !a.struck, part = share * (held ? 0.5 : 1);
-    a.struck = true;
-    if (!this.owns(foe)) this.witness?.saw(a.word.id, part, (p) => inZone(zone, p, foe.boosts.wide * 0.5));
+    const held = foe.parrying > 0 || foe.boosts.has("mirror"), amount = a.word.worth!.amount * this.share(foe, recipe, a.word), first = !toll.struck, part = share * (held ? 0.5 : 1);
+    toll.struck = true;
+    foe.hater = by;
+    foe.sore = 0;
+    if (by === this.me) this.watched(foe)?.saw(a.word.id, part, (p) => inZone(zone, p, foe.boosts.wide * 0.5));
     if (held) over("Held", P.tooth, 0.5);
-    s.freeze(share > 0.3 ? 0.08 : 0.03);
+    if (near) s.freeze(share > 0.3 ? 0.08 : 0.03);
     s.particles.impact(foe.base(new Vector3()).add(new Vector3(0, 1.1, 0)), 1 + share * 1.6, tone);
-    s.sound.hit(recipe.mat, 0.6 + share * 0.6);
-    s.cam.shake(0.2 + share * 0.5);
+    s.sound.hit(recipe.mat, (0.6 + share * 0.6) * (near ? 1 : 0.5));
+    s.cam.shake((0.2 + share * 0.5) * (near ? 1 : 0.3));
     this.hurt(foe, new Vector3(zone.x, 0, zone.z), part * amount, share > 0.2, recipe, first ? 1 : 0);
     if (!this.owns(foe)) return;
-    a.share = Math.min(1, a.share + part);
-    this.number(foe, -part * amount);
+    toll.share = Math.min(1, toll.share + part);
+    if (near) this.number(foe, -part * amount);
     this.toll(by, foe, part * amount, recipe);
     if (foe === this.me) this.ache(part * amount);
     this.report(a, foe, last);
   }
 
   private world(by: Fighter, foe: Fighter, a: Act): ActWorld {
-    const { s } = this, recipe = a.word.recipe!, alone = recipe.atk === "power";
+    const { s } = this, recipe = a.word.recipe!, alone = recipe.atk === "power", near = alone || this.involves(by, foe);
+    // Only a small part of what other people do to each other reaches my lens.
+    const cam = near ? s.cam : Object.create(s.cam, { shake: { value: (amount: number) => s.cam.shake(amount * 0.25) }, kick: { value() {} } }) as typeof s.cam;
     const aimAt = (out: Vector3) => out.set(by.aim.x, AIM + (this.close(by, foe) ? foe.runner.at.y : 0), by.aim.z);
     return {
-      root: alone ? s.weapons : by.stage, particles: alone ? s.particles : by.boosts.particles, sound: s.sound, cam: s.cam, camera: s.stage.camera, cinema: s.stage.cinema, big: 0.35, boost: a.word.final ? 1.7 : HELD,
+      root: alone ? s.weapons : by.stage, particles: alone ? s.particles : by.boosts.particles, sound: s.sound, cam, camera: s.stage.camera, cinema: s.stage.cinema, big: 0.35, boost: a.word.final ? 1.7 : HELD,
       hold: by.hold, heroBase: by.base, heroOffset: by.offset, heroPose: (p) => by.setPose(p), joint: (name) => by.hero.rig.get(name),
       bossAim: aimAt, foot: (out) => out.copy(by.aim).setY(0),
       facing: (out) => {
         out.set(by.runner.at.x - by.aim.x, 0, by.runner.at.z - by.aim.z);
         return out.lengthSq() < 0.01 ? out.set(0, 0, 1) : out.normalize();
       },
-      strike: (share, at, last) => this.strike(by, foe, a, share, at, last),
+      strike: (share, at, last) => this.strike(by, a, share, at, last),
       guard: () => {
         if (recipe.boost) return this.empower(by, a);
         by.shield = statsFor(a.word.recipe!).shield;
-        a.share = 1;
+        tollOf(a, by).share = 1;
         this.report(a, by, true);
-        if (this.owns(by)) this.number(by, a.word.worth!.heals);
+        if (this.owns(by) && this.involves(by)) this.number(by, a.word.worth!.heals);
       },
       veil: () => (s.arena.veil = 2), clear() {}, stays: isDomain(recipe) && !a.word.final && this.live,
       pin: (seconds) => {
         if (this.owns(foe)) foe.runner.stun = Math.max(foe.runner.stun, seconds);
       },
-      impact: s.impact, flash: s.flash, rays: s.rays,
+      impact: near ? s.impact : () => {}, flash: near ? s.flash : () => {}, rays: near ? s.rays : () => {},
       keepFrame: () => s.stage.keepFrame(),
       stageAt: (at, out) => void s.stage.onScreen(at, out),
-      title: (kind, big, small, tone) => s.hud.set({ cut: { id: this.ids(), kind, big, small, tone, ...(by === this.me ? {} : { face: this.faces.rival }) } }),
-      shoot: (shot) => s.cam.play(inside(shot)),
+      title: (kind, big, small, tone) => s.hud.set({ cut: { id: this.ids(), kind, big, small, tone, ...(by === this.me ? {} : { face: this.faces[by.seat] ?? null }) } }),
+      shoot: (shot) => s.cam.play(inside(shot, s.arena.size)),
       release: () => {
         s.cam.release();
         s.hud.set({ cut: null });
@@ -1255,10 +1605,10 @@ export class Duel {
     const { seconds = 0, heals } = a.word.worth!;
     by.boosts.give(a.word.recipe!, seconds);
     if (a.word.recipe!.boost === "fly") this.brawl.soar(a.word);
-    if (a.word.recipe!.boost === "blink" && this.owns(by)) this.teleport(by, by === this.me ? this.rival : this.me);
+    if (a.word.recipe!.boost === "blink" && this.owns(by)) this.teleport(by, by.foe);
     by.paint(BOOST[a.word.recipe!.boost!].color, 0.3);
-    a.share = 1;
-    if (this.owns(by) && heals) this.number(by, heals);
+    tollOf(a, by).share = 1;
+    if (this.owns(by) && heals && this.involves(by)) this.number(by, heals);
     this.report(a, by, true);
   }
 
@@ -1272,7 +1622,7 @@ export class Duel {
       if (to.lengthSq() < 0.01) to.set(0, 0, 1);
       to.setLength(BEHIND).add(prey);
       // With the rival against the fence there is no room behind them.
-      if (Math.hypot(to.x, to.z) > RING) to.sub(prey).applyAxisAngle(new Vector3(0, 1, 0), Math.PI / 2).add(prey);
+      if (Math.hypot(to.x, to.z) > this.s.arena.size.ring) to.sub(prey).applyAxisAngle(new Vector3(0, 1, 0), Math.PI / 2).add(prey);
     }
     const { middle } = foe.boosts, yaw = Math.atan2(middle.x - to.x, middle.z - to.z);
     by.runner.warp(to.setY(0), yaw);
@@ -1290,7 +1640,7 @@ export class Duel {
 
   /* ---------------- hitting ---------------- */
 
-  private strike(by: Fighter, foe: Fighter, a: Act, share: number, at: Vector3, last: boolean): void {
+  private strike(by: Fighter, a: Act, share: number, at: Vector3, last: boolean): void {
     const recipe = a.word.recipe!, worth = a.word.worth!, { final } = a.word;
     if (last) a.spent = true;
     // A shield as the last word hits nobody, but the show has to go on.
@@ -1298,13 +1648,17 @@ export class Duel {
     if (recipe.atk === "guard" || a.dud || (isQuiet(recipe) && !final)) return;
     const heavy = Math.min(1.4, worth.amount / 20) * (share < 0.5 ? 0.5 : 1) * (final ? 1.6 : 1);
     const spot = recipe.atk === "shoot" ? at : by.aim;
-    const here = foe.runner.at;
-    if (!a.dud) this.popCopies(foe, spot, this.reach(a));
-    const near = Math.hypot(here.x - spot.x, here.z - spot.z) < this.reach(a) + foe.boosts.wide;
     const { low, high = 99 } = playOf(recipe), fair = recipe.atk !== "power" && !final;
-    const slipped = fair && (foe.runner.untouchable || here.y > (low ? 0.75 : high));
-    const back = fair && near && !slipped && (a.parried || foe.parrying > 0 || foe.boosts.has("mirror"));
-    const hit = near && !slipped && !back;
+    // Whoever stands where it lands, whether it was meant for them or not.
+    const blows = this.foes(by).map((foe) => {
+      const here = foe.runner.at;
+      this.popCopies(foe, spot, this.reach(a));
+      const near = Math.hypot(here.x - spot.x, here.z - spot.z) < this.reach(a) + foe.boosts.wide;
+      const slipped = fair && (foe.runner.untouchable || here.y > (low ? 0.75 : high));
+      const back = fair && near && !slipped && (a.tolls.get(foe)?.parried === true || foe.parrying > 0 || foe.boosts.has("mirror"));
+      return { foe, near, slipped, back, hit: near && !slipped && !back };
+    });
+    const hit = blows.some((b) => b.hit) || (final && Math.hypot(a.target.runner.at.x - spot.x, a.target.runner.at.z - spot.z) < this.reach(a)), close = this.involves(by, a.target) || blows.some((b) => b.hit && this.involves(b.foe));
     const tone = hit ? ELEMENT_COLOR[recipe.el]! : P.dull;
 
     const lens = new Vector3().subVectors(this.s.stage.camera.position, at).normalize();
@@ -1313,60 +1667,69 @@ export class Duel {
     if (share > 0.4 && !recipe.move) this.s.particles.burst({ at, bit: "puff", count: Math.round(1 + heavy * 3), color: [P.tooth, P.dust], speed: 4 + heavy * 3, size: 0.28 + heavy * 0.24, gravity: 0, drag: 4, grow: 1.3, life: 0.45 });
     if (recipe.parts.length && share > 0.4) this.s.particles.burst({ at, bit: "shard", count: 8, color: recipe.parts.map((p) => p.color), speed: 10, size: 0.3, gravity: 22, life: 0.9 });
     this.s.arena.pop(at.x, at.y + 0.6, at.z + 1, ELEMENT_COLOR[recipe.el]!, recipe.move ? (share < 0.3 ? 2 : 5 + heavy * 6) : 24 + heavy * 40);
-    this.s.sound.hit(recipe.mat, 0.35 + heavy * 0.6);
-    this.s.cam.shake((foe === this.me ? 0.22 : 0.12) + (hit ? heavy * 0.35 : 0));
+    this.s.sound.hit(recipe.mat, (0.35 + heavy * 0.6) * (close ? 1 : 0.45));
+    this.s.cam.shake(((a.target === this.me ? 0.22 : 0.12) + (hit ? heavy * 0.35 : 0)) * (close ? 1 : 0.3));
 
     if (final) {
       if (last) this.finish(at.clone(), ELEMENT_COLOR[recipe.el]!);
       return;
     }
     if (a.word.round !== this.score.round || !this.live) return;
+    // Those who were neither meant nor there have nothing to do with it.
+    for (const b of blows) if (b.near || b.foe === a.target) this.struckBy(b.foe, by, a, share, last, spot, heavy, b);
+  }
+
+  /** What one blow does to one of those around it. */
+  private struckBy(foe: Fighter, by: Fighter, a: Act, share: number, last: boolean, spot: Vector3, heavy: number, { near, slipped, back, hit }: { near: boolean; slipped: boolean; back: boolean; hit: boolean }): void {
+    const recipe = a.word.recipe!, worth = a.word.worth!, here = foe.runner.at, toll = tollOf(a, foe), close = this.involves(by, foe);
     if (back) {
-      if (!a.parried && this.owns(foe)) {
+      if (!toll.parried && this.owns(foe)) {
         this.report(a, foe, true);
-        void this.line.outplay(a.word.id, "parry");
+        void this.line.outplay(a.word.id, foe.seat, "parry");
         this.riposte(by, foe, a.word, a);
       }
-      a.parried = true;
+      toll.parried = true;
     } else if (!hit) {
-      if (near && slipped && foe.runner.sharp && !a.missed && a.share === 0 && this.owns(foe)) {
+      if (near && slipped && foe.runner.sharp && !toll.missed && toll.share === 0 && this.owns(foe)) {
         // The rest of a long attack goes past as well.
-        a.missed = a.parried = true;
-        void this.line.outplay(a.word.id, "dodge");
+        toll.missed = toll.parried = true;
+        void this.line.outplay(a.word.id, foe.seat, "dodge");
         this.perfect(foe);
       }
-      else if (a.fooled >= 0) a.missed = true;
-      if (!a.missed && (last || share > 0.4)) {
-        a.missed = true;
-        this.s.popups.add(slipped && near ? "Dodged" : "Missed", foe.base(new Vector3()).setY(here.y + 2.5), P.teal, 0.44, 1.1, 1);
+      else if (a.fooled >= 0) toll.missed = true;
+      if (!toll.missed && (last || share > 0.4)) {
+        toll.missed = true;
+        if (close) this.s.popups.add(slipped && near ? "Dodged" : "Missed", foe.base(new Vector3()).setY(here.y + 2.5), P.teal, 0.44, 1.1, 1);
         if (foe === this.me) this.s.sound.cheer(0.3);
       }
       if (last) this.report(a, foe, true);
     } else if (foe.shield > 0) {
       foe.shield = 0;
-      a.missed = true;
-      this.s.popups.add("Blocked", foe.base(new Vector3()).setY(2.5), P.tooth, 0.5, 1.1, 1);
+      toll.missed = true;
+      if (close) this.s.popups.add("Blocked", foe.base(new Vector3()).setY(2.5), P.tooth, 0.5, 1.1, 1);
       this.s.sound.heal();
     } else {
-      this.s.freeze(share < 0.4 ? 0.02 : 0.04 + heavy * 0.05);
-      const amount = worth.amount * this.share(foe, recipe), first = !a.struck;
-      a.struck = true;
+      if (close) this.s.freeze(share < 0.4 ? 0.02 : 0.04 + heavy * 0.05);
+      const amount = worth.amount * this.share(foe, recipe, a.word), first = !toll.struck;
+      toll.struck = true;
+      foe.hater = by;
+      foe.sore = 0;
       this.hurt(foe, by.runner.at, share * amount, share > 0.35, recipe, first ? 1 : 0);
       if (this.owns(foe)) {
         const part = share;
-        a.share = Math.min(1, a.share + part);
-        this.number(foe, -part * amount);
+        toll.share = Math.min(1, toll.share + part);
+        if (close) this.number(foe, -part * amount);
         this.toll(by, foe, part * amount, recipe);
         if (foe === this.me) this.ache(part * amount);
         this.report(a, foe, last);
-      } else this.witness?.saw(a.word.id, share, (p) => Math.hypot(p.x - spot.x, p.z - spot.z) < this.reach(a) + foe.boosts.wide);
+      } else if (by === this.me) this.watched(foe)?.saw(a.word.id, share, (p) => Math.hypot(p.x - spot.x, p.z - spot.z) < this.reach(a) + foe.boosts.wide);
     }
   }
 
   /** What a hit does to whoever dealt it: thorns take, vampire teeth give. The server counts, this only shows it. */
   private toll = (by: Fighter, foe: Fighter, amount: number, recipe: Recipe): void => {
     const after = afterOf(recipe), change = amount * (by.boosts.drinks - foe.boosts.stings + (after?.feeds ?? 0) - (after?.self ?? 0));
-    if (Math.abs(change) < 1) return;
+    if (Math.abs(change) < 1 || !this.involves(by, foe)) return;
     this.number(by, change);
     const [from, to] = change > 0 ? [foe, by] : [by, foe], way = to.base(new Vector3()).sub(from.base(new Vector3()));
     this.s.particles.burst({ at: from.base(new Vector3()).add(new Vector3(0, 1.2, 0)), bit: change > 0 ? "drop" : "star", count: 6, color: change > 0 ? "#ff2f56" : "#a6e22e", speed: 1, toward: way.multiplyScalar(3), spread: 0.8, size: 0.24, gravity: 0, life: 0.4 });
@@ -1374,13 +1737,14 @@ export class Duel {
 
   /** Rolled in the very last moment. Breath comes back and the next word hits harder. */
   private perfect = (foe: Fighter): void => {
+    if (!this.involves(foe)) return;
     const at = foe.base(new Vector3());
     this.s.popups.add("Perfect dodge", at.clone().setY(at.y + 2.6), P.bulb, 0.56, 1.3, 1);
     this.s.particles.ring(at.clone().setY(at.y + 0.08), 3, P.bulb, 0.4);
     this.s.particles.burst({ at: at.setY(at.y + 1), bit: "star", count: 12, color: [P.bulb, P.tooth], speed: 9, size: 0.36, gravity: 4, life: 0.4 });
     this.s.sound.ready();
     // With a person on the other side the clock belongs to both, so only practice slows down.
-    if (this.bot) this.s.slowDown(0.35, 0.4);
+    if (this.score.bot) this.s.slowDown(0.35, 0.4);
     if (foe !== this.me) return;
     this.s.breathe(0.5);
     this.s.hud.set({ edge: true });
@@ -1390,20 +1754,22 @@ export class Duel {
 
   /** The attack turns around in the arms of `foe` and goes home. */
   private riposte(by: Fighter, foe: Fighter, word: Word, a: Act | null): void {
-    if (a) a.parried = a.missed = true;
-    const recipe = word.recipe!, amount = word.worth!.amount * RIPOSTE, tint = recipe.el === "none" ? "#ffe2b0" : ELEMENT_COLOR[recipe.el]!;
+    if (a) tollOf(a, foe).parried = tollOf(a, foe).missed = true;
+    const near = this.involves(by, foe), recipe = word.recipe!, amount = word.worth!.amount * RIPOSTE * (this.score.rumble ? RUMBLE.takes : 1), tint = recipe.el === "none" ? "#ffe2b0" : ELEMENT_COLOR[recipe.el]!;
     foe.boosts.end("mirror");
     foe.parried();
     foe.hero.rig.play(heroClips.parry);
     const from = foe.base(new Vector3()).add(new Vector3(0, 1.2, 0));
-    this.s.popups.add("Parried", from.clone().setY(from.y + 1.4), P.tooth, 0.62, 1.3, 1);
+    if (near) this.s.popups.add("Parried", from.clone().setY(from.y + 1.4), P.tooth, 0.62, 1.3, 1);
     this.s.particles.impact(from, 1.5, P.tooth);
     this.s.particles.ring(from, 2.4, tint, 0.3, this.s.stage.camera.quaternion);
     this.s.particles.burst({ at: from, bit: "star", count: 16, color: ["#ffffff", tint], speed: 13, size: 0.42, gravity: 8, life: 0.4 });
-    this.s.sound.tink();
-    this.s.sound.hit("metal", 1);
-    this.s.freeze(0.1);
-    this.s.cam.shake(0.25);
+    this.s.sound.hit("metal", near ? 1 : 0.4);
+    if (near) {
+      this.s.sound.tink();
+      this.s.freeze(0.1);
+      this.s.cam.shake(0.25);
+    }
     if (foe === this.me) {
       this.s.breathe(0.35);
       this.s.arena.crowd.cheer(0.9);
@@ -1426,18 +1792,21 @@ export class Duel {
       this.s.particles.burst({ at: ball.position, bit: "star", count: 2, color: ["#ffffff", tint], speed: 3, size: 0.3, gravity: 0, life: 0.25 });
       if (k < 1) return false;
       cancel();
-      if (!this.live) return true;
+      if (!this.live || by.out) return true;
       this.s.particles.impact(to, 1.1, tint);
-      this.s.sound.hit(recipe.mat, 0.8);
+      this.s.sound.hit(recipe.mat, near ? 0.8 : 0.4);
+      by.hater = foe;
+      by.sore = 0;
       this.hurt(by, foe.runner.at, amount, true, recipe, 0);
-      this.number(by, -amount);
+      if (near) this.number(by, -amount);
       return true;
     };
     this.returns.push({ step, cancel });
   }
 
-  /** The part of an attack that gets through to somebody. The server uses the same rules. */
-  private share = (foe: Fighter, recipe: Recipe): number => bite(recipe, foe.boosts.kinds, foe.ails) * (this.realm(foe) ? REALM.takes : 1);
+  /** The part of an attack that gets through to somebody. The server uses the same rules. `word` when it was spoken, not swung. */
+  private share = (foe: Fighter, recipe: Recipe, word?: Word): number =>
+    bite(recipe, foe.boosts.kinds, foe.ails) * (this.realm(foe) ? REALM.takes : 1) * (this.score.rumble ? RUMBLE.takes * (word && word.target !== foe.seat ? RUMBLE.splash : 1) : 1);
 
   /** The domain of a fighter, while it stands. */
   private realm = (f: Fighter): Realm | null => {
@@ -1445,11 +1814,21 @@ export class Duel {
     return stands(realm, this.line.now()) ? realm : null;
   };
 
+  /** The domain of somebody else, in which `f` has to fight. */
+  private realmAgainst(f: Fighter): Realm | null {
+    for (const x of this.foes(f)) {
+      const realm = this.realm(x);
+      if (realm) return realm;
+    }
+    return null;
+  }
+
   /** The body's side of a hit. The server does the counting. `after` is how much of its special effect comes with it: 1 for the first hit of a word, less for things in the hand. */
   private hurt = (who: Fighter, from: Vector3, amount: number, hard: boolean, recipe: Recipe, after = 0.3): void => {
     const { el, move } = recipe, effect = afterOf(recipe), frozen = el === "ice" && has(who.ails, "wet") && after === 1;
     for (const m of who.hero.skin) m.matter.uFlash.value = Math.max(m.matter.uFlash.value, hard ? 0.7 : amount < 4 ? 0.22 : 0.5);
     if (hard) who.hero.rig.play(heroClips.hurt);
+    if (who.out) return;
     if (this.owns(who) && !this.locked) {
       who.runner.stun = Math.max(who.runner.stun, hard ? 0.34 : 0.08);
       const play = move && PLAYS[move];
@@ -1462,14 +1841,15 @@ export class Duel {
     if (after === 1 && this.owns(who)) this.label(who, recipe);
     const tint = ({ ice: "#a5ecff", electric: "#ffe14a", fire: "#ff7a1f", poison: "#a6e22e", sticky: "#ffb52e", water: "#3fa9ff", dark: "#7a4dff", magic: "#ff6bf0" } as Record<string, string>)[el];
     if (tint) who.paint(tint, 1.4);
-    this.s.sound.hurt();
+    if (this.involves(who)) this.s.sound.hurt();
     if (who === this.me) this.s.pain(hard ? 0.75 : 0.4);
   };
 
   /** Names what the first hit of a word does to a body. */
   private label(who: Fighter, recipe: Recipe): void {
+    if (this.score.rumble && who !== this.seen && who !== this.rival) return;
     const effect = afterOf(recipe), at = who.base(new Vector3()), combo = comboOf(recipe, who.ails);
-    if (who === this.rival && (combo || effect)) this.ring.hush(1100);
+    if (who !== this.me && (combo || effect)) this.ring.hush(who.seat, 1100);
     if (combo) {
       this.s.popups.add(combo.title, at.setY(at.y + 2.9), combo.color, 0.74, 1.7, 1);
       this.s.particles.ring(at.setY(at.y - 1.7), 4.2, combo.color, 0.5, this.s.stage.camera.quaternion);
@@ -1489,8 +1869,11 @@ export class Duel {
 
   /** Is there a hit on me that the server has not counted yet? */
   private get owing(): boolean {
-    const a = this.rival.act;
-    return this.pending > 0 || this.brawl.owing || (a !== null && a.share > a.told);
+    if (this.pending > 0 || this.brawl.owing) return true;
+    return this.all.some((f) => {
+      const toll = f.act?.tolls.get(this.me);
+      return toll !== undefined && toll.share > toll.told;
+    });
   }
 
   private count = 0;
@@ -1504,15 +1887,21 @@ export class Duel {
 
   /** Tells the server how much of a word has arrived, a few times at most. The first bit goes at once, because the other one waits for it to see that they hit. */
   private report(a: Act, victim: Fighter, last: boolean): void {
-    if (!this.owns(victim) || a.share <= a.told || (!last && a.told > 0 && a.share - a.told < 0.3)) return;
-    a.told = a.share;
-    a.quiet = 0;
-    this.counted(this.line.land(a.word.id, a.share, this.brawl.spot(victim)));
+    const toll = tollOf(a, victim);
+    if (!this.owns(victim) || toll.share <= toll.told || (!last && toll.told > 0 && toll.share - toll.told < 0.3)) return;
+    toll.told = toll.share;
+    toll.quiet = 0;
+    this.counted(this.line.land(a.word.id, victim.seat, toll.share, this.brawl.spot(victim)), victim);
+  }
+  private reportAll(a: Act): void {
+    for (const f of a.tolls.keys()) this.report(a, f, true);
   }
 
   /** My health bar waits for the server as long as reports are on their way. */
-  private counted = (told: Promise<void>): void => {
-    const { round } = this.score;
+  private counted = (told: Promise<void>, who: Fighter): void => {
+    const { round, rumble } = this.score;
+    // What happens to four bots says nothing about me.
+    if (rumble && who !== this.me) return;
     this.pending++;
     void told.then(() => {
       this.pending--;
@@ -1549,8 +1938,8 @@ export class Duel {
         target.hero.rig.play(heroClips.cheer);
       } else this.hurt(target, foe.runner.at, stings, true, a.word.recipe!);
       if (this.owns(target)) {
-        a.share = 1;
-        this.number(target, side === "gift" ? feeds : -stings);
+        tollOf(a, target).share = 1;
+        if (this.involves(by, target)) this.number(target, side === "gift" ? feeds : -stings);
         this.report(a, target, true);
       }
       return true;
@@ -1559,31 +1948,42 @@ export class Duel {
 
   /* ---------------- afterwards ---------------- */
 
+  /** Whoever lies there while the winner has the last word. */
   get loser(): Fighter {
-    return this.of(1 - (this.score.winner ?? 0));
+    const { winner, last, rumble } = this.score;
+    if (!rumble) return this.of(1 - (winner ?? 0));
+    return last !== null && last !== winner ? this.of(last) : this.all.find((f) => f.seat !== winner)!;
   }
 
   /** Both on their feet again, for the result card. */
   podium(): void {
-    const { loser } = this, winner = this.other(loser);
-    winner.corner();
-    loser.corner();
+    const { loser } = this, winner = this.of(this.score.rumble ? (this.score.winner ?? this.me.seat) : 1 - loser.seat);
+    for (const f of this.all) if (f === winner || f === loser) {
+      f.corner();
+      f.out = false;
+      f.hero.root.visible = true;
+    } else this.carryOff(f);
+    winner.foe = loser;
+    loser.foe = winner;
+    // Two of six may have been sent to the same corner.
+    if (winner.seat && loser.seat) winner.runner.reset(0, SIZE.corner, Math.PI);
     this.s.hud.set({ phase: "intro" });
     this.recap(winner);
   }
 
   private recap(champion: Fighter): void {
     this.s.hud.set({ phase: "recap", timeLeft: null });
-    const c = champion.runner.at;
-    // Winners look at the loser, so the lens stands between the two.
-    const front = this.other(champion).runner.at.clone().sub(c).setY(0).normalize(), side = new Vector3(front.z, 0, -front.x);
+    this.seen = champion;
+    const c = champion.runner.at, { heading } = champion.runner;
+    // Winners look at the loser, so the lens stands between the two. After a rumble there may be nobody left to look at.
+    const front = this.score.rumble ? new Vector3(Math.sin(heading), 0, Math.cos(heading)) : this.other(champion).runner.at.clone().sub(c).setY(0).normalize(), side = new Vector3(front.z, 0, -front.x);
     const spot = (out: number, y: number) => c.clone().addScaledVector(front, 3.8).addScaledVector(side, out).setY(y);
     this.s.cam.play({ from: spot(-2.2, 1.5), to: spot(2.2, 1.9), look: c.clone().setY(1.1), fov: 42, time: 14, hold: true });
   }
 
   /** Whoever the picture is about right now. */
   focus(out: Vector3): Vector3 {
-    const f = this.rival.staged || this.rival.act?.step ? this.me : this.rival;
+    const f = this.rival.staged || this.rival.act?.step ? this.seen : this.rival;
     return f.boosts.center(out).setY(f.runner.at.y + AIM);
   }
 
@@ -1599,14 +1999,19 @@ export class Duel {
     this.clash?.view.end();
     this.clash = null;
     this.turf.clear();
-    for (const f of [this.me, this.rival]) f.boosts.clear();
+    for (const f of this.all) f.boosts.clear();
     this.brawl.clear();
-    this.me.drop();
-    this.rival.drop();
-    this.s.stage.scene.remove(this.rival.hero.root);
-    freeOutfit(this.rival.hero);
+    for (const f of this.all) {
+      f.drop();
+      if (f === this.me) continue;
+      this.s.stage.scene.remove(f.hero.root);
+      freeOutfit(f.hero);
+    }
+    this.me.hero.root.visible = true;
     this.ring.dispose();
     this.me.runner.edge = EDGE;
+    this.s.arena.widen(false);
+    this.s.cam.size = this.s.arena.size;
     this.s.cam.snug = false;
     this.s.hud.set({ duel: null, struggle: null, stopped: null, ails: [], rivalAils: [] });
   }

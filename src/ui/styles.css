@@ -1,3 +1,5 @@
+@import "./rumble.css";
+
 :root {
   --ink: #17102b;
   --deep: #251a47;
@@ -89,7 +91,7 @@ kbd { display: inline-block; text-shadow: none; min-width: 1.6em; text-align: ce
 .played { justify-self: start; color: var(--lilac); text-shadow: 0 1px 3px var(--ink); }
 .played strong { color: var(--cream); }
 /* One card for each way to play */
-.modes { grid-area: modes; display: grid; grid-template-columns: 1.75fr repeat(3, 1.2fr); gap: 0.9rem; height: min(15rem, 32vh); }
+.modes { grid-area: modes; display: grid; grid-template-columns: repeat(2, 1.35fr) repeat(3, 1fr); gap: 0.9rem; height: min(15rem, 32vh); }
 .mode { --a: #ffb300; --b: #ffcf1f; position: relative; isolation: isolate; overflow: hidden; min-width: 0; padding: 0; border: 0; border-radius: 1.1rem; background: repeating-conic-gradient(from 4deg at 62% 78%, var(--a) 0 9deg, var(--b) 9deg 18deg); box-shadow: 0 0.5rem 0 color-mix(in srgb, var(--a) 55%, #000), 0 1rem 1.6rem rgb(0 0 0 / 0.35); text-align: left; transition: transform 0.22s var(--out), box-shadow 0.22s var(--out); animation: rise 0.5s backwards var(--out); }
 .mode:nth-child(2) { animation-delay: 0.05s; } .mode:nth-child(3) { animation-delay: 0.1s; } .mode:nth-child(4) { animation-delay: 0.15s; }
 .mode-friend { --a: #1fae4b; --b: #35c960; }
@@ -102,7 +104,7 @@ kbd { display: inline-block; text-shadow: none; min-width: 1.6em; text-align: ce
 .mode b { display: block; font-size: 1.18rem; color: #fff; text-shadow: 0 2px 0 rgb(0 0 0 / 0.35); }
 .mode small { display: block; margin-top: 0.3rem; font-size: 0.92rem; line-height: 1.15; color: #fff; }
 .mode-player > span { bottom: 1.1rem; left: 1.3rem; }
-.mode-player b { font-size: 2.1rem; }
+.mode-player b, .mode-rumble b { font-size: min(1.95rem, 2vw); }
 .mode-player small { font-size: 1.05rem; }
 .mode:is(:hover, :focus-visible):not(:disabled) { transform: translateY(-0.5rem); outline: 0.25rem solid #fff; outline-offset: 0; }
 .mode:active:not(:disabled) { transform: translateY(0.2rem); }

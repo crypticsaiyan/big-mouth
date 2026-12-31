@@ -47,7 +47,7 @@ export class Clash {
     for (const ray of this.rays.flat()) s.weapons.add(ray);
     s.weapons.add(this.knot);
     const eye = mid.clone().addScaledVector(side, 4.4 + gap * 0.66).setY(1.35);
-    s.cam.play(inside({ from: eye, to: eye.clone().addScaledVector(side, -2), look: mid.clone().setY(1.65), fov: 56, fovTo: 44, time: 5.4, hold: true }));
+    s.cam.play(inside({ from: eye, to: eye.clone().addScaledVector(side, -2), look: mid.clone().setY(1.65), fov: 56, fovTo: 44, time: 5.4, hold: true }, s.arena.size));
     s.flash(0.6);
     s.sound.beam("light");
     s.sound.power("rift");

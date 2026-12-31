@@ -81,5 +81,5 @@ export function duelHit(recipe: Recipe, mine: readonly UsedWeapon[], power = 1):
 /** Repeating a spent word costs this much. */
 export const REPEAT_STING = 8;
 
-/** Names for the practice bot. It always says that it is one. */
-export const BOT_NAMES = ["Bot Barry", "Bot Brenda", "Bot Gus", "Bot Mavis"] as const;
+/** Names for bots. They always say that they are one. */
+export const BOT_NAMES = ["Bot Barry", "Bot Brenda", "Bot Gus", "Bot Mavis", "Bot Otis", "Bot Pearl", "Bot Rita", "Bot Stan"] as const;

@@ -13,7 +13,8 @@ import { MANA, manaCost, manaNow } from "../shared/mana";
 import { priceIn } from "../shared/realm";
 import type { Recipe } from "../shared/recipe";
 import { senseOf } from "../shared/sense";
-import { arm, byBot, locked, mayBig, waste, type Locked } from "./lib/arm";
+import { arm, locked, mayBig, waste, type Locked } from "./lib/arm";
+import { byBot, realmAgainst, speaker, targetOf } from "./lib/contenders";
 import { design } from "./lib/design";
 import { changeHealth, fighting, floorSpot, lastCall, seated, seatFor, struggling } from "./lib/match";
 import { mayUse } from "./lib/network";
@@ -44,11 +45,14 @@ export const claim = internalMutation({
     me: v.string(),
     shout: v.string(),
     bot: v.boolean(),
+    as: v.optional(v.number()),
+    target: v.optional(v.number()),
     spot: v.optional(v.array(v.number())),
   },
   handler: async (ctx, args): Promise<Claim> => {
     const { duel, seat: mine } = await seated(ctx, args.duelId, args.me);
-    const seat = args.bot && duel.bot ? 1 : mine;
+    const seat = speaker(duel, mine, args);
+    if (seat < 0) return { status: "closed" };
     const now = Date.now(),
       final = lastCall(duel, now) && duel.winner === seat;
     if (!final && (!fighting(duel, now) || halted(duel.halt, seat, now) || struggling(duel, now))) return { status: "closed" };
@@ -75,7 +79,7 @@ export const claim = internalMutation({
       return { status: "repeat", original: first?.recipe?.name ?? first?.shout ?? repeat, mine: first?.seat === seat };
     }
     const known = await fromShelf(ctx, key, shout, args.shout),
-      need = priceIn(known ? manaCost(known.recipe) : MANA.least, duel.players[seat]!.realm, duel.players[1 - seat]!.realm, Date.now());
+      need = priceIn(known ? manaCost(known.recipe) : MANA.least, duel.players[seat]!.realm, realmAgainst(duel, seat), Date.now());
     if (!final && (known ? isBig(known.recipe) : soundsLikePower(shout)) && !mayBig(duel, seat))
       return locked(duel, seat, known?.recipe.name ?? titleOf(shout));
     // Too tired for this word. It stays free, for both.
@@ -92,6 +96,7 @@ export const claim = internalMutation({
       state: "forging",
       final,
       landed: 0,
+      ...(duel.rumble && { target: targetOf(duel, seat, args.target), fates: duel.players.map(() => ({ landed: 0 })) }),
       spot: floorSpot(args.spot),
     });
     if (known) {
@@ -125,10 +130,10 @@ export const armed = internalMutation({
     const now = Date.now();
     const late = cast.final
       ? !lastCall(duel, now)
-      : now >= cast._creationTime + FORGE_MS || cast.round !== duel.round || !fighting(duel, now) || struggling(duel, now);
+      : !!duel.players[cast.seat]!.place || now >= cast._creationTime + FORGE_MS || cast.round !== duel.round || !fighting(duel, now) || struggling(duel, now);
     // Another word may have spent the minimum while this one was being made.
     const speaker = duel.players[cast.seat]!,
-      need = priceIn(MANA.least, speaker.realm, duel.players[1 - cast.seat]!.realm, Date.now());
+      need = priceIn(MANA.least, speaker.realm, realmAgainst(duel, cast.seat), Date.now());
     const dry = made && !cast.final && manaNow(speaker.mana, duel.since, Date.now()) < need - 1;
     if (made && !early && !late && !dry) {
       await arm(ctx, duel, cast, { ...made, recipe: made.recipe as Recipe });
@@ -151,6 +156,8 @@ export const say = action({
     me: v.string(),
     shout: v.string(),
     bot: v.boolean(),
+    as: v.optional(v.number()),
+    target: v.optional(v.number()),
     spot: v.optional(v.array(v.number())),
   },
   handler: async (ctx, args): Promise<{ status: "said" | "nonsense" } | Exclude<Claim, { status: "ready" | "forge" | "busy" }>> => {
@@ -172,7 +179,9 @@ export const say = action({
 export const recent = query({
   args: { duelId: v.id("duels"), me: v.string() },
   handler: async (ctx, { duelId, me }) => {
-    if ((await seatFor(ctx, duelId, me)) < 0) return [];
+    const mine = await seatFor(ctx, duelId, me);
+    if (!mine) return [];
+    const count = mine.rumble ? 24 : 12;
     const casts: Doc<"casts">[] = [];
     let looked = 0;
     const newest = ctx.db
@@ -182,11 +191,11 @@ export const recent = query({
     for await (const c of newest) {
       // A round has no time limit, so this list needs one.
       if (++looked > MOST_WORDS) break;
-      if (casts.length >= 12 && c.round !== casts[0]!.round) break;
+      if (casts.length >= count && c.round !== casts[0]!.round) break;
       // A slow word can finish or be refused after a dozen quicker ones.
       const pending = c.source !== "starter" && c.source !== "armory" && c._creationTime >= (casts[0]?._creationTime ?? 0) - FORGE_MS;
       // Send the last use too, so both browsers can remove a broken or discarded weapon.
-      if (casts.length < 12 || pending || c.goesAt || c.final || (c.worth && c.recipe && itemOf(c.recipe as Recipe, c.worth.amount)))
+      if (casts.length < count || pending || c.goesAt || c.final || (c.worth && c.recipe && itemOf(c.recipe as Recipe, c.worth.amount)))
         casts.push(c);
     }
     // Nobody sees a word before it is clear that it is one. Whoever said it has the letters on their own screen anyway.
@@ -202,6 +211,8 @@ export const recent = query({
         state: c.state,
         final: c.final,
         landed: c.landed,
+        target: c.target ?? null,
+        fates: c.fates?.map(({ landed, outcome }) => ({ landed, outcome: outcome ?? null })) ?? null,
         spot: c.spot ?? null,
         holder: c.holder ?? null,
         used: c.used ?? 0,

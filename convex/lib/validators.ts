@@ -1,5 +1,6 @@
 import { v, type VLiteral } from "convex/values";
 import { BOOSTS } from "../../shared/boosts";
+import { LEVELS } from "../../shared/level";
 import { MOVES } from "../../shared/moves";
 import { EFFECTS } from "../../shared/scene";
 import { REASONS } from "../../shared/reasons";
@@ -10,6 +11,7 @@ import { ATTACKS, ELEMENTS, MATERIALS, SHAPES, TAGS } from "../../shared/recipe"
 /** One validator from the same word lists the engine and the AI prompt use, so the three can never drift apart. */
 const oneOf = <T extends string>(list: readonly T[]) => v.union(...list.map((word) => v.literal(word))) as unknown as VLiteral<T>;
 
+export const levelValidator = oneOf(LEVELS);
 export const recipeValidator = v.object({
   name: v.string(),
   base: v.string(),

@@ -1,5 +1,5 @@
 import { MathUtils, PerspectiveCamera, Ray, Vector3 } from "three";
-import { SIZE } from "./world/size";
+import { SIZE, type Size } from "./world/size";
 
 export interface Shot {
   from: Vector3;
@@ -13,17 +13,14 @@ export interface Shot {
   hold?: boolean;
 }
 
-/** Meters from the center that the camera may back off to in a scripted shot. */
-const LIMIT = SIZE.fence - 1.3;
-/** The same while following the hero, over the crowd. */
-const OVER = SIZE.lens;
 const finite = (v: Vector3) => Number.isFinite(v.lengthSq());
 
 /** Keeps a scripted shot in front of the crowd, wherever it was meant to stand. */
-export function inside(s: Shot): Shot {
+export function inside(s: Shot, size: Size = SIZE): Shot {
+  const limit = size.fence - 1.3;
   for (const v of [s.from, s.to]) {
     const r = Math.hypot(v.x, v.z);
-    if (r > LIMIT) v.set((v.x * LIMIT) / r, v.y + (r - LIMIT) * 0.2, (v.z * LIMIT) / r);
+    if (r > limit) v.set((v.x * limit) / r, v.y + (r - limit) * 0.2, (v.z * limit) / r);
   }
   return s;
 }
@@ -41,6 +38,8 @@ export class CameraMan {
   /** Degrees of temporary zoom, eased away. */
   private punch = 0;
   calm = false;
+  /** Of the place the lens is in. */
+  size: Size = SIZE;
   /** Moves the picture sideways or up (in half screens) so a card never covers the boss. */
   private off = { x: 0, y: 0 };
 
@@ -93,6 +92,10 @@ export class CameraMan {
   private pitch = 0;
   /** Seconds since the player last moved the camera by hand. */
   private rested = 9;
+  /** The player looks around by hand right now, even with the lens locked on. */
+  get turned(): boolean {
+    return this.rested < 0.9;
+  }
   /** Locked on: the camera keeps the boss in view. Free: it only does what the player says. */
   locked = true;
   /** The mouse belongs to the game, so the player aims by hand. */
@@ -158,12 +161,12 @@ export class CameraMan {
     const goal = this.goal.set(hero.x - s * flat - c * side, Math.max(0.7, (this.snug ? (portrait ? 3.7 : 2.45) : portrait ? 4.2 : 3.15) + this.close * 0.45 + this.grown * 1.7 + lift + Math.sin(this.pitch) * back), hero.z - c * flat + s * side);
     // With the back to the fence the lens floats up over the heads of the crowd, so the hero never leaves the picture.
     const r = Math.hypot(goal.x, goal.z);
-    const fence = MathUtils.smoothstep(r, SIZE.fence - 2.7, SIZE.fence + 1.3);
+    const { fence: wall, lens: over } = this.size, fence = MathUtils.smoothstep(r, wall - 2.7, wall + 1.3);
     goal.y += fence * 1.5;
-    if (r > OVER) {
-      goal.x *= OVER / r;
-      goal.z *= OVER / r;
-      goal.y += (r - OVER) * 0.35;
+    if (r > over) {
+      goal.x *= over / r;
+      goal.z *= over / r;
+      goal.y += (r - over) * 0.35;
     }
     // Look past the hero at the boss.
     const ahead = 5.5;

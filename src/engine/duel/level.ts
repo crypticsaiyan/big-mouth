@@ -1,8 +1,7 @@
+import { LEVELS, type Level } from "../../../shared/level";
 import { clamp } from "../../../shared/recipe";
 
-/** How good the practice bot is. The rules, its health and its damage are the same as for people: only its head and hands change. */
-export const LEVELS = ["easy", "normal", "hard"] as const;
-export type Level = (typeof LEVELS)[number];
+export { LEVELS, type Level };
 
 export interface Temper {
   /** Seconds between two words, least and most. */

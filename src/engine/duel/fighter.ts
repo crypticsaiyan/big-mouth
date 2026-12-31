@@ -18,13 +18,9 @@ import { SIZE } from "../world/size";
 /** What sticks to a body can be seen on it. */
 const SHOWN: Partial<Record<Reason, Element>> = { burn: "fire", scorch: "fire", soak: "water", flood: "water", chill: "ice", shock: "electric", storm: "electric", venom: "poison", stuck: "sticky", bind: "sticky", rattle: "sound", night: "dark" };
 
-export interface Act {
-  word: Word;
-  weapon: BuiltWeapon;
-  windup: number;
-  time: number;
-  step: ((dt: number) => boolean) | null;
-  /** How much of it has hit so far, and how much of that the server knows. */
+/** What an attack has done to one fighter so far. In a rumble it can hurt several. */
+export interface Toll {
+  /** How much of it has hit, and how much of that the server knows. */
   share: number;
   told: number;
   /** Seconds since the server was last told. */
@@ -33,7 +29,20 @@ export interface Act {
   /** Sent back by a parry. The rest of it does nothing. */
   parried: boolean;
   /** It has hit once. */
-  struck?: boolean;
+  struck: boolean;
+  /** Has already been praised for dodging it. */
+  slick: boolean;
+}
+
+export interface Act {
+  word: Word;
+  weapon: BuiltWeapon;
+  windup: number;
+  time: number;
+  step: ((dt: number) => boolean) | null;
+  /** Whoever it goes for. Settled when it is let go. */
+  target: Fighter;
+  tolls: Map<Fighter, Toll>;
   /** Broken at the last moment: it plays, and does nothing. */
   dud?: boolean;
   /** Which copy it goes for when the rival has decoys, -1 for the real one. */
@@ -44,10 +53,15 @@ export interface Act {
   live?: boolean;
   /** Where it is about to land, and in how many seconds. */
   zones: { zone: Zone; left: number }[];
-  /** Somebody has already been praised for dodging it. */
-  slick?: boolean;
   /** Pointed at an empty place. Null while it goes after somebody. */
   fixed: Vector3 | null;
+}
+
+/** What it has done to `f`. */
+export function tollOf(a: Act, f: Fighter): Toll {
+  let toll = a.tolls.get(f);
+  if (!toll) a.tolls.set(f, (toll = { share: 0, told: 0, quiet: 0, missed: false, parried: false, struck: false, slick: false }));
+  return toll;
 }
 
 /** Weapons were sized to fight giants. In front of a person they would hide everything. */
@@ -58,6 +72,16 @@ const PARRY = { window: 0.24, rest: 0.75 };
 
 /** One person in the ring, whoever controls them: the feet, the word being forged and the attack it became. */
 export class Fighter implements Holder {
+  /** Whoever this one goes for. In a match between two that never changes. */
+  foe!: Fighter;
+  /** Knocked out of a rumble, and for how many seconds. */
+  out = false;
+  gone = 0;
+  /** The last one who hurt this fighter, and how many seconds ago. */
+  hater: Fighter | null = null;
+  sore = 9;
+  /** The meter was full when somebody last looked. */
+  hot = false;
   readonly offset = new Vector3();
   /** Somebody has hold of this body and throws it. */
   held = false;
@@ -161,9 +185,15 @@ export class Fighter implements Holder {
   }
   toward = (out: Vector3): Vector3 => out.copy(this.eyes);
 
-  corner(): void {
-    const side = this.seat === 0 ? 1 : -1;
-    this.runner.reset(0, SIZE.corner * side, side > 0 ? Math.PI : 0);
+  /** To the starting place: across from each other, or six on a circle with their faces to the middle. */
+  corner(total = 2): void {
+    if (total > 2) {
+      const way = (this.seat / total) * Math.PI * 2, far = this.s.arena.size.corner * 1.35;
+      this.runner.reset(Math.sin(way) * far, Math.cos(way) * far, way > 0 ? way - Math.PI : Math.PI);
+    } else {
+      const side = this.seat === 0 ? 1 : -1;
+      this.runner.reset(0, SIZE.corner * side, side > 0 ? Math.PI : 0);
+    }
     this.offset.set(0, 0, 0);
     this.shield = this.slow = this.parrying = this.rest = 0;
     this.later = 0;
@@ -233,7 +263,7 @@ export class Fighter implements Holder {
         this.forging = null;
         return null;
       }
-      this.act = { word, weapon, windup: word.final ? 0.75 : attack ? statsFor(word.recipe).windup : 0.45, time: 0, step: null, share: 0, told: 0, quiet: 0, missed: false, parried: false, fooled: -1, spent: false, zones: [], fixed: null };
+      this.act = { word, weapon, windup: word.final ? 0.75 : attack ? statsFor(word.recipe).windup : 0.45, time: 0, step: null, target: this.foe, tolls: new Map(), fooled: -1, spent: false, zones: [], fixed: null };
       this.forging = null;
       if (word.goesAt && !word.final) this.setPose("invoke");
       else if (attack && word.recipe.atk !== "power") this.setPose(readyOf(word.recipe));
@@ -277,9 +307,10 @@ export class Fighter implements Holder {
     }
   }
 
-  /** Feet, body and face. `active` is false while this fighter may not move. */
-  update(dt: number, real: number, t: number, yaw: number, rival: Fighter, active: boolean, ghost: ((dt: number) => number) | null): void {
-    const { at } = this.runner, foe = rival.runner.at;
+  /** Feet, body and face. `others` are all who stand in the same ring. `active` is false while this fighter may not move. */
+  update(dt: number, real: number, t: number, yaw: number, others: readonly Fighter[], active: boolean, ghost: ((dt: number) => number) | null): void {
+    const { at } = this.runner, rival = this.foe, foe = rival.runner.at, slowed = others.some((o) => o.boosts.has("slow"));
+    this.sore += dt;
     const point = this.act?.step ? this.aim : this.eyes;
     const goal = Math.hypot(point.x - at.x, point.z - at.z) > 0.4 ? Math.atan2(point.x - at.x, point.z - at.z) : this.runner.heading;
     const occupied = this.act !== null || (this.pose !== "none" && this.poseTime < 0.5) || this.squared > 0 || this.hero.wield === "gun";
@@ -293,10 +324,10 @@ export class Fighter implements Holder {
     this.runner.floor = this.s.arena.cover.floor(at);
     if (ghost) mouth = ghost(dt);
     else {
-      const pace = (this.charging ? 0.5 : this.act && !this.act.step ? 0.72 : 1) * (this.slow > 0 ? 0.45 : 1) * (this.rest > 0 && !this.parrying ? 0.5 : 1) * this.boosts.run * this.ground * paceOf(this.ails) * (rival.boosts.has("slow") ? 0.5 : 1);
+      const pace = (this.charging ? 0.5 : this.act && !this.act.step ? 0.72 : 1) * (this.slow > 0 ? 0.45 : 1) * (this.rest > 0 && !this.parrying ? 0.5 : 1) * this.boosts.run * this.ground * paceOf(this.ails) * (slowed ? 0.5 : 1);
       if (this.runner.update(dt, yaw, goal, active && !LEAPS.has(this.pose) && !this.down, pace, occupied)) this.puff(5);
       this.s.arena.cover.block(at, 0.45);
-      this.part(foe);
+      for (const o of others) this.part(o.runner.at);
     }
     this.poseTime += dt;
     this.grip = MathUtils.damp(this.grip, GRIP[this.pose] ? 1 : 0, 13, dt);
@@ -313,7 +344,7 @@ export class Fighter implements Holder {
     if ((this.glow -= real) <= 0) for (const m of this.hero.skin) m.matter.uStatus.value *= Math.exp(-real * 6);
     for (const m of this.hero.skin) m.matter.uFlash.value *= Math.exp(-real * 13);
     if (this.shield > 0 && Math.random() < real * 16) this.s.particles.element("light", this.base(this.hand).add(this.shift.set((Math.random() - 0.5) * 1.4, Math.random() * 1.9, (Math.random() - 0.5) * 1.4)), 1, 0.45);
-    if (rival.boosts.has("slow") && Math.random() < real * 14) this.s.particles.burst({ at: this.base(this.hand).add(this.shift.set((Math.random() - 0.5) * 1.2, Math.random() * 1.8, (Math.random() - 0.5) * 1.2)), bit: "snowflake", count: 1, color: "#9d7bff", speed: 0.4, size: 0.26, gravity: 1.5, life: 0.6 });
+    if (slowed && Math.random() < real * 14) this.s.particles.burst({ at: this.base(this.hand).add(this.shift.set((Math.random() - 0.5) * 1.2, Math.random() * 1.8, (Math.random() - 0.5) * 1.2)), bit: "snowflake", count: 1, color: "#9d7bff", speed: 0.4, size: 0.26, gravity: 1.5, life: 0.6 });
     for (const ail of this.ails) {
       const el = SHOWN[ail];
       if (el && Math.random() < real * 13) this.s.particles.element(el, this.base(this.hand).add(this.shift.set((Math.random() - 0.5) * 0.9, 0.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.9)), 1, 0.42);
