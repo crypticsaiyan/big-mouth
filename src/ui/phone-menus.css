@@ -102,6 +102,14 @@
   .title .ticker, .title .remembered { display: none; }
   .phase-title .corner { top: var(--pad-t); right: var(--pad-r); }
   .show .title .open-closet { top: calc(60px + env(safe-area-inset-top)); right: var(--pad-r); bottom: auto; padding: 10px 18px 12px; font-size: 1rem; min-height: 44px; }
+  /* The smallest phones: one line per button, and the wardrobe in the free corner below. */
+  @media (max-width: 760px) {
+    .show .cta .btn, .show .cta .btn-main { padding: 12px 14px 14px; font-size: 1.05rem; white-space: nowrap; }
+    .show .cta .btn small { display: none; }
+    .title nav { padding-right: 9.5em; }
+    .show .title .open-closet { top: auto; bottom: var(--pad-b); }
+    .hot-title { display: none; }
+  }
 
   /* Cards: on the left, as tall as the screen allows. The corner buttons would lie on top of a wide result card. */
   .phase-recap .corner { display: none; }
