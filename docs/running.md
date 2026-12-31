@@ -11,6 +11,7 @@ Scripts that play the real game in Chrome against `npm run dev`. Each writes pic
 | `node scripts/whole.mjs <folder>` | A whole match with a look away, a reload and a rematch |
 | `node scripts/skill.mjs <folder>` | Parries, dodges and flying, on cue |
 | `node scripts/items.mjs <folder>` | Picking up, aiming, disarming, diving. `solo-items.mjs` does it against a boss |
+| `node scripts/training.mjs <folder> legend [phone]` | Practice: attack book, dummy, a combo, the menu |
 | `node scripts/clash.mjs <folder>` | Domains, stopped time and colliding attacks. `clash-pair.mjs` does it between two browsers |
 | `node scripts/mega.mjs <folder> "giant fist,tsunami" me run` | Big attacks on somebody who runs |
 | `node scripts/mic.mjs <folder>` | The microphone step |

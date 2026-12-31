@@ -90,6 +90,7 @@ So a cheater can make themselves hard to beat. A real ranking would need a serve
 - **Aim, roll, jump, parry, fly.** A crosshair shows where you strike. Every blow glints before it lands: parry then and part of it flies back, or roll at the last moment and your next word hits 30% harder. With wings you shoot harder and can dive.
 - **Mega attacks have to be earned.** Good play fills a hype meter, for about one mega in a match. It takes almost half of your mana and counts down "3, 2, 1". Where it will land glows red, so the rival can run, or hurt you in time and break it.
 - **Domains and time stop.** "Domain expansion" takes over the arena for 14 seconds with a law on the side of its owner. "Stop time" freezes the rival and everything in the air.
+- **Combos.** What the first attack leaves behind makes the right second one hit harder: soak them, then say lightning. There are five, and the plate of the rival says what fits now.
 - **Push of war.** When two mega attacks meet, both players hammer Space or scream into the microphone.
 
 **Modes**
@@ -97,6 +98,7 @@ So a cheater can make themselves hard to beat. A real ranking would need a serve
 - **Player against player**, with strangers or by a link to a friend. First to two knockouts, no time limit. The practice bot has three levels.
 - **Fight a boss** is one minute against one boss. **Three boss show** is Sir Rustalot, The Soup Giant and The Champion in a row. They remember you.
 - **The crowd.** Friends join by link on a phone and shout weapons for the fighter to catch.
+- **Practice.** A training dummy, where words are free and can be repeated, or a bot. The attack book lists the attacks with a scene of their own, and one tap tries them on the dummy.
 - **Request a move.** Players vote for attacks they want animated by hand. [`docs/votes.md`](docs/votes.md) tells how votes are counted without a login.
 - **Your own fighter.** Six heads, tops and legs to mix, hats, things for the back, dyes and skin colors.
 

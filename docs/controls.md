@@ -13,7 +13,8 @@
 | Jump, or climb while flying | Space | Jump |
 | Push when two big attacks meet | Any key, or scream | Tap anywhere, or scream |
 | Crosshair, or camera locked on the rival | Q | Always locked on |
+| Menu: sound, full screen, crowd, leave the fight | Tab | The Menu button |
 
-A fight fills the screen by itself, on a phone with the first button. "Exit full screen" in the corner turns that off for good, Esc only for now. iPhones do not let a page fill the screen: open the game in Safari, choose Share, then Add to Home Screen, and start it from there. Phones are best held sideways.
+A fight fills the screen by itself, on a phone with the first button. "Exit full screen" in the menu turns that off for good, Esc only for now. iPhones do not let a page fill the screen: open the game in Safari, choose Share, then Add to Home Screen, and start it from there. Phones are best held sideways.
 
 The ground burns where a blow will land. Against a boss, time slows while you type, until your breath runs out, and getting hit while a weapon charges halves it. If a boss knocks you down you can get up, but it gets a fifth of its strength back, and less each time after that.
