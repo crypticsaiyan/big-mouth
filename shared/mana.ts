@@ -18,8 +18,8 @@ export const MANA = {
   full: 100,
   /** At the start of a round. */
   start: 40,
-  /** Per second. */
-  rate: 5,
+  /** Per second. One small word about every six seconds. */
+  rate: 2.5,
   big: 45,
   boost: 20,
   guard: 15,

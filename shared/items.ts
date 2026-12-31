@@ -29,7 +29,7 @@ export const FISTS = [
   { hurts: 3, pace: 0.38, lands: 0.14, push: 3, stun: 0.16 },
   { hurts: 5, pace: 0.75, lands: 0.24, push: 13, stun: 0.34 },
 ] as const;
-export const FIST = { reach: 1.9, mana: 3, /** Longer than this between two blows and the series starts again. */ rest: 0.55 };
+export const FIST = { reach: 1.9, mana: 1, /** Longer than this between two blows and the series starts again. */ rest: 0.55 };
 
 /** A fist as the rules see it. */
 export const BARE: Recipe = { name: "Fists", base: "fist", atk: "swing", el: "none", mat: "flesh", size: 2, wt: 1, n: 1, ammo: "ball", tags: ["blunt"], line: "", parts: [] };

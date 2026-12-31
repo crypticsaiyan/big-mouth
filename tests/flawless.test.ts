@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { FULL, GONE_MS, LAST_WORD_MS, READY_MS, WAITING_MS } from "../shared/duel";
+import { BACK_MS, FULL, GONE_MS, LAST_WORD_MS, READY_MS, WAITING_MS } from "../shared/duel";
 import { STOP_INTRO_MS, STOP_MS } from "../shared/halt";
 import { COUNTDOWN_MS, costOf } from "../shared/mana";
 import { FIGHT_WORDS, moveRecipe } from "../shared/moves";
@@ -474,6 +474,8 @@ it("plays a long round of words and regular heartbeats without hitting a rate li
   for (let i = 0; i < 30; i++) {
     await r.beat(ana);
     await r.beat(bo);
+    // This is about the limits, not about the price of words.
+    await r.thrill();
     const shout = affordable[i]!;
     expect(await r.say(i % 2 ? bo : ana, shout), shout).toMatchObject({ status: "said" });
     await vi.advanceTimersByTimeAsync(2500);
@@ -545,3 +547,49 @@ it("a roll sent in the previous round cannot put out a new fire", async () => {
   expect((await r.read()).players[1]!.ails).toHaveLength(1);
 });
 
+
+it("a closed page loses soon, not only after the long silence", async () => {
+  const r = await match();
+  await Promise.all([r.beat(ana), r.beat(bo)]);
+  await r.t.mutation(api.duels.away, { duelId: r.duelId, me: bo });
+  await vi.advanceTimersByTimeAsync(BACK_MS - 100);
+  await r.t.finishInProgressScheduledFunctions();
+  expect((await r.read()).state).toBe("live");
+  await vi.advanceTimersByTimeAsync(200);
+  await r.t.finishInProgressScheduledFunctions();
+  expect(await r.read()).toMatchObject({ state: "over", winner: 0, walkover: true });
+});
+
+it("a reload keeps the seat", async () => {
+  const r = await match();
+  await r.beat(ana);
+  await r.t.mutation(api.duels.away, { duelId: r.duelId, me: bo });
+  await vi.advanceTimersByTimeAsync(BACK_MS - 1000);
+  await Promise.all([r.beat(ana), r.beat(bo)]);
+  await vi.advanceTimersByTimeAsync(3000);
+  await r.t.finishInProgressScheduledFunctions();
+  expect((await r.read()).state).toBe("live");
+});
+
+it("closing the page again and again buys no time", async () => {
+  const r = await match();
+  await r.beat(bo);
+  vi.setSystemTime(Date.now() + GONE_MS - BACK_MS + 1000);
+  await r.beat(ana);
+  await r.t.mutation(api.duels.away, { duelId: r.duelId, me: bo });
+  vi.setSystemTime(Date.now() + BACK_MS - 900);
+  await r.beat(ana);
+  expect(await r.read()).toMatchObject({ state: "over", winner: 0, walkover: true });
+});
+
+it("a match with the bot ends with its page, and nobody else can close it", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: true });
+  limiterTest.register(t);
+  const { duelId } = await t.mutation(api.duels.host, as(ana));
+  await t.mutation(api.duels.invite, { duelId, me: ana });
+  await expect(t.mutation(api.duels.away, { duelId, me: cy })).rejects.toThrow();
+  await t.mutation(api.duels.away, { duelId, me: ana });
+  await vi.advanceTimersByTimeAsync(BACK_MS + 100);
+  await t.finishInProgressScheduledFunctions();
+  expect(await t.run((ctx) => ctx.db.get("duels", duelId))).toMatchObject({ state: "over", walkover: true });
+});

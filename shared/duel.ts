@@ -15,6 +15,8 @@ export const READY_MS = 3400;
 export const LAST_WORD_MS = 12_000;
 /** A player who has not been heard from for this long has left. */
 export const GONE_MS = 12_000;
+/** A closed page says so. It gets this long to come back, because a reload looks the same. */
+export const BACK_MS = 6000;
 /** How long a waiting player stays findable without a sign of life. */
 export const WAITING_MS = 9_000;
 

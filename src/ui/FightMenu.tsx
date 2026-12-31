@@ -6,18 +6,27 @@ interface Props extends Choices {
   touch: boolean;
   /** In training the attack book is one tap away. */
   onBook: (() => void) | null;
-  /** What leaving costs. Null when it costs nothing. */
-  price: string | null;
+  /** Against a person, leaving is giving up. */
+  person: boolean;
+  /** Practice costs nothing, so nobody asks twice. */
+  free: boolean;
   onLeave(): void;
   keyName(code: string): string;
 }
 
 /** Everything that is not fighting, behind one small button, so nothing lies over the ring. The fight goes on meanwhile. */
-export function FightMenu({ touch, onBook, price, onLeave, keyName, ...choices }: Props) {
+export function FightMenu({ touch, onBook, person, free, onLeave, keyName, ...choices }: Props) {
   const [open, setOpen] = useState(false);
   const [sure, setSure] = useState(false);
+  // Whoever does not mean it does not have to say so.
   useEffect(() => {
-    if (!open) return setSure(false);
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 3000);
+    return () => clearTimeout(t);
+  }, [sure]);
+  useEffect(() => {
+    setSure(false);
+    if (!open) return;
     if (document.pointerLockElement) document.exitPointerLock();
     const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", key);
@@ -34,11 +43,18 @@ export function FightMenu({ touch, onBook, price, onLeave, keyName, ...choices }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [open]);
+  const name = person ? "Resign" : "Exit";
+  const go = () => {
+    if (!free && !sure) return setSure(true);
+    setSure(false);
+    onLeave();
+  };
   return (
     <div className={`fight-menu ${open ? "is-open" : ""}`}>
       <div className="fight-menu-bar">
         <button className="tool" {...quiet} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={open ? "Close the menu" : "Menu"}><Icon name="gear" />{!touch && <kbd>{open ? "Esc" : "Tab"}</kbd>}</button>
-        {onBook && !open && <button className="tool tool-book" {...quiet} onClick={onBook} aria-label="Attack book"><Icon name="book" /><span>Attack book</span></button>}
+        {!open && <button className={`tool tool-leave ${sure ? "is-sure" : ""}`} {...quiet} onClick={go} aria-label={sure ? `${name}: are you sure?` : name}><Icon name="leave" /><span>{sure ? "Sure?" : name}</span></button>}
+        {onBook && !open && <button className="tool tool-book" {...quiet} onClick={onBook} aria-label="Attack book"><Icon name="book" /><span>Book</span></button>}
       </div>
       {open && (
         <div className="fight-menu-list" role="group" aria-label="Menu">
@@ -55,7 +71,7 @@ export function FightMenu({ touch, onBook, price, onLeave, keyName, ...choices }
               <div><dt>Free camera</dt><dd><kbd>{keyName("KeyQ")}</kbd></dd></div>
             </dl>
           )}
-          <button className="btn btn-leave" {...quiet} onClick={() => (price && !sure ? setSure(true) : onLeave())}><Icon name="leave" />{sure ? price : "Leave the fight"}</button>
+          <button className="btn btn-leave" {...quiet} onClick={go}><Icon name="leave" />{sure ? "Sure?" : person ? "Resign" : "Leave the fight"}</button>
         </div>
       )}
     </div>

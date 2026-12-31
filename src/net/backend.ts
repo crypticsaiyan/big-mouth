@@ -1,7 +1,10 @@
 import { ConvexReactClient } from "convex/react";
 
 /** Live connection to our Convex backend. The show still runs without it, on the starter armory. */
-export const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL ?? "https://offline.invalid");
+export const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL ?? "https://offline.invalid", {
+  // Closing the page in the middle of a heartbeat loses nothing. Matches ask for themselves, see useDuel.ts.
+  unsavedChangesWarning: false,
+});
 
 /** Anonymous player secret. Proves "this is my run" without any login. Never shown to anyone. */
 export const me = (() => {

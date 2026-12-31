@@ -7,6 +7,7 @@ import schema from "../convex/schema";
 import { duelHit, FULL, READY_MS } from "../shared/duel";
 import { BREAK, costOf, COUNTDOWN_MS, MANA, manaCost, manaNow, pour } from "../shared/mana";
 import { HYPE } from "../shared/hype";
+import { FIST, FISTS } from "../shared/items";
 import { FIGHT_WORDS } from "../shared/moves";
 import { FIRST_OUTFIT } from "../shared/outfit";
 import { wordWeapon } from "../shared/wordWeapon";
@@ -33,6 +34,14 @@ describe("what words cost", () => {
     expect(manaNow(undefined, 1000, 3000)).toBe(MANA.start + 2 * MANA.rate);
     expect(manaNow(undefined, 0, 1e6)).toBe(MANA.full);
     expect(manaNow(pour(undefined, 0, 4000, -30), 0, 5000)).toBe(MANA.start + 4 * MANA.rate - 30 + MANA.rate);
+  });
+});
+
+describe("how fast it comes back", () => {
+  it("is slow enough that words have to be chosen, even for somebody who never stops punching", () => {
+    const punches = (FIST.mana * FISTS.length) / FISTS.reduce((sum, f) => sum + f.pace, 0);
+    expect(MANA.full / MANA.rate).toBeGreaterThanOrEqual(30);
+    expect(MANA.full / (MANA.rate + punches)).toBeGreaterThanOrEqual(20);
   });
 });
 

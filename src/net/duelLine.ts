@@ -150,6 +150,23 @@ export class DuelLine implements Line {
     void convex.mutation(api.signals.send, { duelId, me, data: DECLINED }).catch(() => {});
   }
 
+  /** Gives the match away but stays in the seat, so the result still comes. False if the arena did not hear it. */
+  resign(): Promise<boolean> {
+    return patient(convex.mutation(api.duels.leave, { duelId: this.duelId, me }).then(() => true), 4000, false);
+  }
+
+  /** The page is closing, or reloading: nobody can tell yet. */
+  static away(duelId: Id<"duels">): void {
+    // The open connection dies with the page, often before the message is out. The browser finishes this request alone.
+    const body = JSON.stringify({ path: "duels:away", args: { duelId, me }, format: "json" });
+    void fetch(`${convex.url}/api/mutation`, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body }).catch(() => {});
+  }
+
+  /** The first sign of life after a reload, long before the arena is built again. */
+  static back(duelId: Id<"duels">): void {
+    void convex.mutation(api.duels.beat, { duelId, me }).catch(() => {});
+  }
+
   close(forfeit = true): void {
     for (const off of this.off) off();
     this.peer?.close();

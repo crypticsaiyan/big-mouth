@@ -65,7 +65,7 @@ export function DuelCard({ duel, onNext, onRematch, onTitle, onAsk }: CardProps)
   return (
     <section className="card recap" aria-label="Result">
       <h2 className={`verdict ${won ? "" : "verdict-lost"}`}>{won ? "Victory" : "Defeat"}</h2>
-      <p className="card-sub">{walkover && won ? `${rival.name} ran away. ` : won ? "You win " : `${rival.name} wins `}{won ? `${duel.mine} to ${rival.kos}` : `${rival.kos} to ${duel.mine}`}{lastWord && <>. The last word was <b>{lastWord}</b></>}.</p>
+      <p className="card-sub">{walkover && (won ? `${rival.name} ran away. ` : "You left the ring. ")}{won ? !walkover && "You win " : `${rival.name} wins `}{won ? `${duel.mine} to ${rival.kos}` : `${rival.kos} to ${duel.mine}`}{lastWord && <>. The last word was <b>{lastWord}</b></>}.</p>
       {best.length > 0 && (
         <ol>
           {best.map((w, i) => (

@@ -45,15 +45,35 @@ export function useDuel(game: Game | null, nickname: string) {
   }, [disconnect]);
   useEffect(() => leave, [leave]);
 
-  // A page in the back/forward cache can keep its lock. Take the seat afresh on Back.
+  /** The match is lost, but the result card still comes. */
+  const resign = useCallback(async () => {
+    const giving = line.current;
+    if (!giving || (await giving.resign()) || line.current !== giving) return;
+    // No answer. Then at least let them out.
+    leave();
+    game?.title();
+  }, [game, leave]);
+
+  // A closed tab ends the match soon. A page in the back/forward cache can keep its lock: take the seat afresh on Back.
   useEffect(() => {
     const hide = (event: PageTransitionEvent) => {
+      const { score, duelId } = line.current ?? {};
+      if (duelId && (score?.state === "live" || score?.state === "final")) DuelLine.away(duelId);
       if (!event.persisted || !release.current) return;
       disconnect(false);
       window.addEventListener("pageshow", () => location.reload(), { once: true });
     };
+    // A slip of the finger should not lose a match against a person. The browser words the question.
+    const ask = (event: BeforeUnloadEvent) => {
+      const score = line.current?.score;
+      if (score?.state === "live" && !score.bot) event.preventDefault();
+    };
     window.addEventListener("pagehide", hide);
-    return () => window.removeEventListener("pagehide", hide);
+    window.addEventListener("beforeunload", ask);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("beforeunload", ask);
+    };
   }, [disconnect]);
 
   const begin = useCallback(
@@ -140,6 +160,10 @@ export function useDuel(game: Game | null, nickname: string) {
     [game, nickname, disconnect, leave],
   );
 
+  useEffect(() => {
+    const saved = history.state?.duel;
+    if (saved) DuelLine.back(saved.id);
+  }, []);
   // History belongs to this page, so reload and Back return to the same seat.
   useEffect(() => {
     const saved = history.state?.duel;
@@ -148,9 +172,9 @@ export function useDuel(game: Game | null, nickname: string) {
 
   return useMemo(
     () => ({
-      lobby, duelId, begin, leave,
+      lobby, duelId, begin, leave, resign,
       invite: () => line.current?.invite(),
     }),
-    [lobby, duelId, begin, leave],
+    [lobby, duelId, begin, leave, resign],
   );
 }

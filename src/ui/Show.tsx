@@ -191,6 +191,9 @@ export default function Show({ invited }: { /** The code in a link from a friend
     game?.title();
   };
 
+  /** Against a person leaving means losing, until the last word is all that is left. */
+  const resigns = !!duel && !duel.bot && hud.phase !== "final";
+
   return (
     <div
       className={`show phase-${hud.phase} ${hud.slow ? "is-slow" : ""}`}
@@ -255,8 +258,9 @@ export default function Show({ invited }: { /** The code in a link from a friend
         <FightMenu
           touch={touch} {...choices} keyName={key}
           onBook={training ? () => setReading(true) : null}
-          price={duel && !duel.bot && hud.phase === "fight" ? "Leave and lose?" : null}
-          onLeave={toTitle}
+          person={resigns}
+          free={duel?.bot ?? false}
+          onLeave={resigns ? () => void match.resign() : toTitle}
         />
       )}
       {!playing && <div className="corner">

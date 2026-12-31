@@ -59,6 +59,8 @@ fieldset { border: 0; min-width: 0; }
 .chip { background: color-mix(in srgb, var(--deep) 78%, #fff 14%); color: var(--cream); border: 0; border-radius: 0.6rem; padding: 0.5rem 1.05rem 0.55rem; font-size: 0.98rem; line-height: 1.1; }
 .chip[aria-pressed="true"] { background: var(--teal); color: var(--ink); }
 .tool { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 3rem; height: 3rem; padding: 0 0.7rem; border: 0; border-radius: var(--round); background: var(--glass); color: var(--cream); box-shadow: inset 0 0 0 2px var(--line); font-size: 1rem; transition: background-color 0.15s, color 0.15s; }
+/* The word gives way to "Sure?" without moving its neighbours. */
+.tool-leave { padding: 0 1rem; white-space: nowrap; } .tool-leave span { min-width: 2.9em; text-align: left; } .tool-leave.is-sure { background: var(--lip); color: #fff; }
 .tool-book { padding: 0 1rem; white-space: nowrap; background: var(--teal); color: var(--ink); }
 .corner { position: absolute; right: var(--edge); top: 1.5rem; display: flex; gap: 0.5rem; }
 .phase-ko .corner, .show:has(.lobby, .settings) .corner, .show:has(.closet) [data-go="settings"] { display: none; }
@@ -509,7 +511,7 @@ button.option:hover { background: color-mix(in srgb, var(--deep) 88%, #fff); }
   .btn:hover:not(:disabled) small { color: var(--hint); }
   .btn:hover:not(:disabled, :active) { transform: translateY(-2px); }
   button.chip:hover:not(:disabled) { background: var(--teal); color: var(--ink); }
-  .tool:hover { background: var(--cream); color: var(--ink); }
+  .tool:hover:not(.is-sure) { background: var(--cream); color: var(--ink); }
   .mode:hover:not(:disabled) img { transform: scale(1.09); }
   .piece > button:hover { background: var(--teal); color: var(--ink); }
   .hints button:hover { background: var(--orange); color: var(--ink); }
@@ -540,7 +542,7 @@ button.option:hover { background: color-mix(in srgb, var(--deep) 88%, #fff); }
   .spent li { font-size: 0.92rem; }
   .spent li:nth-child(n + 4), .spent p { display: none; }
   .plate .spent { max-width: 100%; margin-top: 1.4rem; }
-  .boss-line, .show:has(.plate-rival) .boss-line, .show:has(.plate-boss) .boss-line { top: 164px; left: auto; right: 14px; translate: none; max-width: 48vw; font-size: 0.98rem; padding: 9px 16px 10px; border-radius: 20px; }
+  .boss-line, .show:has(.plate-rival) .boss-line, .show:has(.plate-boss) .boss-line { top: 214px; left: auto; right: 14px; translate: none; max-width: 48vw; font-size: 0.98rem; padding: 9px 16px 10px; border-radius: 20px; }
   .banner { top: 290px; }
   .banner-quiet { left: 14px; top: 290px; bottom: auto; width: 60vw; }
   .mouthpiece { width: 100%; min-width: 0; padding: 0 14px; bottom: calc(14px + var(--safe-b)); }

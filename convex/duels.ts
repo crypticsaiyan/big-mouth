@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { safeNickname } from "../shared/decency";
-import { BOT_NAMES, FULL, GONE_MS, LAST_WORD_MS, READY_MS, WAITING_MS } from "../shared/duel";
+import { BACK_MS, BOT_NAMES, FULL, GONE_MS, LAST_WORD_MS, READY_MS, WAITING_MS } from "../shared/duel";
 import { CALM } from "../shared/hype";
 import { MANA } from "../shared/mana";
 import { randomOutfit, type Outfit } from "../shared/outfit";
@@ -231,6 +231,32 @@ export const beat = mutation({
     if (duel.players[seat]!.seenAt > now) await editPlayer(ctx, duel, seat, { seenAt: now });
     await alive(ctx, duel, seat, now);
     return now;
+  },
+});
+
+/** The page of this player just closed. Unless it was a reload and they are back in a moment, they have left. */
+export const away = mutation({
+  args: { duelId: v.id("duels"), me: v.string() },
+  handler: async (ctx, { duelId, me }): Promise<void> => {
+    const { duel, seat } = await seated(ctx, duelId, me);
+    if (duel.state !== "live" && duel.state !== "final") return;
+    const now = Date.now(),
+      at = now - GONE_MS + BACK_MS,
+      last = (await seen(ctx, duel))[seat]!;
+    // Never more time than they had.
+    if (last <= at) return;
+    if (duel.players[seat]!.seenAt > at) await editPlayer(ctx, duel, seat, { seenAt: at });
+    await alive(ctx, duel, seat, at);
+    await ctx.scheduler.runAt(now + BACK_MS + 1, internal.duels.deserted, { duelId });
+  },
+});
+
+/** Nobody came back. The regular clock of the match would only look later. */
+export const deserted = internalMutation({
+  args: { duelId: v.id("duels") },
+  handler: async (ctx, { duelId }): Promise<void> => {
+    const duel = await ctx.db.get("duels", duelId);
+    if (duel) await advance(ctx, duel, Date.now());
   },
 });
 
