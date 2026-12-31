@@ -78,7 +78,7 @@ So a cheater can make themselves hard to beat. A real ranking would need a serve
 
 **Words**
 
-- **Real moves, no waiting.** 64 kinds of attack, each with its own body language and effects, reached by several hundred phrases. Twists work too: an ice punch freezes, a thunder punch strikes. Anything else goes to the AI forge.
+- **Real moves, no waiting.** 84 kinds of attack, each with its own body language and effects, reached by several hundred phrases. Twists work too: an ice punch freezes, a thunder punch strikes. Anything else goes to the AI forge.
 - **Say it, hold it.** "Katana" or "rocket launcher" falls into the arena, and whoever gets there first picks it up. 34 weapons have a model of their own, swords break, guns run empty, and a parry knocks a blade out of the hand.
 - **Say it, wear it.** "Dragon wings", "iron armor", "super saiyan": 15 kinds of boost change your own fighter for some seconds.
 - **Every attack has its own reason.** Fire burns until you roll it out, lightning hits wet skin half again as hard, poison stops healing. There are 37 of these in `shared/reasons.ts`.
@@ -146,7 +146,7 @@ What each key adds:
 
 `npx convex run hotWords:pick` fetches the hot words at once instead of waiting for the night.
 
-421 tests cover the rules, the server functions and the screens. `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` check everything, also on every push (`.github/workflows/checks.yml`). The server tests drive the real Convex functions with `convex-test`. [`docs/running.md`](docs/running.md) has the scripts that play the real game in Chrome, how to put it online, and how fast it runs.
+458 tests cover the rules, the server functions and the screens. `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` check everything, also on every push (`.github/workflows/checks.yml`). The server tests drive the real Convex functions with `convex-test`. [`docs/running.md`](docs/running.md) has the scripts that play the real game in Chrome, how to put it online, and how fast it runs.
 
 ## Where things are
 
