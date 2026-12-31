@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
+import { PICTURES, type Picture } from "../engine/gfx/pace";
 
 interface Props {
   touch: boolean;
   muted: boolean;
   onMute(): void;
+  picture: Picture;
+  onPicture(picture: Picture): void;
   full: { can: boolean; on: boolean; toggle(): void };
   /** The crowd button, which looks after itself. */
   crowd: React.ReactNode;
@@ -16,7 +19,7 @@ interface Props {
 }
 
 /** Everything that is not fighting, behind one small button, so nothing lies over the ring. The fight goes on meanwhile. */
-export function FightMenu({ touch, muted, onMute, full, crowd, onBook, price, onLeave, keyName }: Props) {
+export function FightMenu({ touch, muted, onMute, picture, onPicture, full, crowd, onBook, price, onLeave, keyName }: Props) {
   const [open, setOpen] = useState(false);
   const [sure, setSure] = useState(false);
   useEffect(() => {
@@ -49,6 +52,10 @@ export function FightMenu({ touch, muted, onMute, full, crowd, onBook, price, on
         <div className="fight-menu-list" role="group" aria-label="Menu">
           <button className="chip" {...quiet} onClick={onMute} aria-pressed={muted}>{muted ? "Sound off" : "Sound on"}</button>
           {full.can && <button className="chip" {...quiet} onClick={full.toggle}>{full.on ? "Exit full screen" : "Full screen"}</button>}
+          <div className="levels" role="group" aria-label="Picture quality">
+            <span>Picture</span>
+            {PICTURES.map((p) => <button key={p} className="chip" {...quiet} onClick={() => onPicture(p)} aria-pressed={p === picture}>{p}</button>)}
+          </div>
           {crowd}
           {!touch && (
             <dl>

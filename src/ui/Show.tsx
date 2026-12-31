@@ -17,6 +17,7 @@ import { Closet } from "./Closet";
 import { CrowdBadge } from "./CrowdBadge";
 import { Cut } from "./Cut";
 import { FightMenu } from "./FightMenu";
+import { savedPicture, savePicture } from "../engine/gfx/pace";
 import { Finale } from "./Finale";
 import { Hud } from "./Hud";
 import { Lobby } from "./Lobby";
@@ -45,6 +46,7 @@ const focusOn = (go: string) => setTimeout(() => document.querySelector<HTMLElem
 export default function Show({ invited }: { /** The code in a link from a friend. */ invited?: string }) {
   const [nickname, setNickname] = useState(savedNickname);
   const [muted, setMuted] = useState(() => localStorage.getItem("muted") === "1");
+  const [picture, setPicture] = useState(savedPicture);
   const [hints, setHints] = useState<string[]>([]);
   const [curtain, setCurtain] = useState(false);
   const [dressing, setDressing] = useState(false);
@@ -100,6 +102,10 @@ export default function Show({ invited }: { /** The code in a link from a friend
     localStorage.setItem("muted", muted ? "1" : "0");
     game?.sound.setMuted(muted);
   }, [game, muted]);
+  useEffect(() => {
+    savePicture(picture);
+    if (game) game.stage.picture = picture;
+  }, [game, picture]);
   const mine = duel ? duel.spent.filter((w) => w.mine).length : hud.used.length;
   // The house shouts ideas when you go quiet.
   useEffect(() => {
@@ -251,7 +257,7 @@ export default function Show({ invited }: { /** The code in a link from a friend
       )}
       {playing && hud.phase !== "ko" && (
         <FightMenu
-          touch={touch} muted={muted} onMute={() => setMuted((m) => !m)} full={screen} keyName={key}
+          touch={touch} muted={muted} onMute={() => setMuted((m) => !m)} picture={picture} onPicture={setPicture} full={screen} keyName={key}
           crowd={<CrowdBadge code={crowd.code} people={crowd.people} invite={crowd.invite} />}
           onBook={training ? () => setReading(true) : null}
           price={duel && !duel.bot && hud.phase === "fight" ? "Leave and lose?" : null}

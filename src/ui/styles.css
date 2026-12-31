@@ -219,6 +219,10 @@ fieldset { border: 0; min-width: 0; }
 .fight-menu kbd { margin-left: 8px; }
 .fight-menu-list { display: grid; gap: 6px; width: 300px; padding: 14px; background: color-mix(in srgb, var(--ink) 94%, transparent); border-radius: var(--round); animation: pop 0.16s var(--out); }
 .fight-menu-list .chip { background: var(--deep); padding: 11px 20px 12px; text-align: left; }
+.fight-menu-list .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 2px 0; }
+.fight-menu-list .levels span { grid-column: 1 / -1; margin: 0 4px; }
+.fight-menu-list .levels .chip { justify-content: center; padding: 11px 0 12px; font-size: 0.9rem; text-align: center; }
+.fight-menu-list .levels .chip[aria-pressed="true"] { background: var(--teal); color: var(--ink); }
 .fight-menu-list .chip-leave { background: var(--lip); color: #fff; }
 .fight-menu-list dl { margin: 6px 4px; display: grid; gap: 5px; font-size: 0.95rem; }
 .fight-menu-list dl div { display: flex; justify-content: space-between; }

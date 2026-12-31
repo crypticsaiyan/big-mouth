@@ -65,6 +65,28 @@ describe("picture quality", () => {
     expect(seen).toEqual([2, 4, 2]);
   });
 
+  it("does not blame the chip for loading", () => {
+    const { play, pace } = screen();
+    for (let i = 0, now = 0; i < 40; i++) pace.settle((now += 150));
+    play(60, 60);
+    expect(pace.level).toBe(2);
+  });
+
+  it("keeps the picture a player chose, and watches again on auto", () => {
+    const { play, pace } = screen();
+    pace.choose("high");
+    play(600, 40);
+    expect(pace.level).toBe(1);
+    expect(screen(false).pace.level).toBe(0);
+    pace.choose("low");
+    play(6000, 1000 / 60);
+    expect(pace.level).toBe(4);
+    pace.choose("auto");
+    expect(pace.level).toBe(2);
+    play(60, 24);
+    expect(pace.level).toBe(3);
+  });
+
   it("forgives isolated hitches and a sleeping tab", () => {
     const { play, pace } = screen(false);
     play(32, 16.7);

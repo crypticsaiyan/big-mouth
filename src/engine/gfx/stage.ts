@@ -5,7 +5,7 @@ import { look } from "../looks/look";
 import { NO_REFLECTION } from "../world/mirror";
 import { Cinema } from "./cinema";
 import { grain } from "./detail";
-import { LEVELS, Pace } from "./pace";
+import { LEVELS, Pace, type Picture } from "./pace";
 
 /** One broken pixel (not a number, or infinitely bright) would spread through the bloom and turn the whole screen black. */
 const SOUND_PIXEL = /* glsl */ `
@@ -292,6 +292,12 @@ export class Stage {
     this.stale = false;
   }
 
+  /** What the player asked for in the menu. */
+  set picture(picture: Picture) {
+    this.speed.choose(picture);
+    this.stale = true;
+  }
+
   get level(): number {
     return this.speed.level;
   }
@@ -326,7 +332,8 @@ export class Stage {
 
   /** Call once per frame with the time stamp of the browser and how long the processor worked on it. */
   tick(now: number, work: number): void {
-    if (this.speed.tick(now, work)) this.stale = true;
+    if (this.warming) this.speed.settle(now);
+    else if (this.speed.tick(now, work)) this.stale = true;
   }
 
   /**

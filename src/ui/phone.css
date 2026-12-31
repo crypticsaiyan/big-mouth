@@ -54,6 +54,7 @@
   .fight-menu .chip { min-height: 40px; padding: 0 18px; opacity: 0.92; }
   .fight-menu-list { width: min(280px, 70vw); max-height: 74dvh; overflow-y: auto; }
   .fight-menu-list .chip { min-height: 46px; }
+  .fight-menu-list .levels .chip { min-height: 44px; padding: 0; }
   .show:has(.fight-menu.is-open) :is(.moves, .mouthpiece) { visibility: hidden; }
 }
 
