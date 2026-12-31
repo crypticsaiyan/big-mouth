@@ -297,7 +297,7 @@ export const ELEMENT_BIT: Record<Element, { bit: Bit; color: string[]; gravity: 
   none: { bit: "star", color: ["#ffc070", "#ffe2b0"], gravity: 9 },
   fire: { bit: "flame", color: ["#ff7a1f", "#ff5a1f", "#ffa52e"], gravity: -5 },
   ice: { bit: "snowflake", color: ["#cfefff", "#8fd4f5"], gravity: 5 },
-  water: { bit: "drop", color: ["#5d8ea6", "#8fb6c4"], gravity: 16 },
+  water: { bit: "drop", color: ["#7fd0ff", "#c9efff"], gravity: 16 },
   electric: { bit: "bolt", color: ["#9fc4ff", "#e4eeff"], gravity: 2 },
   poison: { bit: "puff", color: ["#7f9a3a", "#5d7a2c"], gravity: -2 },
   sticky: { bit: "drop", color: ["#c98a2b", "#8a5a1f"], gravity: 14 },

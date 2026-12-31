@@ -1,9 +1,14 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from "three";
+import { CylinderGeometry, Mesh, MeshBasicMaterial, Vector3 } from "three";
 import { shaft } from "../../fx/shaft";
 import { P } from "../../gfx/palette";
+import { G } from "../../gfx/sculpt";
+import { airstrike, missiles } from "./air-support";
 import type { Play } from "./body";
-import { glow, grenadeProp, model, own, type PropName } from "./props";
-import { card, clamp01, cone, out3, rand, Y, type MoveStage } from "./stage";
+import { strands } from "./heavy-kit";
+import { arrow, grenade, spear } from "./projectiles";
+import { glow, model, own, type PropName } from "./props";
+import { splitHits } from "./split-hits";
+import { card, clamp01, out3, rand, Y, type MoveStage } from "./stage";
 
 /** One bright line in flight, one meter long along +Z. */
 const TRACER = new CylinderGeometry(0.5, 0.12, 1, 8, 1).rotateX(Math.PI / 2);
@@ -35,6 +40,7 @@ function flash(s: MoveStage, size: number) {
   });
   return (at: Vector3) => {
     left = 0.055;
+    mesh.visible = true;
     mesh.position.copy(at);
     mesh.scale.setScalar(size * (0.8 + Math.random() * 0.5));
     u.uSeed!.value = Math.floor(Math.random() * 90);
@@ -48,44 +54,59 @@ const bullets: Play = (s) => {
   const count = kind === "shotgun" ? 2 : Math.max(3, Math.min(16, n)), pellets = kind === "shotgun" ? 7 : 1;
   const gap = { shotgun: 0.42, minigun: 0.06, pistol: 0.17, rifle: 0.085 }[kind], power = { shotgun: 1.6, minigun: 0.8, pistol: 0.7, rifle: 1 }[kind], long = { shotgun: 1, minigun: 1.1, pistol: 0.42, rifle: 1.05 }[kind];
   const tint = s.r.el === "none" ? "#fff0b0" : s.tint, fire = flash(s, { shotgun: 0.85, minigun: 0.6, pistol: 0.42, rifle: 0.55 }[kind]);
-  const total = count * pellets, live: { mesh: Mesh; from: Vector3; to: Vector3; t: number; time: number }[] = [];
-  const kick = own(new Group());
-  let fired = 0, landed = 0;
+  const total = count * pellets, live = Array.from({ length: total }, () => ({ from: new Vector3(), to: new Vector3(), start: 0, time: 0, done: false }));
+  const impact = splitHits(s, total);
+  const rounds = strands(s, (g) => {
+    g.add(G.rod(0.5, 0.035, 6), { color: s.r.el === "none" ? "#ff981a" : tint, glow: 0.88, rot: [90, 0, 0] });
+    g.add(G.ball(8), { color: "#fff9cf", glow: 1, at: [0, 0, 0.44], scale: [1.14, 1.14, 0.13] });
+  }, total, {}, false);
+  const from = new Vector3(), side = new Vector3(), front = new Vector3(), head = new Vector3(), tail = new Vector3();
+  const { root, tip, carry } = s.weapon;
+  let fired = 0, landed = 0, kick = 0;
   s.w.heroPose(kind === "pistol" ? "aim" : "hip");
+  if (carry) s.weapon.carry = (rig, toward) => {
+    carry(rig, toward);
+    root.translateZ(-kick * 0.1 * power);
+    root.rotateX(-kick * 0.1 * power);
+  };
   return (dt) => {
+    kick *= Math.exp(-dt * 19);
     while (fired < count && s.t >= 0.05 + fired * gap) {
-      fired++;
-      const from = muzzle(s, long), way = s.mark().sub(from).normalize();
+      s.w.facing(front).negate();
+      side.set(-front.z, 0, front.x);
+      if (tip) root.localToWorld(from.copy(tip));
+      else from.copy(muzzle(s, long));
       fire(from);
       s.w.sound.shot(power);
       s.w.cam.shake(0.07 + power * 0.09);
-      // The empty case jumps out of the side.
-      s.w.particles.burst({ at: from.clone().addScaledVector(way, -long * 0.7), bit: "shard", count: pellets > 1 ? 2 : 1, color: "#ffc42e", speed: 4, toward: s.side().add(Y), spread: 0.3, size: 0.13, gravity: 18, life: 0.6 });
-      if (fired % 3 === 0) s.w.particles.burst({ at: from, bit: "puff", count: 1, color: P.tooth, speed: 1, toward: Y, size: 0.13 * power, gravity: -2, drag: 3, grow: 1.5, life: 0.35 });
-      kick.position.z = 1;
+      s.w.particles.burst({ at: tail.copy(from).addScaledVector(front, -long * 0.7), bit: "shard", count: pellets > 1 ? 2 : 1, color: "#ffc42e", speed: 4, toward: head.copy(side).add(Y), spread: 0.3, size: 0.13, gravity: 18, life: 0.6 });
+      kick = 1;
       for (let i = 0; i < pellets; i++) {
-        const spread = pellets > 1 ? 1.1 : 0.55, to = s.skin(rand(spread * 1.3)).addScaledVector(s.side(), rand(spread) * (0.7 + s.big));
-        live.push({ mesh: tracer(s, tint), from: from.clone(), to, t: 0, time: from.distanceTo(to) / 62 });
+        const x = live[fired * pellets + i]!, spread = pellets > 1 ? 1.1 : 0.55;
+        x.from.copy(from);
+        s.w.bossAim(x.to).addScaledVector(front, -0.25 - s.big * 0.45).addScaledVector(side, rand(spread) * (0.7 + s.big));
+        x.to.y += rand(spread * 1.3);
+        x.start = s.t;
+        x.time = Math.max(0.075, from.distanceTo(x.to) / 62);
       }
+      fired++;
     }
-    for (const x of live) {
-      if (x.t > 1) continue;
-      x.t += dt / x.time;
-      const k = Math.min(1, x.t), reach = x.from.distanceTo(x.to), tail = Math.min(2.6, reach * 0.5);
-      x.mesh.visible = x.t <= 1;
-      x.mesh.position.lerpVectors(x.from, x.to, k).addScaledVector(x.to.clone().sub(x.from).normalize(), -tail / 2);
-      x.mesh.lookAt(x.to);
-      x.mesh.scale.set(0.1, 0.1, tail);
-      if (x.t < 1) continue;
+    rounds.mesh.count = 0;
+    for (let i = 0; i < fired * pellets; i++) {
+      const x = live[i]!;
+      if (x.done) continue;
+      const k = (s.t - x.start) / x.time;
+      if (k < 1) {
+        head.lerpVectors(x.from, x.to, k);
+        tail.lerpVectors(x.from, x.to, Math.max(0, k - Math.min(0.55, 2.6 / x.from.distanceTo(x.to))));
+        rounds.set(rounds.mesh.count++, tail, head, pellets > 1 ? 0.075 : 0.14);
+        continue;
+      }
+      x.done = true;
       landed++;
-      x.mesh.visible = false;
-      s.sparks(x.to, 3, s.ahead().negate(), ["#ffd27a", "#ffffff"]);
-      s.hit(1 / total, landed === total, x.to);
+      s.sparks(x.to, 3, s.w.facing(front), ["#ffd27a", "#ffffff"]);
+      impact(x.to);
     }
-    // Every shot climbs, the arms bring it back.
-    kick.position.z *= Math.exp(-dt * 16);
-    s.weapon.root.position.addScaledVector(s.ahead(), -kick.position.z * 0.1 * power);
-    s.weapon.root.rotateX(-kick.position.z * 0.13 * power);
     return landed === total && s.t > 0.05 + count * gap + 0.32;
   };
 };
@@ -200,278 +221,6 @@ const rocket: Play = (s) => {
   };
 };
 
-/** They leave the back in all directions, look around, and all find the same person. */
-const missiles: Play = (s) => {
-  const COUNT = Math.max(5, Math.min(9, s.r.n)), party = /firework/i.test(s.r.name);
-  s.letGo();
-  s.w.heroPose("command");
-  const colors = ["#ff5a4a", "#ffd23f", "#35d6e8", "#8a5cff", "#7df0a8"];
-  const live = Array.from({ length: COUNT }, (_, i) => {
-    const fly = flyer(s, "rocket", 0.72);
-    fly.node.visible = false;
-    const a = (i / (COUNT - 1) - 0.5) * 2;
-    return { fly, a, at: 0.05 + i * 0.05, hit: 0.72 + i * 0.075, from: new Vector3(), up: new Vector3(), end: new Vector3(rand(1.2), rand(0.9), rand(0.6)), off: false, done: false };
-  });
-  let landed = 0;
-  return () => {
-    for (const [i, x] of live.entries()) {
-      if (s.t < x.at || x.done) continue;
-      if (!x.off) {
-        x.off = true;
-        x.from.copy(s.me()).add(new Vector3(0, 1.5, 0)).addScaledVector(s.ahead(), -0.3);
-        x.up.copy(x.from).addScaledVector(s.side(), x.a * 4.2).addScaledVector(s.ahead(), -0.6).add(new Vector3(0, 4.6 - Math.abs(x.a) * 1.6, 0));
-        x.fly.node.position.copy(x.from);
-        x.fly.node.visible = true;
-        s.w.sound.rocket(0.4);
-      }
-      const k = clamp01((s.t - x.at) / (x.hit - x.at)), e = k * k * (1.6 - 0.6 * k), goal = s.skin().addScaledVector(s.side(), x.end.x * (0.6 + s.big)).add(new Vector3(0, x.end.y * (0.6 + s.big), 0));
-      const q = 1 - e;
-      x.fly.to(x.from.clone().multiplyScalar(q * q).addScaledVector(x.up, 2 * q * e).addScaledVector(goal, e * e), +(Math.random() < 0.22));
-      if (k < 1) continue;
-      x.done = true;
-      x.fly.node.visible = false;
-      landed++;
-      const last = landed === COUNT, tint = party ? colors[i % 5]! : s.r.el === "fire" ? "#ff7a1f" : s.tint;
-      if (last) s.explosion(goal, 1.9 + s.big * 1.6, tint);
-      else {
-        s.w.sound.blast(0.35);
-        s.w.particles.explode(goal, 1.1 + s.big, tint, 0.55);
-        s.w.cam.shake(0.16);
-      }
-      if (party) s.w.particles.burst({ at: goal, bit: "star", count: 16, color: [tint, "#ffffff"], speed: 13, size: 0.4, gravity: 9, life: 0.8 });
-      s.hit(last ? 0.4 : 0.6 / (COUNT - 1), last, goal);
-    }
-    return landed === COUNT && s.t > live[COUNT - 1]!.hit + 0.8;
-  };
-};
-
-/** Pulls the pin, throws it, it bounces twice and gives everybody just enough time to think. */
-const grenade: Play = (s) => {
-  const HIT = 0.95, { name } = s.r, mine = /mine/i.test(name), bottle = /molotov|water balloon/i.test(name);
-  s.letGo();
-  s.w.heroPose("throw");
-  const prop = grenadeProp(name), bright = prop === "flashbang", fuse = bright ? "#ecffff" : "#ffb02e";
-  const node = model(prop, bright || s.r.el === "fire" ? "none" : s.r.el), spark = glow(bright ? "glare" : "comet", fuse, bright ? 0.3 : 0.16);
-  spark.position.y = 0.26;
-  node.add(spark);
-  node.scale.setScalar(1.35);
-  node.visible = false;
-  s.root.add(node);
-  const from = new Vector3();
-  s.at(0.08, () => {
-    from.copy(s.hand());
-    node.visible = true;
-    s.w.sound.whoosh();
-    s.w.sound.tink();
-  });
-  for (const at of [0.5, 0.7]) s.at(at, () => !bottle && (s.w.sound.land(), s.dust(node.position.clone(), 2, 3, 0.35)));
-  s.at(bottle ? 0.55 : HIT, () => {
-    node.visible = false;
-    const at = s.foot().setY(0.8);
-    if (bright) {
-      const { mesh, u, material } = s.draw("glare", card(), fuse, 11);
-      material.depthTest = false;
-      mesh.position.copy(at);
-      s.every.push(() => {
-        const k = clamp01((s.t - HIT) / 0.34);
-        mesh.visible = k < 1;
-        mesh.quaternion.copy(s.w.camera.quaternion);
-        mesh.scale.setScalar((2.8 + s.big) * (0.7 + 0.3 * out3(k * 5)));
-        u.uK!.value = k;
-      });
-      s.w.flash(0.46);
-      s.w.sound.blast(0.85);
-      s.w.cam.shake(0.4);
-      s.w.cam.kick(3);
-      s.w.particles.ring(s.foot(), 4.1 + s.big, fuse, 0.32);
-      s.sparks(at, 26, undefined, [fuse, "#b9eaff"]);
-      return;
-    }
-    s.explosion(at, 2.4 + s.big * 2.2, s.r.el === "fire" ? "#ff7a1f" : s.tint);
-  });
-  s.at(HIT, () => s.hit(1, true));
-  return () => {
-    const goal = s.foot().setY(0.2), k = s.t - 0.08;
-    if (k > 0 && node.visible) {
-      const hop = (from0: number, to0: number, high: number) => {
-        const p = clamp01((s.t - from0) / (to0 - from0));
-        return { p, y: Math.sin(p * Math.PI) * high };
-      };
-      const first = hop(0.08, 0.5, 2.2), then = hop(0.5, 0.7, 0.55), end = hop(0.7, 0.82, 0.16);
-      const way = s.ahead(), short = goal.clone().addScaledVector(way, -1.1);
-      if (first.p < 1) node.position.lerpVectors(from, short, first.p).add(new Vector3(0, first.y, 0));
-      else node.position.lerpVectors(short, goal, 0.75 * then.p + 0.25 * end.p).add(new Vector3(0, then.y * +(then.p < 1) + end.y, 0));
-      node.rotation.set(s.t * 13 * +(s.t < 0.8), 1, s.t * 7 * +(s.t < 0.8));
-      const pulse = clamp01((s.t - 0.7) / 0.25);
-      node.scale.setScalar(1.35 * (1 + pulse * 0.35 * (0.6 + 0.4 * Math.sin(s.t * 70))));
-      if (mine) node.rotation.set(0, 0, 0);
-      if (bright) spark.scale.setScalar(0.3 + pulse * pulse * 0.76);
-      s.w.particles.burst({ at: node.position.clone().add(new Vector3(0, 0.3, 0)), bit: "star", count: 1, color: bright ? fuse : "#ffd27a", speed: 3, size: 0.2, gravity: 4, life: 0.25 });
-    }
-    return s.t > HIT + 0.85;
-  };
-};
-
-/** A jet comes over the roofs. What it drops walks across the ring. */
-const airstrike: Play = (s) => {
-  const PASS = 0.95, COUNT = 5, HIT = 1.25, beam = /orbital|ion|cannon/i.test(s.r.name);
-  s.letGo();
-  s.w.heroPose("command");
-  s.w.sound.warn();
-  const f = s.ahead(), side = s.side().multiplyScalar(rand(1) > 0 ? 1 : -1), way = f.clone().multiplyScalar(0.55).addScaledVector(side, 0.85).normalize();
-  if (beam) {
-    const ray = shaft(s.r.el === "fire" ? "#ff8a3a" : s.tint), thin = shaft("#ff2a1c");
-    s.root.add(own(ray), own(thin));
-    s.at(0.95, () => (s.w.sound.power("pillar"), s.w.flash(0.3)));
-    s.at(HIT, () => (s.explosion(s.foot().setY(1), 2.8 + s.big * 2, s.r.el === "fire" ? "#ff8a3a" : s.tint), s.hit(1, true)));
-    return () => {
-      const on = clamp01((s.t - 0.95) / 0.12) * clamp01((1.6 - s.t) / 0.2), at = s.foot();
-      for (const [m, w] of [[ray, 1.15 + s.big], [thin, 0.05]] as const) {
-        m.position.copy(at).setY(26);
-        m.lookAt(at);
-        m.scale.set(w, w, 26);
-        m.material.uniforms.uK!.value = m === ray ? on : +(s.t < 0.95);
-        m.material.uniforms.uT!.value = s.t;
-        m.material.uniforms.uLong!.value = 26;
-      }
-      if (on > 0) s.w.cam.shake(0.08);
-      return s.t > 2;
-    };
-  }
-  const plane = model("plane", "none"), start = s.foot().addScaledVector(way, -34).addScaledVector(f, 3.5).setY(3.9), end = s.foot().addScaledVector(way, 40).addScaledVector(f, 3.5).setY(5.6);
-  plane.scale.setScalar(1.25);
-  s.root.add(plane);
-  s.w.sound.rocket(1.6);
-  const bombs = Array.from({ length: COUNT }, (_, i) => {
-    const node = model("bomb");
-    node.visible = false;
-    s.root.add(node);
-    return { node, off: (i - (COUNT - 1)) * 1.9, hit: HIT - (COUNT - 1 - i) * 0.09, from: new Vector3(), done: false };
-  });
-  return () => {
-    const k = clamp01(s.t / 1.9);
-    plane.position.lerpVectors(start, end, k);
-    plane.lookAt(end);
-    plane.rotateZ(Math.sin(k * 3) * 0.35);
-    plane.visible = k < 1;
-    if (Math.random() < 0.6) s.w.particles.burst({ at: plane.position.clone().addScaledVector(way, -3), bit: "puff", count: 1, color: "#ffffff", speed: 0.5, size: 0.8, gravity: 0, grow: 1.8, life: 0.9 });
-    for (const [i, b] of bombs.entries()) {
-      if (b.done || s.t < b.hit - 0.42) continue;
-      const to = s.foot().addScaledVector(way, b.off).setY(0.3);
-      if (!b.node.visible) {
-        b.node.visible = true;
-        b.from.copy(plane.position);
-      }
-      const p = clamp01((s.t - b.hit + 0.42) / 0.42);
-      b.node.position.lerpVectors(b.from, to, p).setY(b.from.y + (to.y - b.from.y) * p * p);
-      b.node.lookAt(to.clone().addScaledVector(way, 2 * (1 - p)));
-      if (p < 1) continue;
-      b.done = true;
-      b.node.visible = false;
-      const last = i === COUNT - 1;
-      if (last) {
-        s.w.impact(0.07, true);
-        s.explosion(to.setY(1), 2.7 + s.big * 2.2);
-        s.hit(1, true);
-      } else {
-        s.w.sound.blast(0.5);
-        s.w.particles.explode(to.setY(0.9), 1.7, "#ff8a2a", 0.8);
-        s.scorch(to, 1.2, "#ff8a2a");
-        s.rubble(to, 4, 9);
-        s.w.cam.shake(0.25);
-      }
-    }
-    return s.t > PASS + 1.2;
-  };
-};
-
-const arrow: Play = (s) => {
-  const HIT = 0.34, COUNT = /triple|volley|barrage|rain|arrows|storm/i.test(s.r.name) ? 3 : 1;
-  s.w.heroPose("draw");
-  const from = s.hand("L");
-  s.w.sound.blade();
-  s.w.sound.whoosh(1.2);
-  const live = Array.from({ length: COUNT }, (_, i) => {
-    const node = model("arrow", s.r.el), trail = s.r.el === "none" ? glow("glare", "#fff5b3", 0.23) : glow("comet", s.tint, 0.34);
-    trail.position.z = 0.4;
-    node.add(trail);
-    s.root.add(node);
-    return { node, off: i - (COUNT - 1) / 2, line: tracer(s, s.tint) };
-  });
-  s.at(HIT, () => {
-    const at = s.skin();
-    s.w.sound.smack(0.8);
-    s.w.particles.impact(at, 1.5, s.tint);
-    s.sparks(at, 10, s.ahead());
-    if (/explo/i.test(s.r.name)) s.explosion(at, 2);
-    else if (s.r.el === "fire") s.w.particles.explode(at, 1.2, s.tint, 0.6);
-    s.w.cam.shake(0.3);
-    s.hit(1, true, at);
-  });
-  return () => {
-    const k = clamp01(s.t / HIT);
-    for (const x of live) {
-      const to = s.skin().addScaledVector(s.side(), x.off * 0.4);
-      x.node.visible = k < 1;
-      x.node.position.lerpVectors(from, to, k).addScaledVector(Y, Math.sin(k * Math.PI) * 0.68).addScaledVector(s.side(), Math.sin(k * Math.PI) * x.off * 1.4);
-      // Follow the tangent of the arc so the feathers trail the point.
-      const slope = Math.cos(k * Math.PI) * Math.PI;
-      x.node.lookAt(x.node.position.clone().add(to).sub(from).addScaledVector(Y, slope * 0.68).addScaledVector(s.side(), slope * x.off * 1.4));
-      x.line.visible = k < 1 && k > 0.1;
-      x.line.position.copy(x.node.position);
-      x.line.quaternion.copy(x.node.quaternion);
-      const length = Math.min(1.8, from.distanceTo(x.node.position) * 0.7);
-      x.line.translateZ(-0.72 - length * 0.5);
-      x.line.scale.set(0.09, 0.09, length);
-      if (k < 1 && s.r.el !== "none") s.w.particles.element(s.r.el, x.node.position, 1, 0.45);
-    }
-    return s.t > 0.8;
-  };
-};
-
-const spear: Play = (s) => {
-  const HIT = 0.42;
-  s.letGo();
-  s.w.heroPose("throw");
-  const node = new Group(), shape = model("spear", s.r.el), wave = s.draw("spray", cone(), s.tint, 5);
-  shape.rotation.x = Math.PI / 2;
-  node.add(shape);
-  s.root.add(own(node));
-  const from = s.hand();
-  s.w.sound.whoosh(1.3);
-  s.w.sound.blade();
-  s.at(HIT, () => {
-    const at = s.skin();
-    s.w.sound.smack(1.2);
-    s.w.particles.impact(at, 2, s.tint);
-    s.w.particles.ring(at, 3.4, s.tint, 0.35, s.w.camera.quaternion);
-    s.sparks(at, 16, s.ahead());
-    if (s.r.el === "electric") s.w.sound.power("lightning");
-    s.w.cam.shake(0.45);
-    s.w.cam.kick(4);
-    s.hit(1, true, at);
-  });
-  return () => {
-    const k = clamp01((s.t - 0.06) / (HIT - 0.06)), to = s.skin(), stuck = clamp01((s.t - HIT) / 0.5);
-    node.visible = stuck < 1;
-    // A shallow arc shows the shaft from behind the thrower. The tip arrives first.
-    const arc = Math.sin(k * Math.PI), f = s.ahead();
-    node.position.lerpVectors(from, to, k * k * 0.5 + k * 0.5).addScaledVector(Y, arc * 0.82).addScaledVector(s.side(), arc * 0.48).addScaledVector(f, -k * 0.95);
-    node.lookAt(to.clone().addScaledVector(f, 0.6));
-    node.rotateZ(s.t * 20 * +(k < 1));
-    if (k >= 1) node.position.y += Math.sin(stuck * 60) * 0.03 * (1 - stuck);
-    wave.mesh.visible = k > 0.08 && k < 1;
-    wave.mesh.position.copy(node.position).addScaledVector(s.ahead(), 1.15);
-    wave.mesh.lookAt(from);
-    const width = s.r.el === "none" ? 0.14 : 0.4;
-    wave.mesh.scale.set(width, width, 2.6 * out3(k * 2));
-    wave.u.uK!.value = 1;
-    wave.u.uT!.value = s.t;
-    if (k < 1 && s.r.el !== "none") s.w.particles.element(s.r.el, node.position, 1, 0.5);
-    return s.t > HIT + 0.55;
-  };
-};
-
 /** One straight line of light, from a gun or from the eyes, that burns its way over the floor first. */
 const laser: Play = (s) => {
   const eyes = /eye|vision/i.test(s.r.name), TIME = 0.95, TICKS = 6;
@@ -487,10 +236,11 @@ const laser: Play = (s) => {
   });
   const star = s.draw("impact", card(), color, 9), burn = s.draw("orb", card(), color, 8);
   const from = new Vector3(), to = new Vector3();
+  const impact = splitHits(s, TICKS);
   for (let i = 0; i < TICKS; i++) s.at(0.2 + i * 0.125, () => {
     s.sparks(to, 5, s.ahead().negate());
     s.w.particles.element(s.r.el, to, 1, 0.6);
-    s.hit(1 / TICKS, i === TICKS - 1, to.clone());
+    impact(to);
     if (i === TICKS - 1) s.w.particles.explode(to, 1.3 + s.big, color, 0.6);
   });
   return () => {

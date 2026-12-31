@@ -179,9 +179,10 @@ export function armed(recipe: Recipe): BuiltWeapon {
     root.add(glow(flame ? "comet" : "orb", ELEMENT_COLOR[el]!, play.held === "charge" ? 0.4 : 0.26));
   }
   if (relic || arm || usual) root.traverse((o) => o instanceof Mesh && (material = o.material as Matter));
+  const surface = material ?? matter();
   const blade = usual && ["sword", "katana", "dagger", "axe", "scythe", "hammer"].includes(usual);
   return {
-    root, material: material ?? matter(), pieces: [], fuse() {}, tip,
+    root, material: surface, pieces: [], fuse() {}, tip,
     carry(rig: Rig, toward: Vector3) {
       if (arm && !relic) return holdArm(arm, rig, root, toward);
       rig.get("handR").getWorldPosition(at);
@@ -202,11 +203,11 @@ export function armed(recipe: Recipe): BuiltWeapon {
     },
     dispose() {
       root.removeFromParent();
-      material?.dispose();
+      surface.dispose();
       root.traverse((o) => {
         if (!(o instanceof Mesh) || !o.userData.own) return;
         o.geometry.dispose();
-        (o.material as Matter).dispose();
+        if (o.material !== surface) (o.material as Matter).dispose();
       });
     },
   };
