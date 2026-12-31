@@ -30,7 +30,7 @@ Measured on the build machine, a laptop with an RTX 4050, from 2026-12-25 to 202
 | What | Result |
 |---|---|
 | From the words to the weapon on the live site, timed by Sentry, mostly our own tests (`docs/sentry.md`) | 0.38 s median, 0.49 s p95, 66 shouts in matches |
-| Automated tests | 458 pass, one plays 2,048 short random matches |
+| Automated tests | 460 pass, one plays 2,048 short random matches |
 | Two browsers, one match: gap between where a player is and where the rival sees them | 0.55 m median, 0.97 m p95 at a running speed of 6.6 m/s |
 | Hit in one browser until the server has counted it | about 0.4 s, up to 2.3 s seen once |
 | Hit in one browser until the attacker sees the damage, 4 attacks | 0.45 s at most in this run, before 1.2 s for a laser beam |

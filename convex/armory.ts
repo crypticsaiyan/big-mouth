@@ -40,6 +40,8 @@ export const showcase = query({
     const latest = (await ctx.db.query("weapons").order("desc").take(30)).find(real);
     return {
       count: await total(ctx, "weapons"),
+      // Until 28 December 2026 boss fights and matches had a total each.
+      games: (await total(ctx, "games")) + (await total(ctx, "runs")) + (await total(ctx, "duels")),
       knockouts: await total(ctx, "knockouts"),
       latest: latest ? { name: latest.recipe.name, inventor: latest.inventor } : null,
     };

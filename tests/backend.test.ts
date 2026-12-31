@@ -101,6 +101,34 @@ describe("saying things", () => {
   });
 });
 
+describe("the number of games", () => {
+  const games = async (t: World) => (await t.query(api.armory.showcase)).games;
+  it("counts boss fights and matches, not practice with the dummy", async () => {
+    const t = world(), who = { nickname: "Ana", outfit: FIRST_OUTFIT };
+    await begin(t);
+    expect(await games(t)).toBe(1);
+    const real = await t.mutation(api.duels.host, { me: ME, ...who });
+    expect(await games(t)).toBe(1);
+    await t.mutation(api.duels.join, { me: OTHER, nickname: "Ben", outfit: FIRST_OUTFIT, code: real.code });
+    expect(await games(t)).toBe(2);
+    const dummy = await t.mutation(api.duels.host, { me: ME, ...who });
+    await t.mutation(api.duels.invite, { duelId: dummy.duelId, me: ME, training: true });
+    expect(await games(t)).toBe(2);
+    const bot = await t.mutation(api.duels.host, { me: ME, ...who });
+    await t.mutation(api.duels.invite, { duelId: bot.duelId, me: ME });
+    expect(await games(t)).toBe(3);
+  });
+  it("goes on from the totals of the first days", async () => {
+    const t = world();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("totals", { name: "runs", value: 7 });
+      await ctx.db.insert("totals", { name: "duels", value: 12 });
+    });
+    await begin(t);
+    expect(await games(t)).toBe(20);
+  });
+});
+
 describe("what a page may claim", () => {
   const knockouts = async (t: World) => (await t.query(api.armory.showcase)).knockouts;
   it("believes a boss knockout only when the words so far explain it", async () => {

@@ -48,7 +48,9 @@ export function Title({ hot, nickname, ready, failed, onNickname, onStart, onDue
         <span>Big</span>
         <span>Mouth</span>
       </h1>
-      <p className="tag">Say any attack and it happens. <b>But only once.</b></p>
+      <p className="tag">Say any attack and it happens. <b>But only once.</b>
+        {!!armory?.games && <span className="played"><strong>{armory.games.toLocaleString("en")}</strong> {armory.games === 1 ? "game" : "games"} played so far</span>}
+      </p>
       {failed ? (
         <p className="fail">This browser could not start 3D graphics. Try Chrome, Edge or Safari with hardware acceleration on.</p>
       ) : (

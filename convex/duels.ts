@@ -10,6 +10,7 @@ import { randomOutfit, type Outfit } from "../shared/outfit";
 import { alive, seen } from "./lib/alive";
 import { editPlayer, ENDLESS, lastCall, seated, seatOf } from "./lib/match";
 import { guest } from "./lib/network";
+import { bump } from "./lib/totals";
 import { over } from "./lib/verdict";
 import { outfitValidator } from "./lib/validators";
 import { limits } from "./limits";
@@ -66,9 +67,10 @@ async function check(ctx: MutationCtx, me: string): Promise<void> {
 
 const goneAt = (seenAt: number[]) => Math.min(...seenAt) + GONE_MS + 1;
 
-async function start(ctx: MutationCtx, duelId: Id<"duels">, players: Doc<"duels">["players"], bot = false) {
+async function start(ctx: MutationCtx, duelId: Id<"duels">, players: Doc<"duels">["players"], bot = false, training = false) {
   await ctx.db.patch("duels", duelId, { open: false, bot, state: "live", players, since: Date.now() + READY_MS });
   if (!bot) await ctx.db.insert("seats", { duelId, key: players[1]!.key, seat: 1 });
+  if (!training) await bump(ctx, "games");
   await ctx.scheduler.runAt(goneAt(players.map((p) => p.seenAt)), internal.duels.clock, { duelId });
 }
 
@@ -167,7 +169,7 @@ export const invite = mutation({
       seenAt: Date.now(),
     };
     if (training) await ctx.db.patch("duels", duelId, { training });
-    await start(ctx, duelId, [{ ...duel.players[0]!, seenAt: bot.seenAt }, bot].map((p) => (training ? { ...p, ...ENDLESS } : p)), true);
+    await start(ctx, duelId, [{ ...duel.players[0]!, seenAt: bot.seenAt }, bot].map((p) => (training ? { ...p, ...ENDLESS } : p)), true, training);
   },
 });
 

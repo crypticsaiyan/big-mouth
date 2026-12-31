@@ -11,6 +11,7 @@ import { postEvent } from "./lib/feed";
 import { tapeRun } from "./lib/reel";
 import { guest, mayUse } from "./lib/network";
 import { fromShelf } from "./lib/shelf";
+import { bump } from "./lib/totals";
 import { bossValidator, outfitValidator, recipeValidator, sourceValidator } from "./lib/validators";
 import { limits } from "./limits";
 
@@ -45,6 +46,7 @@ export const start = mutation({
       ...(outfit ? { outfit } : {}),
       ...(room ? { roomId: room._id } : {}),
     });
+    await bump(ctx, "games");
     if (room)
       await ctx.db.patch("rooms", room._id, {
         runId,

@@ -146,7 +146,7 @@ What each key adds:
 
 `npx convex run hotWords:pick` fetches the hot words at once instead of waiting for the night.
 
-458 tests cover the rules, the server functions and the screens. `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` check everything, also on every push (`.github/workflows/checks.yml`). The server tests drive the real Convex functions with `convex-test`. [`docs/running.md`](docs/running.md) has the scripts that play the real game in Chrome, how to put it online, and how fast it runs.
+460 tests cover the rules, the server functions and the screens. `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` check everything, also on every push (`.github/workflows/checks.yml`). The server tests drive the real Convex functions with `convex-test`. [`docs/running.md`](docs/running.md) has the scripts that play the real game in Chrome, how to put it online, and how fast it runs.
 
 ## Where things are
 

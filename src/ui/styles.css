@@ -47,6 +47,7 @@ fieldset { border: 0; min-width: 0; }
 .title h1 span + span { color: var(--lip); margin-left: 0.32em; }
 .tag { font-size: clamp(1.15rem, 1.7vw, 1.5rem); }
 .tag b { color: var(--orange); }
+.played { display: block; margin-top: 0.3em; font-size: 0.8em; text-shadow: 0 1px 3px var(--ink), 0 0 8px var(--ink); }
 .cta { display: flex; flex-wrap: wrap; align-items: stretch; gap: 14px; margin: 1.4vh 0; }
 .btn { display: inline-block; border: 0; clip-path: var(--slab); border-radius: var(--round); background: var(--deep); color: var(--cream); font-size: 1.06rem; padding: 16px 32px 17px; text-align: left; text-decoration: none; transition: background-color 0.15s, color 0.15s, transform 0.18s var(--out); }
 .btn small { display: block; font: 600 0.95rem/1 var(--text); margin-top: 8px; color: var(--lilac); }
