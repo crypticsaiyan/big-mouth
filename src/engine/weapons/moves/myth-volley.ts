@@ -56,11 +56,17 @@ function star(_: MoveStage, g: Sculpt) {
 }
 
 const models = { shards: shard, feathers: plume, haunt: ghost, starfall: star };
+const LEFT: Record<keyof typeof models, { bit: "star" | "puff" | "shard"; colors: string[] }> = {
+  shards: { bit: "shard", colors: ["#ff5ed9", "#8f2bff", "#ffffff"] },
+  feathers: { bit: "shard", colors: ["#34edff", "#084bb6", "#ffffff"] },
+  haunt: { bit: "puff", colors: ["#20e2cc", "#9ffff2", "#53209f"] },
+  starfall: { bit: "star", colors: ["#ffda16", "#ff7023", "#ffffff"] },
+};
 function volley(kind: keyof typeof models, count: number, delay: number): Play {
   return s => {
     const hit = PLAYS[kind].lands!, end = hit + (count - 1) * delay;
     const ghosts = kind === "haunt", stars = kind === "starfall", wings = kind === "feathers";
-    const size = 0.72 + 0.55 * s.big, forward = s.ahead(), side = s.side(), yaw = Math.atan2(-forward.x, -forward.z);
+    const size = (stars ? 1 : 0.78) + 0.55 * s.big, left = LEFT[kind], forward = s.ahead(), side = s.side(), yaw = Math.atan2(-forward.x, -forward.z);
     const origin = s.me(), goal = s.mark(), nodes = copies(s, piece(s, g => models[kind](s, g)), count);
     s.letGo();
     s.w.heroPose(ghosts ? "call" : stars ? "raise" : wings ? "brace" : "invoke");
@@ -73,8 +79,12 @@ function volley(kind: keyof typeof models, count: number, delay: number): Play {
       if (!i) goal.copy(s.mark());
       const last = i === count - 1, at = goal.clone();
 
-      if (!i || last) thud(s, at, last ? 0.91 : 0.56, wings ? "metal" : ghosts ? "cloth" : "glass");
-      else s.sparks(at, 3);
+      if (!i || last) thud(s, at, last ? 1.25 : 0.7, wings ? "metal" : ghosts ? "cloth" : "glass");
+      else s.sparks(at, 4);
+      // What it leaves behind says what it was.
+      const { bit, colors } = left;
+      s.w.particles.burst({ at, bit, count: last ? 16 : 4, color: colors, speed: last ? 8 : 5, size: (last ? 0.55 : 0.4) * size, gravity: ghosts ? -3 : 5, drag: 2, life: last ? 0.65 : 0.4 });
+      if (last) s.w.particles.ring(s.foot().setY(0.08), 4.2 * size, colors[0]!, 0.35);
       s.hit(1 / count, last, at);
     });
     return () => {
@@ -88,7 +98,7 @@ function volley(kind: keyof typeof models, count: number, delay: number): Play {
         if (!node.visible) continue;
         const p = node.position;
         if (stars) {
-          const high = (1 - k) * (3.21 + rank * 0.52);
+          const high = (1 - k) * (2.1 + rank * 0.35);
           p.copy(goal).addScaledVector(side, d * high * 0.67 * size);
           p.y += high * size;
           node.rotation.set(-0.2, yaw, -d * 0.59, "YXZ");
@@ -100,7 +110,7 @@ function volley(kind: keyof typeof models, count: number, delay: number): Play {
           node.rotation.set(0, yaw - 0.56 * Math.cos(a), 0.29 * Math.sin(a), "YXZ");
         } else {
           const angle = 0.32 + rank * 0.41, fan = wings ? 0.92 + rank * 0.52 : 2.85 * Math.sin(angle);
-          p.copy(origin).addScaledVector(side, d * fan * size).addScaledVector(forward, 0.7 + flight);
+          p.copy(origin).addScaledVector(side, d * fan * size).addScaledVector(forward, (wings ? 1.6 : 0.7) + flight);
           p.y += 1 + size * (wings ? 2.03 - rank * 0.47 : 2.68 * Math.cos(angle)) + 0.12 * Math.sin(t * 10 + i);
           p.lerp(goal, k);
           node.rotation.set(-1.97 * flight, yaw, -d * ((wings ? 0.23 + rank * 0.29 : angle) - flight * 1.5), "YXZ");
@@ -112,4 +122,4 @@ function volley(kind: keyof typeof models, count: number, delay: number): Play {
   };
 }
 
-export const VOLLEY = { shards: volley("shards", 8, 0.055), feathers: volley("feathers", 10, 0.043), haunt: volley("haunt", 5, 0.092), starfall: volley("starfall", 7, 0.083) };
+export const VOLLEY = { shards: volley("shards", 8, 0.055), feathers: volley("feathers", 10, 0.028), haunt: volley("haunt", 5, 0.092), starfall: volley("starfall", 7, 0.083) };

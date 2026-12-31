@@ -1,4 +1,4 @@
-import { Group } from "three";
+import { Group, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { G, lathe, noodle, poly, type Sculpt, type V3 } from "../../gfx/sculpt";
 import type { Play } from "./body";
@@ -189,9 +189,9 @@ const reaper: Play = s => {
 const quicksand: Play = s => {
   const hit = PLAYS.quicksand.lands!, root = summon(s, hit, "stone", 1.35);
   const lava = s.r.el === "fire", swamp = s.r.el === "poison", pit = /sink|bottomless|trap ?door/i.test(s.r.name);
-  const deep = lava ? "#8f1606" : swamp ? "#153a27" : pit ? ink : "#753516";
-  const sand = lava ? "#ff4206" : swamp ? "#71bd18" : pit ? "#614486" : "#eb8616";
-  const light = lava ? "#ffdf26" : swamp ? "#ccff34" : pit ? "#a37ede" : "#ffd151";
+  const deep = lava ? "#8f1606" : swamp ? "#153a27" : pit ? ink : "#8a5a2b";
+  const sand = lava ? "#ff4206" : swamp ? "#71bd18" : pit ? "#614486" : "#d8a85a";
+  const light = lava ? "#ffdf26" : swamp ? "#ccff34" : pit ? "#a37ede" : "#f3d798";
   s.w.heroPose("raise");
   s.w.sound.boom();
   const pool = piece(s, g => {
@@ -206,20 +206,23 @@ const quicksand: Play = s => {
     }
     for (let i = 0; i < 24; i++) {
       const a = tau * i / 24;
-      g.add(brick, { color: i % 3 ? sand : deep, at: [2.38 * Math.sin(a), 0.13, 2.38 * Math.cos(a)], scale: [0.61, 0.33, 0.43], rot: [11, i * 15, 7] });
+      g.add(G.ball(8), { color: i % 3 ? sand : light, at: [2.38 * Math.sin(a), 0.06, 2.38 * Math.cos(a)], scale: [0.95, 0.4 + 0.12 * Math.sin(i * 2.3), 0.7], rot: [0, i * 15, 0] });
     }
   });
   const breakers = copies(s, piece(s, g => {
     g.add(noodle([[0, -0.43, 0], [0, 0.39, 0], [0.22, 0.98, -0.22], [0.61, 1.29, -0.71]], u => 0.51 * (1 - u) + 0.025, 14, 7), { color: sand });
     g.add(G.gem(), { color: light, at: [0.51, 1.34, -0.45], scale: 0.31 });
     g.add(G.gem(), { color: deep, at: [-0.34, 0.84, 0], scale: 0.23 });
-  }), 9);
+  }), 5);
+  const under = new Vector3();
   root.add(pool, ...breakers);
   s.at(0.31, () => (s.w.heroPose("ground"), s.dust(s.foot(), 8)));
   s.at(hit, () => s.rubble(s.foot(), 13, 7, 0.24));
   return () => {
-    const age = s.t - hit, pull = ease((age + 0.34) / 0.36), sink = ease((age - 0.16) / 0.42);
+    const age = s.t - hit, pull = ease((age + 0.34) / 0.36), sink = ease((age - 0.3) / 0.28);
     const k = pop(s.t / 0.44) * (1 - sink);
+    // The rival goes down to the chest and is spat out at the end.
+    if (age > -0.34) s.w.toss?.(under.set(0, -0.95 * pull * (1 - ease((age - 0.3) / 0.25)), 0), 0);
     pool.rotation.y = s.t * 2.9 + pull;
     pool.position.y = 0.066;
     pool.scale.set(k, k, k);
@@ -227,7 +230,7 @@ const quicksand: Play = s => {
       const wave = breakers[i]!, a = tau * i / breakers.length + s.t * 2.9 + pull, r = 2.24 - pull * 1.11;
       wave.position.set(Math.sin(a) * r, 0, Math.cos(a) * r);
       wave.rotation.y = a;
-      wave.scale.set(k, k * (0.17 + 0.91 * pull + 0.14 * Math.sin(a * 3)) * (1 - ease(age / 0.33)), k);
+      wave.scale.set(k, k * (0.12 + 0.42 * pull + 0.1 * Math.sin(a * 3)) * (1 - ease(age / 0.33)), k);
     }
     return age > 0.59;
   };

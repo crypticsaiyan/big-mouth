@@ -189,7 +189,7 @@ const chopper: Play = (s) => {
     ship.scale.setScalar(size);
     blades.rotation.y += dt * 38;
     tail.rotation.x += dt * 44;
-    shots.step(0.2 * (0.8 + s.big * 0.6));
+    shots.step(0.34 * (0.8 + s.big * 0.6));
     for (const [i, r] of rockets.entries()) if (r.visible) {
       const k = clamp01((t - 0.96) / (ROCKET - 0.96));
       r.position.lerpVectors(from[i]!, spot.mark, k * k).addScaledVector(view.right, Math.sin(k * Math.PI) * (i ? 0.7 : -0.5));

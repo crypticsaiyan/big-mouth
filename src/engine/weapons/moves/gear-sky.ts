@@ -13,7 +13,7 @@ const swordrain: Play = (s) => {
   s.w.heroPose("command");
   s.w.sound.power("charge");
   s.w.sound.power("chains");
-  const tint = el === "none" ? "#8fe3ff" : s.tint, size = 1 + s.big * 0.55;
+  const tint = el === "none" ? "#8fe3ff" : s.tint, size = 1.35 + s.big * 0.6;
   // Chunky blades that point down along -Y from the holder at the grip, the tip at the origin.
   const proto = new Group(), steel = { color: "#dfe7f2", metal: 1, gloss: 1 }, gold = { color: "#ffc42e", metal: 1, gloss: 1 };
   const blade = piece(s, (g) => {
@@ -35,12 +35,12 @@ const swordrain: Play = (s) => {
     }
   }, { aura: 0.9, auraColor: tint });
   proto.add(blade);
-  const nodes = copies(s, proto, COUNT), high = 3.6 + s.big * 2.6, ring = 1.7 + s.big * 1.6, spot = 0.75 + s.big * 0.9;
+  const nodes = copies(s, proto, COUNT), high = 2.5 + s.big * 2.4, ring = 1.7 + s.big * 1.6, spot = 0.75 + s.big * 0.9;
   const blades = nodes.map((node, i) => {
     const a = (i / COUNT) * Math.PI * 2 + rand(0.3), last = i === COUNT - 1, land = 0.46 + (i / (COUNT - 1)) * (LAST - 0.46);
     return { node, a, last, land, r: last ? 0 : spot * (0.75 + Math.random() * 0.5), lean: new Vector3(rand(0.3), 0, rand(0.3)), stuck: new Vector3(), done: false, share: last ? 0.7 : [2, 4, 6].includes(i) ? 0.1 : 0 };
   });
-  const sky = s.draw("circle", flat(), tint, 3), floor = s.draw("circle", flat(), tint, 2), from = new Vector3(), to = new Vector3();
+  const sky = s.draw("circle", flat(), tint, 3), floor = s.draw("circle", flat(), tint, 2), from = new Vector3(), to = new Vector3(), spark = new Vector3();
   s.at(0.3, () => s.w.sound.blade());
   return () => {
     const t = s.t, foot = s.foot();
@@ -59,13 +59,13 @@ const swordrain: Play = (s) => {
       b.node.visible = t > 0.04 && t < END;
       if (fall < 1) {
         // Points out like the hand of a clock, then down at the rival.
-        from.copy(foot).add(new Vector3(Math.sin(b.a) * ring, high, Math.cos(b.a) * ring));
-        to.copy(foot).add(new Vector3(Math.sin(b.a) * b.r, 0, Math.cos(b.a) * b.r));
+        from.set(foot.x + Math.sin(b.a) * ring, foot.y + high, foot.z + Math.cos(b.a) * ring);
+        to.set(foot.x + Math.sin(b.a) * b.r, foot.y, foot.z + Math.cos(b.a) * b.r);
         const k = clamp01(fall);
         b.node.position.lerpVectors(from, to, k * k);
         b.node.rotation.set(Math.cos(b.a) * (1 - turn) * 1.5707, 0, -Math.sin(b.a) * (1 - turn) * 1.5707, "XYZ");
         b.node.scale.setScalar(big * pop(born));
-        if (fall > 0) s.w.particles.burst({ at: b.node.position.clone().add(new Vector3(0, big * 0.6, 0)), bit: "star", count: 1, color: [tint, "#ffffff"], speed: 1, size: 0.3, gravity: 0, life: 0.15 });
+        if (fall > 0) s.w.particles.burst({ at: spark.copy(b.node.position).setY(b.node.position.y + big * 0.6), bit: "star", count: 1, color: [tint, "#ffffff"], speed: 1, size: 0.3, gravity: 0, life: 0.15 });
         continue;
       }
       if (!b.done) {
@@ -89,7 +89,7 @@ const swordrain: Play = (s) => {
       }
       // Stuck in the floor, it shivers, then sinks away.
       const after = t - b.land, sink = clamp01((t - SINK - b.a * 0.03) / 0.35);
-      b.node.position.copy(b.stuck).add(new Vector3(0, -sink * big * 1.1, 0));
+      b.node.position.copy(b.stuck).setY(b.stuck.y - sink * big * 1.1);
       b.node.rotation.set(b.lean.x + Math.sin(after * 50) * 0.1 * Math.exp(-after * 8), 0, b.lean.z + Math.cos(after * 47) * 0.1 * Math.exp(-after * 8));
       b.node.scale.setScalar(big * (1 - sink * 0.6));
     }
@@ -114,14 +114,16 @@ const gravity: Play = (s) => {
   const bricks = Array.from({ length: 12 }, (_, i) => {
     const node = i < 3 ? kinds[i]! : kinds[i % 3]!.clone(), a = (i / 12) * Math.PI * 2 + rand(0.4), r = wide * (0.45 + Math.random() * 0.6);
     if (i >= 3) s.root.add(node);
-    return { node, off: new Vector3(Math.sin(a) * r, 0, Math.cos(a) * r), top: 0.9 + Math.random() * 2.2, spin: new Vector3(rand(6), rand(6), rand(6)), start: 0.05 + i * 0.03, size: 0.7 + Math.random() * 0.6 + s.big * 0.5 };
+    return { node, off: new Vector3(Math.sin(a) * r, 0, Math.cos(a) * r), top: 0.9 + Math.random() * 2.2, spin: new Vector3(rand(6), rand(6), rand(6)), start: 0.05 + i * 0.03, size: 1 + Math.random() * 0.6 + s.big * 0.6 };
   });
   const weight = piece(s, (g) => {
-    g.add(G.rod(0.36, 0.5, 4), { color: tint, glow: 0.45, gloss: 1, rot: [0, 45, 0], scale: [1.6, 1, 1.6] });
-    g.add(G.box(0.04), { color: "#ffffff", glow: 0.6, at: [0, 0, 0.53], rot: [-8, 0, 0], scale: [0.5, 0.12, 0.05] });
-    g.add(G.box(0.04), { color: "#ffffff", glow: 0.6, at: [0, -0.15, 0.55], rot: [-8, 0, 0], scale: [0.12, 0.42, 0.05] });
-    g.add(G.ring(0.12), { color: "#e9d8ff", glow: 0.5, gloss: 1, at: [0, 0.62, 0], scale: [0.62, 0.5, 0.62] });
-  }, { transparent: true, opacity: 0.55, aura: 1, auraColor: tint });
+    // A solid iron weight with a glowing band, so it reads as heavy and not as a cloud.
+    g.add(G.rod(0.36, 0.5, 4), { color: "#3b3550", metal: 0.6, gloss: 0.8, rot: [0, 45, 0], scale: [1.6, 1, 1.6] });
+    g.add(G.rod(0.46, 0.5, 4), { color: tint, glow: 0.7, rot: [0, 45, 0], at: [0, -0.42, 0], scale: [1.64, 0.12, 1.64] });
+    g.add(G.box(0.04), { color: "#ffffff", glow: 0.8, at: [0, 0.02, 0.53], rot: [-8, 0, 0], scale: [0.5, 0.12, 0.05] });
+    g.add(G.box(0.04), { color: "#ffffff", glow: 0.8, at: [0, -0.13, 0.55], rot: [-8, 0, 0], scale: [0.12, 0.42, 0.05] });
+    g.add(G.ring(0.12), { color: "#6b6286", metal: 0.6, gloss: 1, at: [0, 0.62, 0], scale: [0.62, 0.5, 0.62] });
+  }, { aura: 0.6, auraColor: tint });
   const rings = [0, 1, 2].map(() => s.draw("hoop", flat(), tint, 6));
   const pit = piece(s, (g) => {
     g.add(G.rod(0.5, 0.5, 28), { color: "#24163a", at: [0, 0.08, 0], scale: [2, 0.04, 2] });
@@ -163,7 +165,7 @@ const gravity: Play = (s) => {
       b.node.scale.setScalar(b.size * pop((t - b.start) / 0.2));
     }
     // The weight hangs high and slowly lowers, then falls the last meters at once.
-    const big = 1.1 + s.big * 1.3, hang = top + big * 0.5 + 2.9 - 0.9 * ease((t - 0.15) / 0.47), gone = clamp01((1.3 - t) / 0.25);
+    const big = 1.5 + s.big * 1.5, hang = top + big * 0.5 + 2.9 - 0.9 * ease((t - 0.15) / 0.47), gone = clamp01((1.3 - t) / 0.25);
     weight.visible = t > 0.15 && gone > 0;
     const press = after > 0 ? 0.25 * Math.exp(-after * 6) : 0;
     weight.position.copy(foot).setY(t < LIFT ? hang : t < HIT ? hang + (top * 0.62 + big * 0.5 - hang) * slam * slam : top * 0.62 + big * 0.5 - press);
@@ -200,21 +202,21 @@ const web: Play = (s) => {
   const r0 = 0.42 + s.big * 0.75, look = { aura: 0.5, auraColor: goo ? blob : "#ffffff" };
   /** The web itself in the XY plane, one meter across, facing +Z. */
   const sheetOf = (g: Sculpt) => {
-    const line = (a: [number, number], b: [number, number], w = 0.032) => {
+    const line = (a: [number, number], b: [number, number], w = 0.05) => {
       const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy);
       g.add(G.rod(0.5, 0.5, 5), { color: thread, glow: 0.3, gloss: 0.8, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0], rot: [0, 0, (Math.atan2(dy, dx) * 180) / Math.PI - 90], scale: [w, long, w] });
     };
     if (net) {
       for (let i = 0; i <= 6; i++) {
         const u = i / 6 - 0.5;
-        line([u, -0.5], [u, 0.5], i % 6 ? 0.028 : 0.045);
-        line([-0.5, u], [0.5, u], i % 6 ? 0.028 : 0.045);
+        line([u, -0.5], [u, 0.5], i % 6 ? 0.042 : 0.06);
+        line([-0.5, u], [0.5, u], i % 6 ? 0.042 : 0.06);
       }
       return;
     }
     const spokes = 10, at = (k: number, r: number): [number, number] => [Math.cos((k / spokes) * Math.PI * 2) * r * 0.5, Math.sin((k / spokes) * Math.PI * 2) * r * 0.5];
-    for (let k = 0; k < spokes; k++) line([0, 0], at(k, 1), 0.036);
-    for (const r of [0.22, 0.42, 0.62, 0.82, 1]) for (let k = 0; k < spokes; k++) line(at(k, r), at(k + 1, r * 0.98), 0.026);
+    for (let k = 0; k < spokes; k++) line([0, 0], at(k, 1), 0.055);
+    for (const r of [0.22, 0.42, 0.62, 0.82, 1]) for (let k = 0; k < spokes; k++) line(at(k, r), at(k + 1, r * 0.98), 0.04);
   };
   const ball = piece(s, (g) => {
     if (goo) {
@@ -271,17 +273,17 @@ const web: Play = (s) => {
     if (front) {
       // The web opens in front of the rival like a hand, then folds around it.
       const open = clamp01((t - OPEN) / 0.08);
-      front.visible = t > OPEN && t < HIT + 0.08;
+      front.visible = t > OPEN && t < HIT + 0.22;
       front.position.copy(to);
       front.lookAt(s.me().setY(to.y));
       front.rotateZ(spin * 0.1);
-      front.scale.setScalar((r0 * 3.2 + 0.6) * pop(open) * (1 - clamp01((t - HIT) / 0.08) * 0.7) + 0.001);
+      front.scale.setScalar((r0 * 4.4 + 1.1) * pop(open) * (1 - clamp01((t - HIT) / 0.22) * 0.75) + 0.001);
     }
     if (ground) {
       ground.visible = t > HIT && t < END;
       ground.position.copy(foot).setY(0.06);
       ground.rotation.set(-Math.PI / 2, 0, 0.3);
-      ground.scale.setScalar((r0 * 4 + 1) * wrap * out + 0.001);
+      ground.scale.setScalar((r0 * 5.2 + 1.8) * wrap * out + 0.001);
     }
     for (const w of wraps) {
       w.node.visible = t > HIT && t < END;

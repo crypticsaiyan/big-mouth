@@ -190,7 +190,7 @@ const EYES = [0.42, 0.76, 1.1];
 /** Four posts snap out of the floor and lock the rival in. Then two walls of light walk across, one after the other. */
 const lasergrid: Play = (s) => {
   const { name, el } = s.r, HIT = 0.7, SECOND = 1.02, OFF = 1.28, END = 1.62, wall = /wall|fence|line|tripwire|sweep/i.test(name);
-  const color = el === "none" ? "#ff0018" : s.tint, size = 0.82 + s.big * 0.8, R = (wall ? 2.9 : 2.35) * size;
+  const color = el === "none" ? "#ff0018" : s.tint, size = 0.82 + s.big * 0.8, R = (wall ? 2 : 1.45) * size;
   // On a giant the lowest beam would only tickle the shoes.
   const tall = size * (1 + Math.max(0, s.big - 0.6) * 1.6);
   s.letGo();
@@ -216,7 +216,7 @@ const lasergrid: Play = (s) => {
     }
   });
   net.traverse((o) => (o.castShadow = false));
-  const lines = strands(s, beam(color), wall ? 3 : 18, {}, false), a = new Vector3(), b = new Vector3(), thick = 0.15 * size;
+  const lines = strands(s, beam(color), wall ? 3 : 18, {}, false), a = new Vector3(), b = new Vector3(), thick = 0.26 * size;
   const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const;
   for (let i = 0; i < posts.length; i++) s.at(0.06 + i * 0.05, () => {
     s.w.sound.piece(i * 2);
@@ -256,7 +256,7 @@ const lasergrid: Play = (s) => {
       if (on > 0 && Math.random() < 0.7) for (const p of posts) s.sparks(p.position, 1, Y, ["#ffffff", color]);
     } else {
       let n = 0;
-      for (let i = 0; i < 4; i++) for (const y of EYES) lines.set(n++, a.copy(posts[i]!.position).setY(y * tall * 1.12), b.copy(posts[(i + 1) % 4]!.position).setY(y * tall * 1.12), on * hum * thick * 0.5 + 0.0001);
+      for (let i = 0; i < 4; i++) for (const y of EYES) lines.set(n++, a.copy(posts[i]!.position).setY(y * tall * 1.12), b.copy(posts[(i + 1) % 4]!.position).setY(y * tall * 1.12), on * hum * thick * 0.7 + 0.0001);
       for (const [i, sled] of sleds.entries()) {
         const side = i % 2 ? 1 : -1, across = i < 2;
         view.at(sled.position, spot.foot, across ? side * R : next, 0.02, across ? first : side * R);
