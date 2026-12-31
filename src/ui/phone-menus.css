@@ -197,4 +197,10 @@
   .practice .btn { margin: 6px 0; }
 }
 @media (max-width: 480px) { .book-pages { grid-template-columns: 1fr 1fr; } .book-pages button { padding: 10px; } .book header p { display: none; } .book header { justify-content: space-between; } }
+/* Upright, the links lie over the bright floor. */
+@media (max-width: 760px) and (min-height: 561px) {
+  .title nav { gap: 6px; }
+  .title nav a, .title nav button { padding: 0 11px; background: color-mix(in srgb, var(--ink) 78%, transparent); border-radius: var(--round); text-shadow: none; }
+  .title .ticker { display: none; }
+}
 @media (max-width: 760px) and (min-height: 561px) { .show .cta .btn:not(.btn-main) { flex-basis: 40%; } }
