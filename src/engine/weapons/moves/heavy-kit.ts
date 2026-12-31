@@ -2,6 +2,7 @@ import { Color, Group, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, ty
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { matter, type MatterOptions } from "../../gfx/matter";
 import { G, Sculpt, type PieceOptions, type V3 } from "../../gfx/sculpt";
+import { look } from "../../looks/look";
 import { piece } from "./gear-kit";
 import { own } from "./props";
 import { Y, type MoveStage } from "./stage";
@@ -26,8 +27,9 @@ export function strut(g: Sculpt, color: string, a: V3, b: V3, r: number, o: Skin
   const from = new Vector3(...a), way = new Vector3(...b).sub(from), long = way.length();
   g.add(G.rod(0.5, 0.5, seg), { gloss: 0.7, ...o, color, scale: [r * 2, long, r * 2] }, new Matrix4().compose(from.addScaledVector(way, 0.5), new Quaternion().setFromUnitVectors(Y, way.normalize()), new Vector3(1, 1, 1)));
 }
-/** Studs like on a brick. Few sides, there are many of them. */
+/** Studs like on a brick. Few sides, there are many of them. Only the blocks look has them. */
 export function knobs(g: Sculpt, color: string, at: V3, nx: number, nz: number, step: number): void {
+  if (look.id !== "blocks") return;
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) rod(g, color, [at[0] + (i - (nx - 1) / 2) * step, at[1] + step * 0.08, at[2] + (j - (nz - 1) / 2) * step], step * 0.31, step * 0.2, {}, 10);
 }
 /** Black and yellow blocks along x, z or y. */

@@ -1,6 +1,7 @@
 import { Group, Vector3, type Object3D } from "three";
 import { matter, type MatterOptions } from "../../gfx/matter";
 import { G, Sculpt } from "../../gfx/sculpt";
+import { look } from "../../looks/look";
 import { own } from "./props";
 import { clamp01, type MoveStage } from "./stage";
 
@@ -40,8 +41,9 @@ export function span(node: Object3D, a: Vector3, b: Vector3, thick: number, over
   node.scale.set(thick, thick, Math.max(far * over, 0.001));
 }
 
-/** LEGO studs on top of a box at height y, in a grid of nx by nz. */
+/** LEGO studs on top of a box at height y, in a grid of nx by nz. Only the blocks look has them. */
 export function studs(g: Sculpt, color: string, at: [number, number, number], nx: number, nz: number, step: number, size = 0.62): void {
+  if (look.id !== "blocks") return;
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++)
     g.add(G.rod(0.5, 0.5, 12), { color, gloss: 0.7, at: [at[0] + (i - (nx - 1) / 2) * step, at[1] + step * 0.1, at[2] + (j - (nz - 1) / 2) * step], scale: [step * size, step * 0.22, step * size] });
 }
