@@ -104,7 +104,7 @@ export const PLAYS: Record<Move, Play> = {
   broadside: { ready: "invoke", held: "fist", lands: 1, chase: 2.6, reach: 2.2, push: 1.5, lift: 4 },
   biker: { ready: "invoke", held: "fist", lands: 0.85, high: 1.7, chase: 2.8, reach: 1.7, push: 1.7, lift: 4 },
   nunchucks: { ready: "stance", held: "fist", lands: 0.34, chase: 4.6, reach: 1.45, busy: true },
-  ballgame: { ready: "gather", held: "charge", lands: 0.5, chase: 3.4, reach: 1.15, push: 1.4 },
+  ballgame: { ready: "gather", held: "charge", lands: 0.66, chase: 3.4, reach: 1.15, push: 1.4 },
   zombies: { ready: "invoke", held: "charge", lands: 0.9, chase: 3, reach: 1.7, push: 0.4 },
   sandworm: { ready: "invoke", held: "fist", lands: 0.8, chase: 2.6, reach: 1.9, lift: 11, push: 0.5 },
   trex: { ready: "invoke", held: "fist", lands: 0.9, chase: 2.8, reach: 1.9, push: 1.4 },
