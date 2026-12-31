@@ -74,7 +74,7 @@ export const scorpion: Play = (s) => {
     g.add(G.ball(14), { color: c.shell, gloss: 0.9, at: [0, 0, 0.3], scale: [0.5, 0.44, 0.62] });
     spike(g, c.hot, [0, 0, 0.5], [0, -0.06, 1.05], 0.11, { glow: 0.8 });
   } : (g) => {
-    for (const a of [-50, -25, 0, 25, 50]) g.add(G.ball(10), { color: a ? c.shell : c.edge, at: [Math.sin((a * Math.PI) / 180) * 0.3, 0, 0.35 + Math.cos((a * Math.PI) / 180) * 0.15], rot: [0, a, 0], scale: [0.3, 0.08, 0.55] });
+    for (const a of [-50, -25, 0, 25, 50]) g.add(G.ball(10), { color: a ? c.shell : c.edge, at: [Math.sin((a * Math.PI) / 180) * 0.34, 0, -0.55 + Math.cos((a * Math.PI) / 180) * 0.4], rot: [0, a, 0], scale: [0.3, 0.08, 0.55] });
   }, 1, look);
   claws.nodes.forEach((n, i) => {
     n.add(fingers.nodes[i]!);
@@ -122,8 +122,8 @@ export const scorpion: Play = (s) => {
       // Up and over the head, cocked, and down at the rival.
       const cock = ease((t - 0.45) / 0.2), strike = sting ? ease((t - HIT + 0.09) / 0.09) * (1 - ease((t - HIT - 0.2) / 0.25)) : 0;
       let angle = sting ? 0.7 + 0.35 * cock - 0.2 * strike : 0.05, bend = sting ? 0.5 + 0.14 * cock - 0.08 * strike : -0.03;
-      const long = sting ? 0.42 + 0.1 * strike : 0.42;
-      p.set(0, sting ? 0.46 : 0.42, -0.9);
+      const long = sting ? 0.42 + 0.1 * strike : 0.25;
+      p.set(0, sting ? 0.46 : 0.42, sting ? -0.9 : -0.62);
       for (let i = 0; i < SEG; i++) {
         a.copy(p);
         p.z -= Math.cos(angle) * long;
@@ -132,7 +132,8 @@ export const scorpion: Play = (s) => {
         angle += bend;
         bend += sting ? 0.02 : 0;
       }
-      b.copy(p).set(p.x, p.y + Math.sin(angle) * 0.85, p.z - Math.cos(angle) * 0.85);
+      const end = sting ? 0.85 : 0.6;
+      b.copy(p).set(p.x, p.y + Math.sin(angle) * end, p.z - Math.cos(angle) * end);
       if (strike > 0) {
         body.updateWorldMatrix(true, false);
         body.worldToLocal(aim.copy(s.mark()));

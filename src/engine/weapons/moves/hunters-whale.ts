@@ -8,8 +8,10 @@ import { PLAYS } from "./plays";
 import { clamp01, Y, type MoveStage } from "./stage";
 
 interface Pod { top: string; belly: string; patch?: string; fin: number }
+/** Black that shines reflects the sky and turns blue. */
+const shine = (c: Pod) => (c.patch ? 0.15 : 0.7);
 const podOf = (s: MoveStage): Pod => {
-  if (/orca|killer/i.test(s.r.name)) return { top: dye(s, "#15181f", 0.1), belly: "#f4f8fb", patch: "#f4f8fb", fin: 1.5 };
+  if (/orca|killer/i.test(s.r.name)) return { top: "#08080b", belly: "#f4f8fb", patch: "#f4f8fb", fin: 1.5 };
   if (/moby/i.test(s.r.name)) return { top: "#e6ebef", belly: "#f7f9fa", fin: 0.4 };
   return { top: dye(s, "#3f78c8", 0.4), belly: "#e9f3fa", fin: 0.45 };
 };
@@ -17,6 +19,7 @@ const WATER = ["#5fc0ff", "#d5f2ff", "#2f9dff"];
 
 /** About eight meters long along +X, the head at +X, the belly down. The tail comes apart. */
 function hull(g: Sculpt, c: Pod): void {
+  const gloss = shine(c);
   const top = new Color(c.top), belly = new Color(c.belly), groove = new Color(c.belly).lerp(top, 0.35);
   const hide: Paint = (p, n, out) => {
     const low = clamp01((-n.y - 0.15) * 3);
@@ -25,19 +28,20 @@ function hull(g: Sculpt, c: Pod): void {
     if (c.patch && p.x > 1.7 && p.x < 2.6 && p.y > 0.1 && p.y < 0.6 && Math.abs(p.z) > 0.6) out.set(c.patch);
   };
   const radius = (t: number) => (t < 0.12 ? 0.9 + (t / 0.12) * 0.3 : 1.2 * (1 - Math.pow((t - 0.12) / 0.88, 1.7)) + 0.14);
-  g.add(noodle([[3.3, 0.05, 0], [2.4, 0.12, 0], [0.8, 0.08, 0], [-1.2, 0, 0], [-2.8, 0.1, 0], [-3.9, 0.25, 0]], radius, 30, 16), { color: hide, gloss: 0.7 });
-  g.add(G.ball(20), { color: hide, gloss: 0.7, at: [3.25, 0.05, 0], scale: [1.6, 1.9, 2.2] });
+  g.add(noodle([[3.3, 0.05, 0], [2.4, 0.12, 0], [0.8, 0.08, 0], [-1.2, 0, 0], [-2.8, 0.1, 0], [-3.9, 0.25, 0]], radius, 30, 16), { color: hide, gloss });
+  g.add(G.ball(20), { color: hide, gloss, at: [3.25, 0.05, 0], scale: [1.6, 1.9, 2.2] });
   for (const f of [-1, 1]) {
     g.add(G.ball(12), { color: "#fffdf4", gloss: 1, at: [2.55, 0.05, f * 1.02], scale: [0.36, 0.36, 0.2] });
     g.add(G.ball(8), { color: "#130d16", at: [2.6, 0.05, f * 1.1], scale: [0.18, 0.2, 0.1] });
     g.add(noodle([[3.95, -0.32, f * 0.3], [3.4, -0.5, f * 0.92], [2.7, -0.38, f * 1.08], [2.45, -0.22, f * 1.08]], 0.05, 12, 6), { color: "#1a1424" });
-    g.add(poly([[0, 0], [0.5, -0.2], [0.2, -1.5], [-0.25, -1.3]], 0.12, 0.04), { color: c.top, gloss: 0.7, at: [1.7, -0.6, f * 1.0], rot: [f * -70, 0, -15] });
+    g.add(poly([[0, 0], [0.5, -0.2], [0.2, -1.5], [-0.25, -1.3]], 0.12, 0.04), { color: c.top, gloss, at: [1.7, -0.6, f * 1.0], rot: [f * -70, 0, -15] });
   }
-  g.add(poly([[-0.5, 0], [0.5, 0], [-0.2, c.fin], [-0.45, c.fin * 0.9]], 0.14, 0.05), { color: c.top, gloss: 0.7, at: [-1.6, 0.95, 0] });
+  g.add(poly([[-0.5, 0], [0.5, 0], [-0.2, c.fin], [-0.45, c.fin * 0.9]], 0.14, 0.05), { color: c.top, gloss, at: [-1.6, 0.95, 0] });
   g.add(G.ball(8), { color: "#1a1424", at: [2.5, 1.12, 0], scale: [0.2, 0.08, 0.3] });
 }
 function flukes(g: Sculpt, c: Pod): void {
-  for (const f of [-1, 1]) g.add(poly([[0, 0], [-0.4, f * 0.3], [-1.3, f * 1.4], [-0.7, f * 1.35], [-0.2, f * 0.5]], 0.14, 0.05), { color: c.top, gloss: 0.7, rot: [90, 0, 0] });
+  const gloss = shine(c);
+  for (const f of [-1, 1]) g.add(poly([[0, 0], [-0.4, f * 0.3], [-1.3, f * 1.4], [-0.7, f * 1.35], [-0.2, f * 0.5]], 0.14, 0.05), { color: c.top, gloss, rot: [90, 0, 0] });
 }
 
 /** A shadow grows on the floor, and a whale lands on it belly first. Water everywhere. */
