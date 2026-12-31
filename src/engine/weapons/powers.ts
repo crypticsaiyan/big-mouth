@@ -518,7 +518,8 @@ const KIT: Record<Effect, (s: Stagehand, b: Beat) => Fx> = {
         const from = hands();
         const to = boss(s);
         const k = Math.min(1, t * 8) * MathUtils.clamp((1.1 - t) / 0.14, 0, 1);
-        const width = 0.5 + b.size * 0.1;
+        // Against a person it is thinner, or it hides them.
+        const width = (0.5 + b.size * 0.1) * (s.w.big < 1 ? 0.6 : 1);
         const long = from.distanceTo(to) + 14;
         s.w.rays(0.4);
         if (t > 0.86 && !blown) {
