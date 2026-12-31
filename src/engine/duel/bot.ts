@@ -3,7 +3,7 @@ import { BOOST_WORDS } from "../../../shared/boosts";
 import { findRepeat, ideaKey } from "../../../shared/idea";
 import { costOf, MANA } from "../../../shared/mana";
 import { FIGHT_WORDS } from "../../../shared/moves";
-import { has } from "../../../shared/reasons";
+import { has, openings } from "../../../shared/reasons";
 import { inZone } from "../weapons/live";
 import { playOf } from "../weapons/moves/plays";
 import type { Brawl } from "./brawl";
@@ -113,7 +113,8 @@ export class Bot {
     const plan = this.plan?.how, free = (w: string) => !findRepeat(ideaKey(w), used), cost = (w: string) => costOf(w) ?? 25;
     const huge = mayBig && mana >= MANA.big;
     const list = plan === "break" ? QUICK : theirs && huge ? DOMAINS : plan === "answer" ? [...POWERS, ...DOMAINS] : huge && Math.random() < t.dares ? POWERS : BOT_WORDS.filter((w) => cost(w) < MANA.big);
-    const fresh = list.filter((w) => free(w) && cost(w) <= mana);
+    const open = plan || huge || Math.random() > t.combos ? [] : openings(foe.ails).flatMap((c) => c.say).filter((w) => free(w) && cost(w) <= mana);
+    const fresh = open.length ? open : list.filter((w) => free(w) && cost(w) <= mana);
     if (!plan && mana >= MANA.waste && Math.random() < 0.02) say(pick(SLIPS));
     else if (fresh.length) say(pick(fresh));
     else this.next = 0.6;

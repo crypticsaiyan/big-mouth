@@ -159,10 +159,44 @@ export const dripping = (ails: Iterable<Reason>): number => {
 
 /** Lightning on wet skin. */
 export const WET = 1.5;
+
+/** Two attacks that belong together: the second one uses what the first one left behind. */
+export interface Combo {
+  title: string;
+  /** What has to stick to them. */
+  on: readonly Reason[];
+  /** What the player should say now, on the plate of the rival. */
+  next: string;
+  /** Attacks that do it, for the crowd and the practice bot. */
+  say: readonly string[];
+  color: string;
+  force: number;
+  fits(r: Recipe): boolean;
+}
+const heavyHand = (r: Recipe): boolean => r.el === "none" && r.tags.some((t) => t === "blunt" || t === "heavy" || t === "explosive");
+export const COMBOS: readonly Combo[] = [
+  { title: "Electrocuted!", on: ["soak", "flood"], next: "lightning", say: ["lightning strike", "thunder punch", "tesla coil"], color: "#ffe14a", force: WET, fits: (r) => r.el === "electric" },
+  { title: "Shattered!", on: ["chill"], next: "a heavy hit", say: ["body slam", "wrecking ball", "gorilla smash", "headbutt"], color: "#dff6ff", force: 1.4, fits: heavyHand },
+  { title: "Firestorm!", on: ["burn", "scorch"], next: "wind", say: ["tornado", "wind blade", "feather storm"], color: "#ff7a1f", force: 1.4, fits: (r) => r.el === "wind" },
+  { title: "Toxic blast!", on: ["venom"], next: "fire", say: ["fireball", "flamethrower", "wall of fire"], color: "#c6ff3a", force: 1.4, fits: (r) => r.el === "fire" },
+  { title: "Nightmare!", on: ["dazzle", "night"], next: "shadows", say: ["shadow slash", "grim reaper", "ghost ship"], color: "#b07bff", force: 1.4, fits: (r) => r.el === "dark" },
+];
+/** The combo an attack makes on somebody with these ails. */
+export function comboOf(r: Recipe, ails: Iterable<Reason>): Combo | null {
+  if (r.boost) return null;
+  const stuck = new Set(ails);
+  return COMBOS.find((c) => c.on.some((a) => stuck.has(a)) && c.fits(r)) ?? null;
+}
+/** What would work on them right now. */
+export const openings = (ails: Iterable<Reason>): Combo[] => {
+  const stuck = new Set(ails);
+  return COMBOS.filter((c) => c.on.some((a) => stuck.has(a)));
+};
+
 /** How much harder or softer an attack lands on somebody, from what they wear and what sticks to them. */
 export function bite(r: Recipe, boosts: Iterable<Boost>, ails: Iterable<Reason>): number {
   const takes = product(boosts, "takes");
-  return (afterOf(r)?.pierce ? Math.max(1, takes) : takes) * (r.el === "electric" && has(ails, "wet") ? WET : 1);
+  return (afterOf(r)?.pierce ? Math.max(1, takes) : takes) * (comboOf(r, ails)?.force ?? 1);
 }
 /** The spirit bomb listens to how much its speaker has suffered. */
 export const COMEBACK = 0.5;

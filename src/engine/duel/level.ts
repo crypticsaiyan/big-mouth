@@ -20,14 +20,16 @@ export interface Temper {
   /** Chance to use a full meter when it thinks of a word, and to do something about a countdown. */
   dares: number;
   minds: number;
+  /** Chance to use what the last hit left on the rival. See COMBOS in shared/reasons.ts. */
+  combos: number;
   /** Pushes per second when two big attacks meet. */
   pushes: number;
 }
 
 const TEMPERS: Record<Level, Temper> = {
-  easy: { talks: [6, 9.5], reads: 0.08, parries: 0.1, marks: 0.35, sloppy: 0.5, rests: 2.6, goes: 0.4, dares: 0.12, minds: 0.35, pushes: 3.8 },
-  normal: { talks: [4, 6.5], reads: 0.2, parries: 0.3, marks: 0.55, sloppy: 0.25, rests: 1.7, goes: 0.55, dares: 0.35, minds: 0.65, pushes: 5 },
-  hard: { talks: [2, 4.2], reads: 0.36, parries: 0.4, marks: 0.74, sloppy: 0, rests: 1.1, goes: 0.7, dares: 0.6, minds: 1, pushes: 6 },
+  easy: { talks: [6, 9.5], reads: 0.08, parries: 0.1, marks: 0.35, sloppy: 0.5, rests: 2.6, goes: 0.4, dares: 0.12, minds: 0.35, combos: 0, pushes: 3.8 },
+  normal: { talks: [4, 6.5], reads: 0.2, parries: 0.3, marks: 0.55, sloppy: 0.25, rests: 1.7, goes: 0.55, dares: 0.35, minds: 0.65, combos: 0.3, pushes: 5 },
+  hard: { talks: [2, 4.2], reads: 0.36, parries: 0.4, marks: 0.74, sloppy: 0, rests: 1.1, goes: 0.7, dares: 0.6, minds: 1, combos: 0.6, pushes: 6 },
 };
 
 /**
