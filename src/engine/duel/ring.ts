@@ -15,6 +15,12 @@ export class Ring {
   private paint = new MeshBasicMaterial({ color: new Color(P.tooth), transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   private line: Mesh;
 
+  /** What happened to the rival is written where the name is. The name makes room for it. */
+  private until = 0;
+  hush(ms: number): void {
+    this.until = performance.now() + ms;
+  }
+
   constructor(name: string) {
     this.line = new Mesh(new RingGeometry(RING + 0.45, RING + 0.7, 128).rotateX(-Math.PI / 2), this.paint);
     this.line.position.y = 0.03;
@@ -29,6 +35,7 @@ export class Ring {
 
   /** `far` is the distance from the lens: the tag keeps its size on the screen. */
   place(x: number, y: number, z: number, far: number, shown: boolean, copies: readonly Vector3[] = []): void {
+    shown &&= performance.now() > this.until;
     this.tag.visible = shown;
     this.tag.position.set(x, y + 2.25, z);
     const h = 0.45 + far * 0.042;

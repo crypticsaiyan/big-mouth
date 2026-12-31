@@ -169,7 +169,8 @@ export class Duel {
     if (lost > 0 && score.round === old.round) this.number(this.rival, -this.brawl.counted(lost));
     // The dummy gets up at once, so it is told in a word.
     if (score.training && lost < -30) {
-      this.s.popups.add("Knocked out!", this.rival.base(new Vector3()).setY(4), P.bulb, 0.7, 1.6, 1);
+      this.s.popups.add("Knocked out!", this.rival.base(new Vector3()).setY(3), P.bulb, 0.7, 1.6, 1);
+      this.ring.hush(1300);
       this.s.arena.crowd.cheer(1);
     }
     if (score.state === "final" && (!this.synced || old.state === "live")) this.lastCall(old, score);
@@ -1403,12 +1404,13 @@ export class Duel {
   /** Names what the first hit of a word does to a body. */
   private label(who: Fighter, recipe: Recipe): void {
     const effect = afterOf(recipe), at = who.base(new Vector3()), combo = comboOf(recipe, who.ails);
+    if (who === this.rival && (combo || effect)) this.ring.hush(1100);
     if (combo) {
-      this.s.popups.add(combo.title, at.setY(at.y + 4), combo.color, 0.74, 1.7, 1);
-      this.s.particles.ring(at.setY(at.y - 2.8), 4.2, combo.color, 0.5, this.s.stage.camera.quaternion);
+      this.s.popups.add(combo.title, at.setY(at.y + 2.9), combo.color, 0.74, 1.7, 1);
+      this.s.particles.ring(at.setY(at.y - 1.7), 4.2, combo.color, 0.5, this.s.stage.camera.quaternion);
       this.s.particles.burst({ at, bit: "star", count: 18, color: [combo.color, "#ffffff"], speed: 14, size: 0.4, gravity: 12, life: 0.55 });
       this.s.arena.crowd.cheer(0.8);
-    } else if (effect) this.s.popups.add(has(who.ails, "wet") && recipe.el === "ice" ? "Frozen solid" : effect.title, at.setY(at.y + 3.7), effect.color, 0.5, 1.4, 1);
+    } else if (effect) this.s.popups.add(has(who.ails, "wet") && recipe.el === "ice" ? "Frozen solid" : effect.title, at.setY(at.y + 2.7), effect.color, 0.5, 1.4, 1);
   }
 
   /** Shows the loss at once. The server's number replaces it as soon as every report has been counted. */
