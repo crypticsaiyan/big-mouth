@@ -137,7 +137,7 @@ describe("bosses remember", () => {
     const second = await t.mutation(api.runs.start, { me: ME, nickname: "Priya", boss: "rustalot" });
     expect(await t.action(api.tapes.study, { runId: second, me: ME })).toEqual({ fights: 1, favorites: ["fire punch"] });
     await t.action(api.forge.say, { runId: second, me: ME, shout: "fire punch", final: false });
-    const [a, b] = await t.run((ctx) => ctx.db.query("shots").collect());
+    const [a, b] = await t.run((ctx) => ctx.db.query("runs").collect());
     expect(b!.damage).toBeLessThan(a!.damage);
     // Neither the name nor the key of the player leaves the server.
     expect(calls.some((c) => (c.url + c.body).includes(ME) || c.body.includes("Priya"))).toBe(false);
@@ -158,9 +158,7 @@ describe("bosses remember", () => {
     }
     await t.action(api.tapes.forget, { me: ME });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const left = await t.run(async (ctx) => ({ runs: await ctx.db.query("runs").collect(), shots: await ctx.db.query("shots").collect() }));
-    expect(left.runs.map((r) => r.playerKey)).toEqual([OTHER]);
-    expect(left.shots.map((s) => s.runId)).toEqual([left.runs[0]!._id]);
+    expect((await t.run((ctx) => ctx.db.query("runs").collect())).map((r) => r.playerKey)).toEqual([OTHER]);
   });
   it("fights on when the memory is away or has no key", async () => {
     const t = world();

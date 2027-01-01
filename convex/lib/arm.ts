@@ -8,36 +8,14 @@ import { MANA, manaNow } from "../../shared/mana";
 import { despair } from "../../shared/reasons";
 import { LAWS, priceIn, REALM, stands } from "../../shared/realm";
 import type { Recipe } from "../../shared/recipe";
-import { latest } from "../hotWords";
 import { byBot, realmAgainst } from "./contenders";
 import { countdown } from "./bigOnes";
+import { diaryOf, earlier, note } from "./diary";
 import { boostsOf, editPlayer, gain } from "./match";
 import { over } from "./verdict";
 
 /** The crowd does not want a big attack from this player yet. `filled` is how far they are, 0 to 1, and `spent` says that there will be no more. */
 export type Locked = { status: "locked"; name: string; filled: number; spent: boolean };
-
-/** Variety uses the last four words. Only one older match is needed for the stale penalty. */
-async function earlier(ctx: MutationCtx, duel: Doc<"duels">, seat: number, recipe: Recipe) {
-  const casts = () => ctx.db.query("casts");
-  const recent = recipe.boost
-    ? []
-    : await casts()
-        .withIndex("by_speaker", (q) => q.eq("duelId", duel._id).eq("seat", seat).eq("state", "ready"))
-        .order("desc")
-        .take(4);
-  if (recipe.boost || (recent.length === 4 && !recent.some((c) => c.recipe?.base === recipe.base))) {
-    const same = await (
-      recipe.boost
-        ? casts().withIndex("by_boost", (q) =>
-            q.eq("duelId", duel._id).eq("seat", seat).eq("state", "ready").eq("recipe.boost", recipe.boost),
-          )
-        : casts().withIndex("by_base", (q) => q.eq("duelId", duel._id).eq("seat", seat).eq("state", "ready").eq("recipe.base", recipe.base))
-    ).first();
-    if (same) recent.push(same);
-  }
-  return recent.reverse().flatMap((c) => (c.recipe ? [{ key: c.key, name: c.recipe.name, recipe: c.recipe as Recipe }] : []));
-}
 
 export const mayBig = (duel: Doc<"duels">, seat: number) =>
   !(duel.rumble && (duel.players[seat]!.charge?.at ?? 0) > Date.now()) &&
@@ -62,12 +40,7 @@ export async function arm(
   const now = Date.now(),
     { realm } = speaker,
     place = stands(realm, now) ? (LAWS[realm.world]!.deals ?? REALM.deals) : 1;
-  const hot =
-    hotIn(
-      cast.key,
-      (await latest(ctx)).map((h) => h.word),
-      duel.usedKeys,
-    ) !== null;
+  const hot = hotIn(cast.key, duel.hot ?? [], duel.usedKeys) !== null;
   const power =
     product(
       boostsOf(duel, cast.seat).map((b) => b.kind),
@@ -78,7 +51,8 @@ export async function arm(
     (hot ? HOT.duel : 1) *
     despair(made.recipe, speaker.hp);
   // In training a word is worth the same every time.
-  const worth = duelHit(made.recipe, duel.training ? [] : await earlier(ctx, duel, cast.seat, made.recipe), power);
+  const diary = duel.training ? null : await diaryOf(ctx, duel, cast.seat),
+    worth = duelHit(made.recipe, earlier(diary), power);
   if (hot && worth.amount > 0) worth.hot = true;
   worth.cost = priceIn(worth.cost, realm, realmAgainst(duel, cast.seat), now);
   if (speaker.edge && worth.amount > 0) duel = await editPlayer(ctx, duel, cast.seat, { edge: false });
@@ -89,6 +63,7 @@ export async function arm(
     duel = await editPlayer(ctx, duel, cast.seat, gain(duel, cast.seat, -worth.cost, worth.variety > 2 ? HYPE.varied : 0));
     if (worth.big && !duel.training) duel = await editPlayer(ctx, duel, cast.seat, { hype: spendHype(duel.players[cast.seat]!.hype ?? CALM) });
   }
+  if (!duel.training) await note(ctx, duel, cast.seat, diary, { key: cast.key, recipe: made.recipe, hurts: worth.amount > 0 });
   await ctx.db.patch("casts", cast._id, {
     state: "ready",
     readyAt: now,

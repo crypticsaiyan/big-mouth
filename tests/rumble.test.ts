@@ -45,7 +45,7 @@ async function lobby(humans = 1) {
       for (const seat of keep) await beat(seat);
     }
     later(RUMBLE.waitMs - 18000);
-    await t.mutation(internal.rumble.fill, { duelId });
+    await t.mutation(internal.rumble.fill, { duelId, sure: true });
   };
   return { t, duelId, code, who, find, score, beat, leave, fill };
 }
@@ -95,6 +95,45 @@ describe("a public ring of six", () => {
     expect((await r.t.query(api.armory.showcase, {})).games).toBe(1);
   });
 
+  it("lets somebody who is alone go on without the server, but not before the time is up", async () => {
+    const r = await lobby();
+    for (let i = 0; i < 3; i++) {
+      later(6000);
+      await r.beat(0);
+    }
+    later(RUMBLE.waitMs - 18001);
+    expect(await r.t.mutation(api.duels.withdraw, r.who(0))).toBe(false);
+    later(1);
+    await r.t.mutation(internal.rumble.fill, { duelId: r.duelId });
+    expect((await r.score()).state).toBe("waiting");
+    expect(await r.t.mutation(api.duels.withdraw, r.who(0))).toBe(true);
+    await r.t.mutation(internal.rumble.fill, { duelId: r.duelId, sure: true });
+    expect((await r.score()).state).toBe("over");
+  });
+
+  it("still takes somebody in the last moment, and bots come for whoever says nothing", async () => {
+    const r = await lobby(), last = RUMBLE.waitMs - 18001;
+    for (let i = 0; i < 3; i++) {
+      later(6000);
+      await r.beat(0);
+    }
+    later(last);
+    expect((await r.find(1)).duelId).toBe(r.duelId);
+    later(1);
+    expect(await r.t.mutation(api.duels.withdraw, r.who(0))).toBe(false);
+    await r.t.mutation(internal.rumble.fill, { duelId: r.duelId });
+    expect(await r.score()).toMatchObject({ state: "live" });
+    const old = await r.find(2);
+    for (let i = 0; i < 3; i++) {
+      later(6000);
+      await r.t.mutation(api.duels.beat, { duelId: old.duelId, me: player(2).me });
+    }
+    later(last + 10);
+    await r.t.mutation(internal.rumble.fill, { duelId: old.duelId });
+    expect((await r.find(3)).duelId).not.toBe(old.duelId);
+    expect(await r.t.query(api.duels.watch, { duelId: old.duelId })).toMatchObject({ state: "live" });
+  });
+
   it("keeps simultaneous arrivals together and a seventh in the next lobby", async () => {
     const t = world();
     const all = await Promise.all(seats.map((i) => t.mutation(api.rumble.find, player(i))));
@@ -117,7 +156,7 @@ describe("a public ring of six", () => {
     const r = await lobby(5);
     await r.beat(4);
     await r.leave(1);
-    expect((await r.score(4)).seat).toBe(3);
+    expect(await r.t.query(api.duels.seat, r.who(4))).toBe(3);
     await r.fill([2, 4]);
     expect(await r.score(4)).toMatchObject({ state: "live", seat: 1, keeper: 0 });
     expect(await r.score(0)).toBeNull();
@@ -324,10 +363,10 @@ describe("one life each", () => {
 
   it("moves the keeper on silence and ends even when every browser disappears", async () => {
     const r = await ring(3);
-    later(4000);
+    later(GONE_MS - 8000);
     await r.beat(1);
     await r.beat(2);
-    later(3000);
+    later(8000);
     await r.t.mutation(internal.duels.clock, { duelId: r.duelId });
     expect(await r.score()).toMatchObject({ state: "live", keeper: 1, last: 0 });
     await r.beat(0);
@@ -449,13 +488,19 @@ describe("records and cleanup", () => {
           fates: original.fates, target: (i + 1) % 6,
         });
       }
+      const at = Date.now(), said = { key: "hit", base: "fist", atk: "swing" as const, hurts: true, at };
+      for (const seat of [0, 1]) {
+        const diary = await ctx.db.query("diaries").withIndex("by_duel", (q) => q.eq("duelId", r.duelId).eq("seat", seat)).unique();
+        if (diary) await ctx.db.delete("diaries", diary._id);
+        await ctx.db.insert("diaries", { duelId: r.duelId, seat, words: [said, said, said, said, said] });
+      }
     });
     const words = await r.words();
     expect(words).toHaveLength(24);
     expect(words[0]!.key).toBe("hit 6");
     expect(JSON.stringify(words)).not.toContain("private-player-key");
     vi.stubEnv("SUPERMEMORY_API_KEY", "test");
-    later(45_000);
+    later(Math.max(45_000, GONE_MS + 1));
     await r.t.mutation(internal.duels.clock, { duelId: r.duelId });
     await r.t.mutation(internal.duels.clock, { duelId: r.duelId });
     const enrolled = await r.t.run((ctx) => ctx.db.query("regulars").collect());

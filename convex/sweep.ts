@@ -49,8 +49,13 @@ export const fights = internalMutation({
       .query("duels")
       .withIndex("by_creation_time", (q) => q.lt("_creationTime", before))
       .first();
+    const practices = await ctx.db
+      .query("practices")
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", before))
+      .take(BATCH);
+    for (const p of practices) await ctx.db.delete("practices", p._id);
     if (run) await dropRun(ctx, run._id);
     if (duel) await dropDuel(ctx, duel._id);
-    if (run || duel) await ctx.scheduler.runAfter(0, internal.sweep.fights, {});
+    if (run || duel || practices.length === BATCH) await ctx.scheduler.runAfter(0, internal.sweep.fights, {});
   },
 });

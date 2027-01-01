@@ -6,6 +6,20 @@ import type { ActWorld } from "../attacks";
 import type { BuiltWeapon } from "../builder";
 import { own } from "./props";
 
+/**
+ * A layer for everything one attack draws. It goes when the weapon goes, so an attack that somebody knocks out of the
+ * hands leaves nothing hanging in the air.
+ */
+export function layered(world: ActWorld, weapon: BuiltWeapon): ActWorld {
+  const root = new Group(), { dispose } = weapon;
+  world.root.add(root);
+  weapon.dispose = () => {
+    dispose();
+    clearProps(root);
+  };
+  return { ...world, root };
+}
+
 export const Y = new Vector3(0, 1, 0);
 export const clamp01 = (k: number) => MathUtils.clamp(k, 0, 1);
 export const out3 = (k: number) => 1 - Math.pow(1 - clamp01(k), 3);

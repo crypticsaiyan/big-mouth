@@ -26,7 +26,7 @@ import { EDGE as FENCE, Runner } from "./actors/runner";
 import { Sound } from "./audio/sound";
 import { BossMoves } from "./bossMoves";
 import { CameraMan, inside, type Shot } from "./camera";
-import { Duel } from "./duel/duel";
+import type { Duel } from "./duel/duel";
 import type { Studio } from "./duel/studio";
 import { pulse } from "../net/pulse";
 import type { Line, Score } from "./duel/types";
@@ -41,7 +41,7 @@ import { HudStore, type Escape, type ForgeSource, type UsedEntry } from "./state
 import { SoloHands } from "./soloHands";
 import { SoloRealm } from "./soloRealm";
 import { releasePhotos } from "./weapons/armory-photo";
-import { performAttack, type ActWorld } from "./weapons/attacks";
+import type { performAttack, ActWorld } from "./weapons/attacks";
 import { buildWeapon, type BuiltWeapon } from "./weapons/builder";
 import { Forging } from "./weapons/forging";
 import { Omen } from "./weapons/omen";
@@ -62,7 +62,7 @@ export type NoAnswer = "nonsense" | "refused";
 
 export interface GameHooks {
   /** Turns an idea into a recipe. Must always answer: the caller handles timeouts and fallbacks. `raw` is the shout before cleaning, see shared/sense.ts. */
-  forge(shout: string, key: string, final: boolean, raw: string): Promise<ForgeAnswer | NoAnswer>;
+  forge(shout: string, key: string, raw: string): Promise<ForgeAnswer | NoAnswer>;
   onUsed(entry: UsedEntry): void;
   onRepeat(shout: string, original: string): void;
   onBossDown(bossId: BossId, used: UsedEntry[]): void;
@@ -414,7 +414,7 @@ export class Game {
   }
 
   /** A match against another player. Resolves when both have been dressed and photographed. */
-  async face(line: Line, score: Score, current: () => boolean): Promise<Duel | null> {
+  async face(Match: typeof Duel, line: Line, score: Score, current: () => boolean): Promise<Duel | null> {
     const others = await Promise.all(score.players.filter((_, i) => i !== score.seat).map((p) => this.cast.hero(p.outfit)));
     if (this.disposed || !current()) {
       others.forEach(freeOutfit);
@@ -435,7 +435,7 @@ export class Game {
     this.photograph(this.hero, (face) => this.hud.set({ face }));
     const faces: (string | null)[] = score.players.map(() => null), bodies = [...others];
     score.players.forEach((_, i) => i !== score.seat && this.photograph(bodies.shift()!, (face) => (faces[i] = face)));
-    const duel = new Duel(this.studio(), line, score, this.hero, this.runner, others, () => ++this.ids);
+    const duel = new Match(this.studio(), line, score, this.hero, this.runner, others, () => ++this.ids);
     duel.portraits(faces);
     this.duel = duel;
     return duel;
@@ -489,9 +489,12 @@ export class Game {
     else if (tries > 1) this.photograph(hero, done, tries - 1);
   }
 
-  /** Fetches a boss before the fight. */
-  bring(id: BossId): Promise<void> {
-    return this.cast.bring(id);
+  private performAttack!: typeof performAttack;
+
+  /** Fetch the moves and the boss together before the bell. */
+  async bring(id: BossId): Promise<void> {
+    const [moves] = await Promise.all([import("./weapons/attacks"), this.cast.bring(id)]);
+    this.performAttack = moves.performAttack;
   }
 
   begin(id: BossId): void {
@@ -843,7 +846,7 @@ export class Game {
     this.forging = mine;
     this.hud.set({ busy: shout });
     this.arena.screen.show({ kind: "word", word: "Forging...", note: "" });
-    void this.hooks.forge(shout, key, phase === "final", raw).then((answer) => {
+    void this.hooks.forge(shout, key, raw).then((answer) => {
       if (this.forging !== mine) return;
       if (typeof answer === "string") {
         anim.cancel();
@@ -1710,7 +1713,7 @@ export class Game {
         if (a.time >= a.windup) this.calm();
       }
       if (a.time >= a.windup && !a.final && reasonOf(a.recipe) === "halt") a.step = this.stopTime(a);
-      else if (a.time >= a.windup) a.step = a.outcome.side === "foe" || a.outcome.side === "boost" ? performAttack(this.world(a.final ? 1.7 : 1, () => a), a.weapon, a.recipe) : this.backfire(a);
+      else if (a.time >= a.windup) a.step = a.outcome.side === "foe" || a.outcome.side === "boost" ? this.performAttack(this.world(a.final ? 1.7 : 1, () => a), a.weapon, a.recipe) : this.backfire(a);
       return;
     }
     const recoil = statsFor(a.recipe).recoil;

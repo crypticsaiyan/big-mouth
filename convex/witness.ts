@@ -32,14 +32,16 @@ function compare(cast: Doc<"casts">, by: number, seat: number, seen: number): { 
   if (item) {
     if (cast.fates && cast.holder !== by && !fate.damageBySeat?.[by]) return null;
     const damage = fate.damageBySeat?.[by] ?? 0;
-    return { felt: cast.fates ? damage : -damage, due: Math.min(seen, item.uses) * item.each * takes };
+    return { felt: damage, due: Math.min(seen, item.uses) * item.each * takes };
   }
   if (cast.seat !== by) return null;
   return { felt: -fate.landed, due: Math.min(1, seen) * cast.worth.amount * takes * splash(cast, seat) };
 }
 
-/** Do the two stories about what happened to `seat` have nothing in common? */
-async function apart(ctx: MutationCtx, duel: Doc<"duels">, row: Pick<Doc<"sightings">, "seat" | "by" | "casts" | "fists">): Promise<boolean> {
+type Story = Pick<Doc<"sightings">, "seat" | "by" | "casts" | "fists">;
+
+/** Do the two stories about what happened to `seat` have nothing in common? Looks only at words with news, or with a question left open, unless it looks at `all`. */
+async function apart(ctx: MutationCtx, duel: Doc<"duels">, row: Story, all = false): Promise<boolean> {
   const { seat } = row;
   const by = row.by ?? 1 - seat;
   let denied = 0,
@@ -50,10 +52,14 @@ async function apart(ctx: MutationCtx, duel: Doc<"duels">, row: Pick<Doc<"sighti
   };
   const attacker = duel.players[by]!;
   weigh(attacker.struckEach?.[seat] ?? attacker.struck ?? 0, row.fists);
-  for (const { cast: id, seen } of row.casts) {
-    const cast = await ctx.db.get("casts", id);
-    const both = cast?.duelId === duel._id ? compare(cast, by, seat, seen) : null;
-    if (both) weigh(both.felt, both.due);
+  for (const told of row.casts) {
+    if (all || told.due === undefined || told.felt! < told.due * DISPUTE.felt) {
+      const cast = await ctx.db.get("casts", told.cast);
+      const both = cast?.duelId === duel._id ? compare(cast, by, seat, told.seen) : null;
+      told.felt = both?.felt ?? 0;
+      told.due = both?.due ?? 0;
+    }
+    if (told.due) weigh(told.felt!, told.due);
   }
   return duel.rumble ? denied >= RUMBLE_DENIED && admitted < denied * DISPUTE.admitted : disputed(denied, admitted);
 }
@@ -86,10 +92,10 @@ export const saw = mutation({
       .query("sightings")
       .withIndex("by_duel", (q) => q.eq("duelId", duelId).eq("seat", victim).eq("by", by))
       .unique();
-    const all = new Map((row?.casts ?? []).map((c) => [c.cast, c.seen]));
-    for (const c of casts) all.set(c.cast, (all.get(c.cast) ?? 0) + c.seen);
+    const all = new Map((row?.casts ?? []).map((c) => [c.cast, c]));
+    for (const { cast, seen } of casts) all.set(cast, { cast, seen: (all.get(cast)?.seen ?? 0) + seen });
     const told = {
-      casts: [...all].slice(-KEPT).map(([cast, seen]) => ({ cast, seen })),
+      casts: [...all.values()].slice(-KEPT),
       fists: Math.min((row?.fists ?? 0) + fists, ((now - (duel.rumble ? duel.since : duel._creationTime)) / 1000) * FISTS_A_SECOND),
     };
     const record = { duelId, seat: victim, by, ...told };
@@ -109,7 +115,7 @@ export const judge = internalMutation({
     if (duel?.state !== "live" || !standing(duel, seat)) return;
     const rows = await ctx.db.query("sightings").withIndex("by_duel", (q) => q.eq("duelId", duelId).eq("seat", seat)).take(RUMBLE.seats - 1);
     if (!duel.rumble) {
-      if (rows[0] && await apart(ctx, duel, rows[0]))
+      if (rows[0] && await apart(ctx, duel, rows[0], true))
         await ctx.db.patch("duels", duelId, { state: "over", open: false, walkover: true, disputed: true });
       return;
     }
@@ -119,7 +125,7 @@ export const judge = internalMutation({
     for (const row of rows) {
       if (row.by === undefined || row.appealAt === undefined || row.appealAt > Date.now()) continue;
       if (byBot(duel, row.by) || (bot && row.by === duel.keeper)) continue;
-      if (await apart(ctx, duel, row)) accusers.add(row.by);
+      if (await apart(ctx, duel, row, true)) accusers.add(row.by);
       else await ctx.db.patch("sightings", row._id, { appealAt: undefined });
     }
     if (accusers.size >= (bot ? 1 : 2)) await knockout(ctx, duel, [seat]);

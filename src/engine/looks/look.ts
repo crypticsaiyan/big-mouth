@@ -1,3 +1,5 @@
+import { asset as file } from "../../assets";
+
 /**
  * One game, four worlds. A look decides the place, the bodies, the way light is drawn and the lettering.
  * The rules of the fight never change. The choice is read once when the page opens, so nothing has to swap shaders mid-fight.
@@ -80,7 +82,7 @@ export function changeLook(id: LookId): void {
 
 /** Where a picture or model of this look lies. Pictures every look shares are in /tex. */
 export function asset(name: string, kind: "webp" | "clay" | "hdr"): string {
-  if (name.startsWith("world_")) return `/tex/${name}.${kind}`;
+  if (name.startsWith("world_")) return file(`/tex/${name}.${kind}`);
   const from = /^(relics\d?|kit)(_|$)/.test(name) && look.relics ? look.relics : look.id;
-  return `/looks/${from}/${name}.${kind}`;
+  return file(`/looks/${from}/${name}.${kind}`);
 }

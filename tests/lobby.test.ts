@@ -70,6 +70,48 @@ it("opens a new line when one drops, and gives up only if none holds", async () 
   expect(onState).toHaveBeenLastCalledWith("unavailable", "The microphone line dropped. Typing works.");
 });
 
+it("closes a silent line, and the next sound opens it again with nothing lost", async () => {
+  const { mic, onState } = microphone(), lines: Line[] = [];
+  class Line {
+    static OPEN = 1;
+    readyState = 1;
+    bufferedAmount = 0;
+    onmessage?: (e: { data: string }) => void;
+    sent: unknown[] = [];
+    constructor() { lines.push(this); }
+    send(data: unknown) { this.sent.push(data); }
+    close() { this.readyState = 3; }
+  }
+  let port!: { onmessage(e: { data: { pcm: ArrayBuffer; peak: number } }): void };
+  vi.stubGlobal("WebSocket", Line);
+  vi.stubGlobal("AudioContext", class { state = "running"; audioWorklet = { addModule: () => Promise.resolve() }; createMediaStreamSource = () => ({ connect() {} }); close = () => Promise.resolve(); });
+  vi.stubGlobal("AudioWorkletNode", class { port = (port = { onmessage() {} }); });
+  vi.useFakeTimers();
+  action.mockResolvedValue("token");
+  await mic.start([]);
+  lines[0]!.onmessage!({ data: '{"type":"Begin"}' });
+  const hear = async (peak: number, times: number) => {
+    for (let i = 0; i < times; i++) {
+      port.onmessage({ data: { pcm: new ArrayBuffer(2), peak } });
+      await vi.advanceTimersByTimeAsync(60);
+    }
+  };
+  await hear(0.001, 990);
+  expect(lines[0]!.readyState).toBe(1);
+  // A whisper is a word, even if it is not loud.
+  lines[0]!.onmessage!({ data: JSON.stringify({ type: "Turn", transcript: "fire", end_of_turn: false }) });
+  await hear(0.001, 990);
+  expect(lines[0]!.readyState).toBe(1);
+  await hear(0.001, 30);
+  expect(lines[0]!.readyState).toBe(3);
+  expect(lines).toHaveLength(1);
+  await hear(0.03, 4);
+  expect(lines).toHaveLength(2);
+  expect(lines[1]!.sent.length).toBeGreaterThan(2);
+  expect(onState).not.toHaveBeenCalledWith("ready");
+  mic.stop();
+});
+
 it("turns off the microphone even while the token is pending", async () => {
   const { mic, stop } = microphone();
   action.mockReturnValue(new Promise(() => {}));
@@ -124,14 +166,14 @@ it("reports an unplugged microphone while the token is pending", async () => {
 });
 
 function cachedMatch(state: "waiting" | "over") {
-  const score = { state, code: "HELLO" };
-  convex.query.mockResolvedValue(score);
+  const score = { state, code: "HELLO", players: [{}], said: 1, opens: 0 };
+  convex.query.mockImplementation(async (fn) => (getFunctionName(fn) === "duels:watch" ? score : 0));
   convex.mutation.mockResolvedValue(Date.now());
   convex.watchQuery.mockImplementation((fn) => ({
     onUpdate: () => () => {},
-    localQueryResult: () => getFunctionName(fn) === "duels:watch" ? score : [{ key: "fireball" }],
+    localQueryResult: () => ({ "duels:watch": score, "duels:seat": 0 })[getFunctionName(fn)] ?? [{ key: "fireball" }],
   }));
-  return DuelLine.resume("duel" as Id<"duels">);
+  return DuelLine.resume("duel" as Id<"duels">, "Ana");
 }
 
 it("restores a cached result without waiting for another update or sending a heartbeat", async () => {
@@ -150,14 +192,14 @@ it("detaches a cached tab without forfeiting the seat", async () => {
 
 it("says so when the place in a waiting room is gone, but keeps a result card whose match was cleared away", async () => {
   for (const [state, times] of [["waiting", 1], ["over", 0]] as const) {
-    let result: object | null = { state, code: "HELLO" }, news = () => {};
-    convex.query.mockResolvedValue(result);
+    let result: object | null = { state, code: "HELLO", players: [{}] }, news = () => {};
+    convex.query.mockImplementation(async (fn) => (getFunctionName(fn) === "duels:watch" ? result : 0));
     convex.mutation.mockResolvedValue(Date.now());
     convex.watchQuery.mockImplementation((fn) => {
       const watch = getFunctionName(fn) === "duels:watch";
-      return { onUpdate: (f: () => void) => (watch && (news = f), () => {}), localQueryResult: () => (watch ? result : []) };
+      return { onUpdate: (f: () => void) => (watch && (news = f), () => {}), localQueryResult: () => (watch ? result : getFunctionName(fn) === "duels:seat" ? 0 : []) };
     });
-    const line = (await DuelLine.resume("duel" as Id<"duels">))!, lost = (line.onLost = vi.fn());
+    const line = (await DuelLine.resume("duel" as Id<"duels">, "Ana"))!, lost = (line.onLost = vi.fn());
     result = null;
     news();
     expect(lost).toHaveBeenCalledTimes(times);

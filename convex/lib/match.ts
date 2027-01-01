@@ -1,7 +1,8 @@
 import { ConvexError } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { FULL, GOAL, LAST_WORD_MS, READY_MS } from "../../shared/duel";
+import { FULL, GOAL, LAST_WORD_MS, PAGE, READY_MS } from "../../shared/duel";
 import { halted, STOP_MS } from "../../shared/halt";
 import { CALM, cheer, HYPE } from "../../shared/hype";
 import { BREAK, MANA, pour } from "../../shared/mana";
@@ -166,11 +167,13 @@ export async function endRound(ctx: MutationCtx, duel: Doc<"duels">, winner: num
   });
   if (winner !== null && players[winner]!.kos >= GOAL) {
     await ctx.db.patch("duels", duel._id, { players, state: "final", winner, since: Date.now() });
+    await ctx.scheduler.runAfter(LAST_WORD_MS, internal.duels.deserted, { duelId: duel._id });
     return;
   }
   await ctx.db.patch("duels", duel._id, {
     players: players.map((p) => ({ ...p, hp: FULL })),
     round: duel.round + 1,
+    opens: Math.floor((duel.said ?? 0) / PAGE),
     since: Date.now() + LYING_MS + READY_MS,
   });
 }

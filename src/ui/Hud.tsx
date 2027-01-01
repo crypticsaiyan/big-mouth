@@ -1,3 +1,4 @@
+import { card } from "../assets";
 import { useEffect, useState } from "react";
 import { BOSSES } from "../../shared/bosses";
 import { MANA } from "../../shared/mana";
@@ -145,7 +146,7 @@ export function Hud({ store, nickname, voice = false, touch = false }: { store: 
             <Boosts chips={hud.boosts} edge={hud.edge} />
           </div>
           <div className="plate plate-boss">
-            <div className="hype"><div className="plate-face"><img src={`/cards/${hud.bossId}.webp`} alt="" /></div></div>
+            <div className="hype"><div className="plate-face"><img src={card(hud.bossId)} alt="" /></div></div>
             <span className="plate-name">{boss.name}{hud.anger > 0 && <b className="anger" aria-label={`Strengthened ${hud.anger} times`}>{"\u25c6".repeat(hud.anger)}</b>}</span>
             <Bar value={hud.bossHp} max={hud.bossHpMax} side="boss" />
             {hud.guards.length > 0 && <p className="guards">Trained for <b>{hud.guards.join(", ")}</b></p>}

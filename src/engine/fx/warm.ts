@@ -3,6 +3,7 @@ import { matter } from "../gfx/matter";
 import type { Stage } from "../gfx/stage";
 import { LETTERS, prepare } from "./letters";
 import { Marks } from "./marks";
+import { warmPuff } from "./particles";
 import { shade, afterimage } from "./shade";
 import { shaft } from "./shaft";
 import { sheet, warmSheets } from "./sheets";
@@ -39,7 +40,10 @@ function samples(): Object3D[] {
     for (const tinted of [true, false]) many(solid, get, tinted);
     bent(solid, get);
   }
-  for (const m of [new MeshBasicMaterial({ fog: false }), new MeshBasicMaterial({ fog: false, vertexColors: true }), new MeshBasicMaterial({ fog: false, side: BackSide }), new MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false })]) plain(m);
+  for (const m of [new MeshBasicMaterial({ fog: false }), new MeshBasicMaterial({ fog: false, side: BackSide }), new MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false })]) plain(m);
+  // Damage numbers have no normals. Three.js makes a different shader for them.
+  plain(new MeshBasicMaterial({ fog: false, vertexColors: true }), false, g.clone().deleteAttribute("normal"));
+  all.push(warmPuff());
   for (const m of [shade("#ffffff"), afterimage("#ffffff")]) {
     plain(m);
     bent(m);

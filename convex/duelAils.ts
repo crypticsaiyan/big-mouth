@@ -22,7 +22,9 @@ export const tick = internalMutation({
       const kinds = ailsOf(duel!, seat).map((a) => a.kind),
         drip = dripping(kinds);
       const heals = stands(realm, now) && !has(kinds, "sick") ? (LAWS[realm.world]!.heals ?? 0) : 0;
-      return { seat, change: heals - drip, lethal: hp + heals <= drip, busy: drip > 0 || (realm && now < realm.until) };
+      // Is there anything left to do a second from now?
+      const later = ailsOf(duel!, seat).some((a) => AFTER[a.kind].dot && a.until > now + 1000) || (realm && LAWS[realm.world]!.heals && now + 1000 < realm.until);
+      return { seat, change: heals - drip, lethal: hp + heals <= drip, busy: later };
     });
     if (fighting(duel, now) && !standsStill(duel.halt, now)) {
       // Both clocks tick together. Apply a survivor's change before a knockout resets the round.
@@ -54,7 +56,7 @@ export const open = internalMutation({
     const realm = openRealm(cast, cast.goesAt, OPENING_MS);
     const players = duel.players.map((p, i) => ({ ...p, realm: i === cast.seat ? realm : undefined }));
     await ctx.db.patch("duels", duelId, { players });
-    await startTicking(ctx, duel);
+    await startTicking(ctx, { ...duel, players });
   },
 });
 

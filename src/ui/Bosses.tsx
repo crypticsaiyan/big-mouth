@@ -1,3 +1,4 @@
+import { card } from "../assets";
 import { useEffect } from "react";
 import { BOSS_ORDER, BOSSES, type BossId } from "../../shared/bosses";
 
@@ -26,7 +27,7 @@ export function Bosses({ coming, failed, onPick, onBack }: Props) {
       <div className="boss-list">
         {BOSS_ORDER.map((id) => (
           <button key={id} className={`mode boss-${id}`} data-boss={id} onClick={() => onPick(id)} disabled={coming !== null}>
-            <img src={`/cards/${id}.webp`} alt="" draggable={false} />
+            <img src={card(id)} alt="" draggable={false} />
             <span><b>{BOSSES[id].name}</b><small>{coming === id ? "On the way" : LEVEL[id]}</small></span>
           </button>
         ))}

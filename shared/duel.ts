@@ -13,10 +13,18 @@ export const GOAL = 2;
 export const READY_MS = 3400;
 /** How long the winner may think about the last word. */
 export const LAST_WORD_MS = 12_000;
-/** A player who has not been heard from for this long has left. */
-export const GONE_MS = 12_000;
+/** A player who has not been heard from for this long has left, even if nobody has missed them. */
+export const GONE_MS = 40_000;
+/** Signs of life while a match runs. Seldom, because the rivals hear each other all the time and say so when it gets quiet. */
+export const BEAT_MS = 15_000;
+/** Words come to the browsers in pages this small, because a page is read and sent again whenever something happens to a word on it. */
+export const PAGE = 2;
+/** After so much silence a rival asks the server where somebody is, and that browser has so long to answer. Together less than twelve seconds. */
+export const QUIET_MS = 5000, ANSWER_MS = 6000;
 /** A closed page says so. It gets this long to come back, because a reload looks the same. */
 export const BACK_MS = 6000;
+/** A rematch has no public invitation, so its code begins with a letter that no friend gets. */
+export const REMATCH = "S";
 /** How long a waiting player stays findable without a sign of life. */
 export const WAITING_MS = 9_000;
 

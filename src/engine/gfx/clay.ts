@@ -2,11 +2,8 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from "thr
 import type { Rig } from "../actors/rig";
 import { asset } from "../looks/look";
 import { slim } from "./detail";
+import { clayData, type Header } from "./clayData";
 
-interface Header {
-  joints: { name: string; parent: string | null; at: [number, number, number] }[];
-  meshes: { joint: string; verts: number; indices: number; lo: number[]; ext: number[]; pos: number; nor: number; color: number; fx: number; uv?: number; index: number }[];
-}
 export interface Piece {
   joint: string;
   geometry: BufferGeometry;
@@ -32,9 +29,7 @@ async function read(name: string): Promise<Clay> {
   const res = await fetch(asset(name, "clay"));
   if (!res.ok || !res.body) throw new Error(`Could not load ${name} (${res.status})`);
   const raw = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  const size = new DataView(raw).getUint32(0, true);
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, size))) as Header;
-  const base = 4 + size;
+  const { head, base } = clayData(raw, import.meta.env.PROD ? "unpack" : "plain");
   return {
     joints: head.joints,
     parts: head.meshes.map((m) => {

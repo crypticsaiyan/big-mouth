@@ -3,8 +3,10 @@ import type { Fighter } from "./fighter";
 
 /** Seconds of news that may be missing. Whoever would still be hit after running on for that long was hit. */
 export const AHEAD = 0.3;
-/** Seconds between a blow and the word about it. The other browser has all that time to tell the same, or that it was parried. */
-const TELL = 3;
+/** Seconds that the other browser has to tell the same about a blow, or that it was parried. */
+const SURE = 3;
+/** Seconds between two reports. Nothing depends on them before the end of a match, and each one costs the server a look at the fight. */
+export const TELL = 6;
 /** One roll or one parry explains everything that lands within this many seconds. */
 const EXCUSE = 0.45;
 /** Blows from so many seconds before it as well, because news of it comes late. */
@@ -88,9 +90,9 @@ export class Witness {
     // Their roll or their arms reach this screen late.
     if (this.evading && this.sights.some((s) => s.age < LATE) && this.believes()) this.sights = this.sights.filter((s) => s.age >= LATE);
     if ((this.since += dt) < TELL) return;
-    const sure = this.sights.filter((s) => s.age >= TELL);
+    const sure = this.sights.filter((s) => s.age >= SURE);
     if (!sure.length) return;
-    this.sights = this.sights.filter((s) => s.age < TELL);
+    this.sights = this.sights.filter((s) => s.age < SURE);
     this.since = 0;
     const casts = new Map<string, number>();
     let fists = 0;

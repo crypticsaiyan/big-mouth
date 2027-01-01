@@ -88,6 +88,8 @@ export class Duel {
   private known = new Map<string, Word>();
   private order: string[] = [];
   private readonly startingKeys: Set<string>;
+  /** When this page took over. In training no word is ever spent, so only the time tells which ones have had their moment. */
+  private readonly born: number;
   private time = 0;
   private facing = new Vector3();
   private ailments: Reason[] = [];
@@ -122,6 +124,7 @@ export class Duel {
   constructor(private s: Studio, private line: Line, private score: Score, hero: Hero, runner: Runner, others: readonly Hero[], private ids: () => number) {
     const { players, seat, bot, rumble } = score;
     this.startingKeys = new Set(score.usedKeys);
+    this.born = line.now();
     s.arena.widen(rumble);
     const { ring } = (s.cam.size = s.arena.size);
     const bodies = [...others];
@@ -387,7 +390,8 @@ export class Duel {
       }
       if (!old) {
         // Keep what is still usable after a reload, including dives and countdowns.
-        if (this.startingKeys.delete(w.key) && w.state === "ready" && !w.final && !this.lies(w)) {
+        const past = this.score.training ? w.readyAt !== null && w.readyAt < this.born : this.startingKeys.delete(w.key);
+        if (past && w.state === "ready" && !w.final && !this.lies(w)) {
           if (w.recipe?.boost === "fly" && w.holder !== null) this.brawl.soar(w);
           if (w.goesAt === null || w.goesAt <= this.line.now()) continue;
         }

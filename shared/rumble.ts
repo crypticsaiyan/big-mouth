@@ -6,6 +6,8 @@ export const RUMBLE = {
   seats: 6,
   /** From the first player in the lobby until bots take the empty places. */
   waitMs: 20_000,
+  /** Somebody who is still alone then may go on without the server. This is how long it waits for them to say so. */
+  aloneMs: 2000,
   /** The part of a hit that gets through to somebody. Five rivals hit more often than one. */
   takes: 0.75,
   /** A word is meant for one rival. Whoever else stands where it lands feels this part of it. */

@@ -1,4 +1,4 @@
-import { CircleGeometry, Color, DataTexture, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, NearestFilter, SRGBColorSpace, Vector3, type PerspectiveCamera } from "three";
+import { Box3, CircleGeometry, Color, DataTexture, DynamicDrawUsage, type Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, NearestFilter, SRGBColorSpace, Vector3, type PerspectiveCamera } from "three";
 import { size } from "../../gfx/detail";
 import { matterGlobals } from "../../gfx/matter";
 import { stud } from "../../gfx/sculpt";
@@ -50,7 +50,7 @@ function brickAt(i: number, k: number, by: number): string {
 }
 
 /** The baseplate. Close to the fight its studs are real, farther out they are drawn. */
-export function baseplate(radius: number): { root: Group; /** Makes everything on it bigger, or as it was. */ widen(on: boolean): void; /** Call when the lens has moved. */ watch(lens: PerspectiveCamera, level: number): void } {
+export function baseplate(radius: number): { root: Group; /** Makes everything on it bigger, or as it was. */ widen(on: boolean): void; /** Call when the lens has moved. */ watch(lens: PerspectiveCamera, level: number, view: Frustum): void } {
   const data = new Uint8Array(CELLS * CELLS * 4), c = new Color();
   const color = (by: number) => {
     for (let k = 0; k < CELLS; k++) for (let i = 0; i < CELLS; i++) {
@@ -104,55 +104,78 @@ export function baseplate(radius: number): { root: Group; /** Makes everything o
   floor.receiveShadow = true;
   root.add(floor);
   // The studs lie in square tiles. What is behind the lens is not drawn, and far tiles have fewer corners.
-  const skin = paint(true);
+  const skin = paint(true), capacity = (2 * Math.ceil(REAL * CROWDED / CELL)) ** 2;
   // Fewer corners for studs farther away. Each is a little larger, so it is as much too wide at the corners as it is too narrow between them: `off` meters.
   const rounds = [6, 8, 12].map((n) => {
     const flat = Math.cos(Math.PI / n), k = 2 / (1 + flat);
-    return { shape: stud(n).clone().scale(k, 1, k), off: 0.168 * (k - 1) };
+    const mesh = new InstancedMesh(stud(n).clone().scale(k, 1, k), skin, capacity);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.instanceMatrix.onUpload(() => mesh.instanceMatrix.clearUpdateRanges());
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    root.add(mesh);
+    return { mesh, off: 0.168 * (k - 1), shown: [] as Float32Array[], tiles: 0, first: Infinity };
   });
   const lay = (from: number, to: number) => {
-    const tiles = new Map<string, { at: Vector3; spots: Matrix4[] }>(), n = Math.ceil(to / CELL);
+    const tiles = new Map<string, { at: Vector3; spots: Float32Array; used: number; bounds: Box3 }>(), n = Math.ceil(to / CELL);
+    const point = new Vector3(), matrix = new Matrix4().makeScale(0.336, 0.056, 0.336);
     for (let k = -n; k < n; k++) for (let i = -n; i < n; i++) {
       const x = (i + 0.5) * CELL, z = (k + 0.5) * CELL, r = Math.hypot(x, z);
       if (r < from || r >= to) continue;
       const tx = Math.floor(x / TILE + 0.5), tz = Math.floor(z / TILE + 0.5), name = `${tx},${tz}`;
       let t = tiles.get(name);
-      if (!t) tiles.set(name, (t = { at: new Vector3(tx * TILE, 0, tz * TILE), spots: [] }));
-      t.spots.push(new Matrix4().makeScale(0.336, 0.056, 0.336).setPosition(x, 0.028, z));
+      if (!t) tiles.set(name, (t = { at: new Vector3(tx * TILE, 0, tz * TILE), spots: new Float32Array(16 * (TILE / CELL) ** 2), used: 0, bounds: new Box3() }));
+      t.bounds.expandByPoint(point.set(x, 0.028, z));
+      matrix.setPosition(point).toArray(t.spots, t.used);
+      t.used += 16;
     }
-    return [...tiles.values()].map(({ at, spots }) => {
-      const mesh = new InstancedMesh(rounds[2]!.shape, skin, spots.length);
-      spots.forEach((m, i) => mesh.setMatrixAt(i, m));
-      mesh.receiveShadow = true;
-      mesh.renderOrder = floor.renderOrder;
-      root.add(mesh);
-      return { at, mesh };
-    });
+    return [...tiles.values()].map(({ at, spots, used, bounds }) => ({ at, spots: spots.subarray(0, used), bounds: bounds.expandByScalar(0.19) }));
   };
   const laid = lay(0, REAL);
-  /** The studs that only a bigger ring needs, made the first time. */
-  let more: typeof laid = [];
+  let wide: typeof laid | undefined, tiles = laid;
   return {
     root,
     widen(on) {
-      if (on && !more.length) more = lay(REAL, REAL * CROWDED);
-      for (const { mesh } of more) mesh.visible = false;
+      tiles = on ? (wide ??= laid.concat(lay(REAL, REAL * CROWDED))) : laid;
       real = on ? REAL * CROWDED : REAL;
       reach.value = real;
       color(on ? CROWDED : 1);
       map.needsUpdate = true;
     },
-    watch(lens, level) {
+    watch(lens, level, view) {
       // Only the plainest pictures have to live with painted ones.
       const flat = level > 2;
       if (flat && reach.value === 0) return;
       reach.value = flat ? 0 : real;
-      for (const { at, mesh } of real > REAL ? [...laid, ...more] : laid) {
-        mesh.visible = !flat;
-        if (flat) continue;
-        const { x, y, z } = lens.position, half = TILE / 2;
+      for (const round of rounds) {
+        round.tiles = round.mesh.count = 0;
+        round.mesh.visible = false;
+      }
+      if (flat) return;
+      // One draw per shape. A tile that kept its place needs no new upload.
+      const { x, y, z } = lens.position, half = TILE / 2;
+      for (const { at, spots, bounds } of tiles) {
+        if (!view.intersectsBox(bounds)) continue;
         const pixel = size(lens, Math.hypot(Math.max(0, Math.abs(x - at.x) - half), y, Math.max(0, Math.abs(z - at.z) - half)));
-        mesh.geometry = (rounds.find(({ off }) => off < pixel) ?? rounds[2]!).shape;
+        const round = rounds[0]!.off < pixel ? rounds[0]! : rounds[1]!.off < pixel ? rounds[1]! : rounds[2]!;
+        const { mesh, shown } = round, i = round.tiles++;
+        if (shown[i] !== spots) {
+          // The tiles differ in length, so the rest may have shifted too.
+          shown.length = i;
+          shown.push(spots);
+          mesh.instanceMatrix.array.set(spots, mesh.count * 16);
+          round.first = Math.min(round.first, mesh.count);
+        }
+        mesh.visible = true;
+        mesh.count += spots.length / 16;
+      }
+      for (const round of rounds) {
+        const { first, mesh } = round;
+        if (first >= mesh.count) continue;
+        mesh.instanceMatrix.addUpdateRange(first * 16, (mesh.count - first) * 16);
+        mesh.instanceMatrix.needsUpdate = true;
+        round.first = Infinity;
       }
     },
   };

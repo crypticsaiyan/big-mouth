@@ -77,8 +77,8 @@ export default function Show({ invited }: { /** The code in a link from a friend
   useLayoutEffect(() => document.getElementById("shell")?.remove(), []);
 
   const hooks: GameHooks = {
-    forge: (shout, key, final, raw) => run.forge(shout, key, final, raw),
-    onUsed() {},
+    forge: run.forge,
+    onUsed: run.used,
     onRepeat() {},
     onBossDown() {},
     onLost: () => run.advance("lost"),

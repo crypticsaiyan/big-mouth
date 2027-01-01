@@ -147,7 +147,7 @@ export class Rig {
       this.apply({}, EASE.inOut(1 - this.releasing / this.releaseFor));
     }
 
-    for (const j of this.joints.values()) j.extra.fill(0);
+    for (const j of this.joints.values()) for (let i = 0; i < 6; i++) j.extra[i] = 0;
     this.idle(t, this.add);
     const slices = Math.min(12, Math.ceil(dt * 120));
     for (const j of this.joints.values()) {
@@ -162,9 +162,9 @@ export class Rig {
             j.shown[i]! += j.speed[i]! * h;
           }
         }
-        j.node.rotation.set(...j.shown);
-      } else if (j.loose) j.node.rotation.set(...j.shown);
-      else j.node.rotation.set(v[0]!, v[1]!, v[2]!);
+      }
+      const turn = j.loose ? j.shown : v;
+      j.node.rotation.set(turn[0]!, turn[1]!, turn[2]!);
       j.node.position.set(v[3]!, v[4]!, v[5]!);
     }
   }

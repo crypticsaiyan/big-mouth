@@ -3,10 +3,11 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { safeNickname } from "../../shared/decency";
-import { FULL, GONE_MS, READY_MS, WAITING_MS } from "../../shared/duel";
-import type { Outfit } from "../../shared/outfit";
+import { FULL, GONE_MS, READY_MS, REMATCH, WAITING_MS } from "../../shared/duel";
+import { packOutfit, type Outfit } from "../../shared/outfit";
 import { RUMBLE } from "../../shared/rumble";
 import { limits } from "../limits";
+import { latest } from "../hotWords";
 import { seen } from "./alive";
 import { guest } from "./network";
 import { bump } from "./totals";
@@ -14,13 +15,11 @@ import { outfitValidator } from "./validators";
 
 export const who = { me: v.string(), nickname: v.string(), outfit: outfitValidator };
 const LETTERS = "BCDFGHJKMNPQRTVWXZ";
-// A rematch has no public invitation. Reserve a prefix outside the friend alphabet.
-export const REMATCH = "S";
 
 export const player = (p: { me: string; nickname: string; outfit: Outfit }) => ({
   key: p.me,
   nickname: safeNickname(p.nickname),
-  outfit: p.outfit,
+  look: packOutfit(p.outfit),
   hp: FULL,
   kos: 0,
   seenAt: Date.now(),
@@ -79,6 +78,7 @@ export async function start(
 ) {
   await ctx.db.patch("duels", duelId, {
     open: false, bot, state: "live", players, since: Date.now() + READY_MS,
+    hot: (await latest(ctx)).map((h) => h.word),
     ...(bot && { keeper: 0 }),
     ...(training && { training }),
     ...(networks && { strangerNetworks: networks, pairedAt: Date.now() }),

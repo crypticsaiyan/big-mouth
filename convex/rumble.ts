@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { BOT_NAMES } from "../shared/duel";
@@ -41,10 +42,12 @@ export const find = mutation({
 });
 
 export const fill = internalMutation({
-  args: { duelId: v.id("duels") },
-  handler: async (ctx, { duelId }): Promise<void> => {
+  args: { duelId: v.id("duels"), sure: v.optional(v.boolean()) },
+  handler: async (ctx, { duelId, sure }): Promise<void> => {
     const duel = await ctx.db.get("duels", duelId);
     if (!duel?.rumble || duel.state !== "waiting" || Date.now() < duel.fillAt!) return;
+    // Their browser may want to play against the bots by itself, see `withdraw` in duels.ts.
+    if (duel.players.length === 1 && !sure) return void (await ctx.scheduler.runAfter(RUMBLE.aloneMs, internal.rumble.fill, { duelId, sure: true }));
     await begin(ctx, duel, await compact(ctx, duel));
   },
 });

@@ -1,39 +1,46 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { limits } from "./limits";
-import { seated, seatFor } from "./lib/match";
+import { seatFor } from "./lib/match";
 
-/** The long way round for movement: a few times a second, only when the browsers cannot reach each other directly. */
+/** Positions of one seat, well above what an honest page sends: so many a second, and so many at once. */
+const RATE = 12, MOST = 16;
+
+/**
+ * The long way round for movement: a few times a second, only when the browsers cannot reach each other directly. It is by far
+ * the most frequent call, so it looks at nothing but the seat and the row it writes, and that row counts for itself.
+ */
 export const put = mutation({
   args: { duelId: v.id("duels"), me: v.string(), data: v.string() },
   handler: async (ctx, { duelId, me, data }) => {
-    const { seat, duel } = await seated(ctx, duelId, me);
-    if (duel.players[seat]!.gone || (duel.rumble && duel.state === "waiting") || data.length > (duel.rumble ? 8000 : 2000)) return;
-    if (!(await limits.limit(ctx, "moveSeat", { key: `${duelId}:${seat}` })).ok) return;
+    const mine = await seatFor(ctx, duelId, me);
+    if (!mine || data.length > (mine.rumble ? 8000 : 2000)) return;
+    const { seat } = mine, at = Date.now();
     const row = await ctx.db
       .query("moves")
       .withIndex("by_duel", (q) => q.eq("duelId", duelId).eq("seat", seat))
       .unique();
-    if (row) await ctx.db.patch("moves", row._id, { data });
-    else await ctx.db.insert("moves", { duelId, seat, data });
+    const left = Math.min(MOST, (row?.left ?? MOST) + ((at - (row?.at ?? at)) * RATE) / 1000) - 1;
+    if (left < 0) return;
+    if (row) await ctx.db.patch("moves", row._id, { data, at, left });
+    else await ctx.db.insert("moves", { duelId, seat, data, at, left });
   },
 });
 
-/** Where the rival is. Only for the two who play. */
+/** Where somebody is. Without `me` everybody who listens to them shares one answer, see `watch` in duels.ts. */
 export const latest = query({
-  args: { duelId: v.id("duels"), me: v.string(), of: v.optional(v.number()) },
+  args: { duelId: v.id("duels"), me: v.optional(v.string()), of: v.optional(v.number()) },
   handler: async (ctx, { duelId, me, of }) => {
-    const mine = await seatFor(ctx, duelId, me);
-    if (!mine) return null;
-    const seat = mine.rumble ? of : 1 - mine.seat;
-    if (seat === undefined || seat === mine.seat) return null;
-    return (
-      (
-        await ctx.db
-          .query("moves")
-          .withIndex("by_duel", (q) => q.eq("duelId", duelId).eq("seat", seat))
-          .unique()
-      )?.data ?? null
-    );
+    let seat = of;
+    if (me !== undefined) {
+      const mine = await seatFor(ctx, duelId, me);
+      if (!mine || (mine.rumble && of === mine.seat)) return null;
+      if (!mine.rumble) seat = 1 - mine.seat;
+    }
+    if (seat === undefined) return null;
+    const row = await ctx.db
+      .query("moves")
+      .withIndex("by_duel", (q) => q.eq("duelId", duelId).eq("seat", seat))
+      .unique();
+    return row?.data ?? null;
   },
 });

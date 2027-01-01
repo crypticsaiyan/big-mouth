@@ -67,7 +67,7 @@ export function useDuel(game: Game | null, nickname: string) {
   useEffect(() => {
     const hide = (event: PageTransitionEvent) => {
       const { score, duelId } = line.current ?? {};
-      if (duelId && (score?.state === "live" || score?.state === "final")) DuelLine.away(duelId);
+      if (duelId) DuelLine.away(duelId, score?.state === "live" || score?.state === "final");
       if (!event.persisted || !release.current) return;
       disconnect(false);
       window.addEventListener("pageshow", () => location.reload(), { once: true });
@@ -103,8 +103,18 @@ export function useDuel(game: Game | null, nickname: string) {
       if (asked !== turn.current) return free?.();
       if (!free) return setLobby({ kind, code, error: "You already have a match in another tab." });
       release.current = free;
+      // Have the fight ready before taking a seat. The server clock starts as soon as both players join.
+      const match = await import("../engine/duel/duel").catch((error: unknown) => {
+        noteFailure("duel", error);
+        return null;
+      });
+      if (asked !== turn.current) return;
+      if (!match) {
+        leave();
+        return setLobby({ kind, code, error: "The fight did not load. Check your connection." });
+      }
       let refusal = "";
-      const made = await (resume ? DuelLine.resume(resume) : DuelLine.open(kind, nickname, code, last?.duelId ?? null)).catch((error: unknown) => {
+      const made = await (resume ? DuelLine.resume(resume, nickname) : DuelLine.open(kind, nickname, code, last?.duelId ?? null)).catch((error: unknown) => {
         // The server says why in words made for players. Everything else is a failure.
         if (error instanceof ConvexError && typeof error.data === "string") refusal = error.data;
         else noteFailure("duel", error);
@@ -123,13 +133,14 @@ export function useDuel(game: Game | null, nickname: string) {
         return setLobby({ kind, code, error: made === null ? "That match is over or already full." : refusal || "The arena does not answer. Check your connection." });
       }
       remember();
-      history.replaceState({ duel: { kind, id: made.duelId, previous } }, "", "/");
+      made.onMoved = () => history.replaceState({ duel: { kind, id: made.duelId, previous } }, "", "/");
+      made.onMoved();
       line.current = made;
       setLobby({ kind, code: made.code, error: "", previous });
       // The server only listens while the other seat is empty, so asking again after a reload changes nothing.
-      if (kind === "bot" || kind === "train" || (kind === "again" && bot)) made.invite(savedLevel(), kind === "train" || dummy);
+      if (kind === "bot" || kind === "train" || (kind === "again" && bot)) void made.invite(savedLevel(), kind === "train" || dummy);
       let going = false, patience: ReturnType<typeof setTimeout> | undefined;
-      if (kind === "find") patience = setTimeout(() => line.current === made && !going && made.invite(levelsFor(1)[0]!), PATIENCE * 1000);
+      if (kind === "find") patience = setTimeout(() => line.current === made && !going && void made.invite(levelsFor(1)[0]!), PATIENCE * 1000);
       made.onLost = () => {
         if (going || line.current !== made) return;
         leave();
@@ -162,7 +173,7 @@ export function useDuel(game: Game | null, nickname: string) {
           game.sound.bell();
         }
         setDuelId(made.duelId);
-        void game.face(made, score, () => line.current === made).then((duel) => {
+        void game.face(match.Duel, made, score, () => line.current === made).then((duel) => {
           if (!duel) return;
           // Left while the rival was getting dressed.
           if (line.current !== made) return line.current ? undefined : game.title();

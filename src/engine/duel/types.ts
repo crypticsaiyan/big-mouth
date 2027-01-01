@@ -18,6 +18,8 @@ export interface Word {
   key: string;
   shout: string;
   state: "forging" | "ready" | "refused";
+  /** Why the AI refused it. */
+  answer: Refusal | null;
   final: boolean;
   recipe: Recipe | null;
   worth: DuelHit | null;
@@ -93,7 +95,8 @@ export interface Score {
   idle: number;
 }
 
-export type Reply = { status: "said" | "refused" | "nonsense" | "closed" | "offline" } | { status: "repeat"; original: string; mine: boolean } | { status: "dry"; name: string; need: number } | { status: "locked"; name: string; filled: number; spent: boolean };
+export type Refusal = { status: "refused" | "nonsense" | "closed" } | { status: "dry"; name: string; need: number } | { status: "locked"; name: string; filled: number; spent: boolean };
+export type Reply = { status: "said" | "offline" } | { status: "repeat"; original: string; mine: boolean } | Refusal;
 
 /** The match on the other side of the wire. `as` is always the seat this browser speaks for: its own, or that of a bot it plays. */
 export interface Line {

@@ -24,7 +24,7 @@ export function useGame(hooks: GameHooks) {
       .then(([cast]) => {
         if (gone || !canvas.current) return;
         made = new Game(canvas.current, {
-          forge: (s, k, f, raw) => latest.current.forge(s, k, f, raw),
+          forge: (s, k, raw) => latest.current.forge(s, k, raw),
           onUsed: (e) => latest.current.onUsed(e),
           onRepeat: (s, o) => latest.current.onRepeat(s, o),
           onBossDown: (b, u) => latest.current.onBossDown(b, u),
@@ -45,6 +45,21 @@ export function useGame(hooks: GameHooks) {
       made?.dispose();
     };
   }, []);
+
+  // A quick click starts the same imports without waiting for idle time.
+  useEffect(() => {
+    if (!game) return;
+    const warm = () => {
+      void import("../engine/duel/duel").catch(() => {});
+      void import("../engine/weapons/attacks").catch(() => {});
+    };
+    if (typeof requestIdleCallback === "function") {
+      const id = requestIdleCallback(warm, { timeout: 500 });
+      return () => cancelIdleCallback(id);
+    }
+    const timer = setTimeout(warm);
+    return () => clearTimeout(timer);
+  }, [game]);
 
   return { canvas, game, store: game?.hud ?? empty, failed };
 }

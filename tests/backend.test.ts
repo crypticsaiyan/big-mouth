@@ -107,8 +107,8 @@ describe("one fight against the boss of your choice", () => {
   it.each(BOSS_ORDER)("counts every word against %s", async (boss) => {
     const t = world(), run = await begin(t, ME, boss);
     await say(t, run, "fireball");
-    const [shot] = await t.run((ctx) => ctx.db.query("shots").collect());
-    expect(shot).toMatchObject({ runId: run, bossId: boss, damage: resolveHit(moveRecipe("fireball")!, BOSSES[boss], []).amount });
+    const amount = resolveHit(moveRecipe("fireball")!, BOSSES[boss], []).amount;
+    expect(await stateOf(t, run)).toMatchObject({ bossId: boss, damage: amount, log: [{ damage: amount }] });
   });
   it("is over for good once it is lost", async () => {
     const t = world(), run = await begin(t);
@@ -215,8 +215,8 @@ describe("old fights", () => {
     await say(t, fresh, "uppercut");
     await t.mutation(internal.sweep.fights, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const left = await t.run(async (ctx) => ({ runs: await ctx.db.query("runs").collect(), shots: await ctx.db.query("shots").collect(), duels: await ctx.db.query("duels").collect(), casts: await ctx.db.query("casts").collect() }));
+    const left = await t.run(async (ctx) => ({ runs: await ctx.db.query("runs").collect(), duels: await ctx.db.query("duels").collect(), casts: await ctx.db.query("casts").collect() }));
     expect(left.runs.map((r) => r._id)).toEqual([fresh]);
-    expect(left).toMatchObject({ shots: [{ runId: fresh }], duels: [], casts: [] });
+    expect(left).toMatchObject({ duels: [], casts: [] });
   });
 });

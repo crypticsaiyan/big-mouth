@@ -1,7 +1,8 @@
 import { Group, MathUtils, Mesh, SkinnedMesh, Vector3, type Material } from "three";
 import type { Recipe } from "../../../shared/recipe";
 import { beatsOf, type Beat, type Effect } from "../../../shared/scene";
-import { layered, type ActWorld } from "./attacks";
+import type { ActWorld } from "./attacks";
+import { layered } from "./moves/stage";
 import type { BuiltWeapon } from "./builder";
 import { startEffect, type Fx, type Stagehand } from "./powers";
 

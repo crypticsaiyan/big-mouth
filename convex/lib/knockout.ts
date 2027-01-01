@@ -1,6 +1,7 @@
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { FULL } from "../../shared/duel";
+import { FULL, LAST_WORD_MS } from "../../shared/duel";
 import { STOP_MS } from "../../shared/halt";
 import { RUMBLE } from "../../shared/rumble";
 import { limits } from "../limits";
@@ -64,6 +65,7 @@ export async function knockout(ctx: MutationCtx, duel: Match, seats: number[], g
     players[winner]!.place = 1;
     const final = { ...patch, state: "final" as const, winner, since: now };
     await ctx.db.patch("duels", duel._id, final);
+    await ctx.scheduler.runAfter(LAST_WORD_MS, internal.duels.deserted, { duelId: duel._id });
     return { ...duel, ...final };
   }
   await ctx.db.patch("duels", duel._id, patch);

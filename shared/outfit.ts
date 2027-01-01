@@ -42,6 +42,14 @@ export function wearable(raw: unknown): Outfit {
   };
 }
 
+/** A tenth of the size, for rows that are read and written all the time. */
+export const packOutfit = (o: Outfit): string =>
+  [SETS.indexOf(o.head), SETS.indexOf(o.top), SETS.indexOf(o.legs), HATS.indexOf(o.hat), BACKS.indexOf(o.back), o.tone, o.headDye, o.topDye, o.legsDye].join(" ");
+export function unpackOutfit(look: string): Outfit {
+  const [head, top, legs, hat, back, tone, headDye, topDye, legsDye] = look.split(" ").map(Number) as [number, number, number, number, number, number, number, number, number];
+  return wearable({ head: SETS[head], top: SETS[top], legs: SETS[legs], hat: HATS[hat], back: BACKS[back], tone, headDye, topDye, legsDye });
+}
+
 export function randomOutfit(roll: () => number = Math.random): Outfit {
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(roll() * list.length)]!;
   const dye = () => (roll() < 0.5 ? 0 : Math.floor(roll() * DYES.length));

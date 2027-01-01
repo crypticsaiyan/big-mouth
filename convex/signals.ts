@@ -20,7 +20,9 @@ export const send = mutation({
       .query("signals")
       .withIndex("by_sender", (q) => q.eq("duelId", duelId).eq("from", seat).eq("to", to))
       .take(60);
-    if (earlier.length < 60) await ctx.db.insert("signals", { duelId, from: seat, to, data });
+    // An answer or a new offer replaces what came before, so nobody reads old letters again and again.
+    for (const letter of earlier) await ctx.db.delete("signals", letter._id);
+    await ctx.db.insert("signals", { duelId, from: seat, to, data });
   },
 });
 

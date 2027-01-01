@@ -25,7 +25,7 @@ export class Cloth {
   private now: Vector3[] = [];
   private old: Vector3[] = [];
   private points: Vector3[];
-  private solid: { from: Group; to: Group; a: Vector3; b: Vector3; radius: number; r: number }[];
+  private solid: { from: Group; to: Group; a: Vector3; axis: Vector3; lengthSq: number; radius: number; r: number }[];
   private bones: Object3D[] = [];
   private links: [number, number, number, number][] = [];
   private spare = 0;
@@ -74,7 +74,7 @@ export class Cloth {
     this.now = this.rest.map((p) => p.clone());
     this.old = this.rest.map((p) => p.clone());
     this.points = this.rest.map(() => new Vector3());
-    this.solid = spec.body.map(([from, to, radius]) => ({ from: rig.get(from), to: rig.get(to), a: new Vector3(), b: new Vector3(), radius, r: 0 }));
+    this.solid = spec.body.map(([from, to, radius]) => ({ from: rig.get(from), to: rig.get(to), a: new Vector3(), axis: new Vector3(), lengthSq: 0, radius, r: 0 }));
     const link = (i: number, j: number, stiffness: number) => this.links.push([i, j, this.rest[i]!.distanceTo(this.rest[j]!), stiffness]);
     for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) {
       const i = r * COLS + k;
@@ -105,7 +105,8 @@ export class Cloth {
 
   update(dt: number): void {
     const { root } = this.rig, joint = this.rig.get(this.spec.joint);
-    root.updateMatrixWorld(true);
+    // Only the joints touching the cloth need their world positions before the draw.
+    joint.updateWorldMatrix(true, false);
     const scale = root.scale.z;
     const goal = this.points, solid = this.solid;
     for (let i = 0; i < goal.length; i++) goal[i]!.copy(this.rest[i]!).applyMatrix4(joint.matrixWorld);
@@ -120,8 +121,9 @@ export class Cloth {
     toBody.copy(joint.matrixWorld).invert();
     this.spare = Math.min(this.spare + dt, STEP * 6);
     for (const s of solid) {
-      s.a.setFromMatrixPosition(s.from.matrixWorld);
-      s.b.setFromMatrixPosition(s.to.matrixWorld);
+      s.from.getWorldPosition(s.a);
+      s.to.getWorldPosition(s.axis).sub(s.a);
+      s.lengthSq = Math.max(s.axis.lengthSq(), 0.0001);
       s.r = s.radius * scale;
     }
     const { hold } = this.spec, drop = (this.spec.gravity ?? 16) * STEP * STEP;
@@ -153,9 +155,8 @@ export class Cloth {
       }
       for (const p of this.now) {
         for (const s of solid) {
-          b.copy(s.b).sub(s.a);
-          const k = Math.min(1, Math.max(0, c.copy(p).sub(s.a).dot(b) / Math.max(b.lengthSq(), 0.0001)));
-          d.copy(s.a).addScaledVector(b, k);
+          const k = Math.min(1, Math.max(0, c.copy(p).sub(s.a).dot(s.axis) / s.lengthSq));
+          d.copy(s.a).addScaledVector(s.axis, k);
           c.copy(p).sub(d);
           const gap = c.length();
           if (gap < s.r && gap > 0.0001) p.addScaledVector(c, (s.r - gap) / gap);

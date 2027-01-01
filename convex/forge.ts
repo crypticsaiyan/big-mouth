@@ -1,10 +1,13 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action } from "./_generated/server";
-import { isDecent } from "../shared/decency";
+import { action, internalMutation, query } from "./_generated/server";
+import { isDecent, safeNickname } from "../shared/decency";
+import { cleanShout, ideaKey } from "../shared/idea";
 import type { Recipe } from "../shared/recipe";
 import { senseOf } from "../shared/sense";
-import { design } from "./lib/design";
+import { design, type Design } from "./lib/design";
+import { mayUse } from "./lib/network";
+import { fromShelf } from "./lib/shelf";
 
 export type Answer =
   | {
@@ -42,5 +45,37 @@ export const say = action({
       final: args.final,
     });
     return { status: "ready", ...made };
+  },
+});
+
+const wordOf = (said: string) => {
+  const shout = cleanShout(said), key = ideaKey(shout);
+  return key.length > 1 && said.length <= 200 && isDecent(shout) ? { key, shout } : null;
+};
+
+/** A weapon that the world has already, for matches that run in the browser. Everybody who asks for the same word shares one cached answer. */
+export const known = query({
+  args: { said: v.string() },
+  handler: async (ctx, { said }) => {
+    const word = wordOf(said);
+    return word && fromShelf(ctx, word.key, word.shout, said);
+  },
+});
+
+export const admit = internalMutation({
+  args: { me: v.string() },
+  handler: async (ctx, { me }): Promise<boolean> => {
+    if (me.length < 20 || me.length > 100) throw new ConvexError("Bad player key.");
+    return mayUse(ctx, "forge", me);
+  },
+});
+
+/** A new idea from a match that runs in the browser. */
+export const imagine = action({
+  args: { me: v.string(), said: v.string(), nickname: v.string() },
+  handler: async (ctx, { me, said, nickname }): Promise<Design | "refused" | "nonsense"> => {
+    const word = wordOf(said);
+    if (!word) return "refused";
+    return design(ctx, { ...word, said, inventor: safeNickname(nickname) }, await ctx.runMutation(internal.forge.admit, { me }));
   },
 });

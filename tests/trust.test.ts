@@ -10,7 +10,7 @@ import { FISTS } from "../shared/items";
 import { FIRST_GRAB_MS } from "../shared/pace";
 import { FIRST_OUTFIT } from "../shared/outfit";
 import type { Fighter } from "../src/engine/duel/fighter";
-import { Witness } from "../src/engine/duel/witness";
+import { TELL, Witness } from "../src/engine/duel/witness";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 const ANA = "player-key-ana-0123456789", BO = "player-key-bo-01234567890";
@@ -198,7 +198,9 @@ describe("what the attacker sees", () => {
     runner.vel.set(9, 0, 0);
     witness.saw("b", 1, near);
     expect(told).toEqual([]);
-    wait(4);
+    wait(TELL - 1);
+    expect(told).toEqual([]);
+    wait(2);
     expect(told).toEqual([{ casts: [["a", 1]], fists: 5 }]);
   });
 

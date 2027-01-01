@@ -17,7 +17,7 @@ export async function network(ctx: MutationCtx | ActionCtx, salt = process.env.A
  * The three brakes in front of a paid service: this player, this connection, the whole world. Work that a schedule starts
  * comes from no connection, and has been let in by the call that scheduled it.
  */
-export async function mayUse(ctx: MutationCtx | ActionCtx, what: "forge" | "voice" | "tapes", me: string): Promise<boolean> {
+export async function mayUse(ctx: MutationCtx | ActionCtx, what: "forge" | "voice" | "tapes" | "turn", me: string): Promise<boolean> {
   if (!(await limits.limit(ctx, `${what}Player`, { key: me })).ok) return false;
   const { ip } = await ctx.meta.getRequestMetadata();
   if (ip && !(await limits.limit(ctx, `${what}Network`, { key: await network(ctx) })).ok) return false;
@@ -29,7 +29,8 @@ export async function guest(ctx: MutationCtx, me: string): Promise<string | unde
   if (me.length < 20 || me.length > 100) throw new ConvexError("Bad player key.");
   const { ip } = await ctx.meta.getRequestMetadata();
   if (!ip) return;
-  const key = await network(ctx);
+  // Kept in the row of a match, which is read all the time. A third of the hash still tells connections apart.
+  const key = (await network(ctx)).slice(0, 20);
   await limits.limit(ctx, "guestNetwork", { key, throws: true });
   return key;
 }

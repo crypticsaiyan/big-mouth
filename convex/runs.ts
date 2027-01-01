@@ -5,7 +5,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { isDecent, safeNickname } from "../shared/decency";
 import { cleanShout, findRepeat, ideaKey } from "../shared/idea";
 import type { Recipe } from "../shared/recipe";
-import { logShot } from "./lib/fightLog";
+import { senseOf } from "../shared/sense";
+import { asAttack } from "../shared/temper";
+import { wordWeapon } from "../shared/wordWeapon";
+import { latest } from "./hotWords";
+import { addShot, saveLog } from "./lib/fightLog";
 import { tapeRun } from "./lib/reel";
 import { guest, mayUse } from "./lib/network";
 import { fromShelf } from "./lib/shelf";
@@ -13,6 +17,8 @@ import { bump } from "./lib/totals";
 import { bossValidator, outfitValidator, recipeValidator, sourceValidator } from "./lib/validators";
 import { limits } from "./limits";
 
+/** Nobody says more in one fight. */
+const MOST_WORDS = 80;
 /** Longer than any answer of the AI takes. */
 const FORGE_MS = 20_000;
 
@@ -34,6 +40,7 @@ export const start = mutation({
       state: "live",
       bossId: boss,
       usedKeys: [],
+      hot: (await latest(ctx)).map((h) => h.word),
       damage: 0,
       ...(outfit ? { outfit } : {}),
     });
@@ -65,11 +72,11 @@ export const claim = internalMutation({
 
     const spent = { ...run, usedKeys: [...run.usedKeys, key].slice(-200) };
     const known = await fromShelf(ctx, key, shout, args.shout);
-    await ctx.db.patch("runs", run._id, { usedKeys: spent.usedKeys });
     if (known) {
-      await logShot(ctx, spent, { key, recipe: known.recipe, source: known.source, final: args.final });
+      await saveLog(ctx, run, addShot(spent, { key, recipe: known.recipe, final: args.final }));
       return { status: "ready", ...known };
     }
+    await ctx.db.patch("runs", run._id, { usedKeys: spent.usedKeys });
     // The action that asks the AI can die on the way. Then the idea becomes free again by itself.
     const refund = await ctx.scheduler.runAfter(FORGE_MS, internal.runs.release, { runId: run._id, key });
     return {
@@ -92,10 +99,10 @@ export const land = internalMutation({
     source: sourceValidator,
     final: v.boolean(),
   },
-  handler: async (ctx, { runId, refund, ...said }) => {
+  handler: async (ctx, { runId, refund, key, recipe, final }) => {
     const run = await ctx.db.get("runs", runId);
     await ctx.scheduler.cancel(refund);
-    if (run) await logShot(ctx, run, { ...said, recipe: said.recipe as Recipe });
+    if (run) await saveLog(ctx, run, addShot(run, { key, final, recipe: recipe as Recipe }));
   },
 });
 
@@ -109,24 +116,40 @@ export const release = internalMutation({
   },
 });
 
-const fell = async (ctx: MutationCtx, run: Doc<"runs">) =>
-  (
-    await ctx.db
-      .query("shots")
-      .withIndex("by_fight", (q) => q.eq("runId", run._id).eq("bossId", run.bossId))
-      .order("desc")
-      .take(200)
-  ).some((s) => s.final);
+/**
+ * What was said in a fight, all at once: after the last word, or when it is over. The fight itself runs in the browser and
+ * needs no answer. The server looks every word up again and counts by its own rules.
+ */
+export const report = mutation({
+  args: { runId: v.id("runs"), me: v.string(), words: v.array(v.object({ said: v.string(), final: v.boolean() })), to: v.optional(v.union(v.literal("lost"), v.literal("won"))) },
+  handler: async (ctx, { runId, me, words, to }) => {
+    const before = await ownRun(ctx, runId, me);
+    if (before.state !== "live") return;
+    let run = before;
+    for (const { said, final } of words.slice(-MOST_WORDS)) {
+      const shout = cleanShout(said),
+        key = ideaKey(shout);
+      if (key.length < 2 || !isDecent(shout) || senseOf(said) === "nonsense" || findRepeat(key, run.usedKeys)) continue;
+      const recipe = (await fromShelf(ctx, key, shout, said))?.recipe ?? asAttack(wordWeapon(shout));
+      run = addShot({ ...run, usedKeys: [...run.usedKeys, key].slice(-200) }, { key, recipe, final });
+    }
+    if (run !== before) await saveLog(ctx, before, run);
+    if (to) await close(ctx, run, to);
+  },
+});
+
+async function close(ctx: MutationCtx, run: Doc<"runs">, to: "lost" | "won"): Promise<void> {
+  // The boss lives in the browser. A win counts once the fight log has seen it fall.
+  if (to === "won" && !run.fell) return;
+  await ctx.db.patch("runs", run._id, { state: to });
+  if (to === "lost") await tapeRun(ctx, run, false);
+}
 
 /** How the fight ended. */
 export const advance = mutation({
   args: { runId: v.id("runs"), me: v.string(), to: v.union(v.literal("lost"), v.literal("won")) },
   handler: async (ctx, { runId, me, to }) => {
     const run = await ownRun(ctx, runId, me);
-    if (run.state !== "live") return;
-    // The boss lives in the browser. A win counts once the fight log has seen it fall.
-    if (to === "won" && !(await fell(ctx, run))) return;
-    await ctx.db.patch("runs", runId, { state: to });
-    if (to === "lost") await tapeRun(ctx, run, false);
+    if (run.state === "live") await close(ctx, run, to);
   },
 });

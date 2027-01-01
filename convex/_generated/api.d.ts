@@ -25,6 +25,7 @@ import type * as lib_assemblyai from "../lib/assemblyai.js";
 import type * as lib_bigOnes from "../lib/bigOnes.js";
 import type * as lib_contenders from "../lib/contenders.js";
 import type * as lib_design from "../lib/design.js";
+import type * as lib_diary from "../lib/diary.js";
 import type * as lib_drop from "../lib/drop.js";
 import type * as lib_fightLog from "../lib/fightLog.js";
 import type * as lib_firecrawl from "../lib/firecrawl.js";
@@ -42,6 +43,7 @@ import type * as lib_validators from "../lib/validators.js";
 import type * as lib_verdict from "../lib/verdict.js";
 import type * as limits from "../limits.js";
 import type * as moves from "../moves.js";
+import type * as practice from "../practice.js";
 import type * as reports from "../reports.js";
 import type * as requests from "../requests.js";
 import type * as rumble from "../rumble.js";
@@ -49,6 +51,7 @@ import type * as runs from "../runs.js";
 import type * as signals from "../signals.js";
 import type * as sweep from "../sweep.js";
 import type * as tapes from "../tapes.js";
+import type * as turn from "../turn.js";
 import type * as voice from "../voice.js";
 import type * as witness from "../witness.js";
 
@@ -76,6 +79,7 @@ declare const fullApi: ApiFromModules<{
   "lib/bigOnes": typeof lib_bigOnes;
   "lib/contenders": typeof lib_contenders;
   "lib/design": typeof lib_design;
+  "lib/diary": typeof lib_diary;
   "lib/drop": typeof lib_drop;
   "lib/fightLog": typeof lib_fightLog;
   "lib/firecrawl": typeof lib_firecrawl;
@@ -93,6 +97,7 @@ declare const fullApi: ApiFromModules<{
   "lib/verdict": typeof lib_verdict;
   limits: typeof limits;
   moves: typeof moves;
+  practice: typeof practice;
   reports: typeof reports;
   requests: typeof requests;
   rumble: typeof rumble;
@@ -100,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   signals: typeof signals;
   sweep: typeof sweep;
   tapes: typeof tapes;
+  turn: typeof turn;
   voice: typeof voice;
   witness: typeof witness;
 }>;

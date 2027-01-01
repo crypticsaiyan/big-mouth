@@ -10,6 +10,8 @@ import { armOf } from "./armory";
 import { armed, held } from "./moves/props";
 import { relicOf, type Relic } from "./relics";
 
+export const heldSize = (r: Recipe) => 1.0 + r.size * 0.34;
+
 export interface BuiltWeapon {
   /** Longest side is 1. Scale it to taste. +Y up, +Z toward the target. */
   root: Group;
@@ -59,9 +61,9 @@ export function buildWeapon(recipe: Recipe): BuiltWeapon {
   const pieces: Group[] = [];
 
   const addPiece = (add: (s: Sculpt) => void) => {
-    add(whole);
     const single = new Sculpt();
     add(single);
+    whole.append(single);
     const group = single.build(material);
     pieces.push(group);
     inner.add(group);
@@ -72,7 +74,7 @@ export function buildWeapon(recipe: Recipe): BuiltWeapon {
       // A second copy faces backward, so a spinning word never reads as mirror writing.
       addPiece((s) => {
         const color = i % 2 ? "#ff7d14" : "#fff6e8";
-        s.add(geometry.clone(), { at: [-x, 0, -0.12], rot: [0, 180, 0], color, gloss: 1 });
+        s.add(geometry, { at: [-x, 0, -0.12], rot: [0, 180, 0], color, gloss: 1 });
         s.add(geometry, { at: [x, 0, 0], color, gloss: 1 });
       }),
     );

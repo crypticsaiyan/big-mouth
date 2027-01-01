@@ -8,12 +8,12 @@ import type { Sound } from "../audio/sound";
 import type { CameraMan, Shot } from "../camera";
 import type { Cinema } from "../gfx/cinema";
 import type { Particles } from "../fx/particles";
-import type { BuiltWeapon } from "./builder";
+import { heldSize, type BuiltWeapon } from "./builder";
 import { shaft } from "../fx/shaft";
 import { addPart, FINISH } from "./parts";
 import { empower } from "./empower";
 import { performMove } from "./moves";
-import { clearProps } from "./moves/stage";
+import { layered } from "./moves/stage";
 import { playScene } from "./scene";
 
 /** Everything a weapon may touch while it does its thing. */
@@ -118,8 +118,6 @@ const bounceOff = (w: ActWorld) => {
   w.facing(c);
   return new Vector3(c.x * 5 + (Math.random() - 0.5) * 6, 7.5, c.z * 5 + (Math.random() - 0.5) * 3);
 };
-
-const heldSize = (r: Recipe) => 1.0 + r.size * 0.34;
 
 const ACTS: Record<Attack, (w: ActWorld, weapon: BuiltWeapon, recipe: Recipe) => Step> = {
   swing(w, weapon, r) {
@@ -519,24 +517,8 @@ const ACTS: Record<Attack, (w: ActWorld, weapon: BuiltWeapon, recipe: Recipe) =>
   power: playScene,
 };
 
-/**
- * A layer for everything one attack draws. It goes when the weapon goes, so an attack that somebody knocks out of the
- * hands leaves nothing hanging in the air.
- */
-export function layered(world: ActWorld, weapon: BuiltWeapon): ActWorld {
-  const root = new Group(), { dispose } = weapon;
-  world.root.add(root);
-  weapon.dispose = () => {
-    dispose();
-    clearProps(root);
-  };
-  return { ...world, root };
-}
-
 export function performAttack(around: ActWorld, weapon: BuiltWeapon, recipe: Recipe): Step {
   const world = layered(around, weapon);
   if (recipe.boost) return empower(world, weapon, recipe);
   return recipe.move ? performMove(world, weapon, recipe) : ACTS[recipe.atk](world, weapon, recipe);
 }
-
-export { heldSize };

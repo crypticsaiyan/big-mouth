@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
   ailValidator,
+  blowValidator,
   boostValidator,
   bossValidator,
   chargeValidator,
@@ -9,9 +10,11 @@ import {
   hotWordValidator,
   hypeValidator,
   levelValidator,
+  noteValidator,
   outfitValidator,
   realmValidator,
   recipeValidator,
+  refusalValidator,
   sourceValidator,
   struggleValidator,
   tankValidator,
@@ -47,13 +50,19 @@ export default defineSchema({
     /** Every idea said this run. The no-repeat rule is enforced against this list, on the server. */
     usedKeys: v.array(v.string()),
     damage: v.number(),
+    /** What was said and how much it hurt. In a row of its own per word until January 2027, see `shots`. */
+    log: v.optional(v.array(blowValidator)),
+    /** The boss is down. */
+    fell: v.optional(v.boolean()),
+    /** The hot words of the day this fight began on. */
+    hot: v.optional(v.array(v.string())),
     /** What the player wore. The boss has an opinion about it. */
     outfit: v.optional(outfitValidator),
     /** What the boss knows from earlier visits. See tapes.ts. */
     tapes: v.optional(tapesValidator),
   }).index("by_player", ["playerKey"]),
 
-  /** The fight log: what was said, to whom, and how much it hurt. */
+  /** The fight log until January 2027. Nothing writes it any more, and the old rows are swept within a day. */
   shots: defineTable({
     runId: v.id("runs"),
     bossId: bossValidator,
@@ -88,7 +97,10 @@ export default defineSchema({
       v.object({
         key: v.string(),
         nickname: v.string(),
-        outfit: outfitValidator,
+        /** What they wear, packed: this row is read and written at every blow. See shared/outfit.ts. */
+        look: v.optional(v.string()),
+        /** The same in matches from before January 2027. */
+        outfit: v.optional(outfitValidator),
         hp: v.number(),
         kos: v.number(),
         level: v.optional(levelValidator),
@@ -102,6 +114,8 @@ export default defineSchema({
         struckEach: v.optional(v.array(v.number())),
         /** When this player sat down. Signs of life after that are in `heartbeats`. */
         seenAt: v.number(),
+        /** A rival has heard nothing from them since. See `missing` in duels.ts. */
+        doubt: v.optional(v.number()),
         boosts: v.optional(v.array(boostValidator)),
         /** Earned by a perfect dodge: the next word hits harder. */
         edge: v.optional(v.boolean()),
@@ -120,6 +134,11 @@ export default defineSchema({
       }),
     ),
     usedKeys: v.array(v.string()),
+    /** How many words were said in this match, and the first page of this round. See `page` in duelWords.ts. */
+    said: v.optional(v.number()),
+    opens: v.optional(v.number()),
+    /** The hot words of the day this match began on. */
+    hot: v.optional(v.array(v.string())),
     struggle: v.optional(struggleValidator),
     halt: v.optional(haltValidator),
     /** Milliseconds of this round in which time stood still. */
@@ -145,11 +164,14 @@ export default defineSchema({
   /** Every word said in a match, with what it is worth. Both browsers watch this list and play the same fight. */
   casts: defineTable({
     duelId: v.id("duels"),
+    page: v.optional(v.number()),
     seat: v.number(),
     round: v.number(),
     key: v.string(),
     shout: v.string(),
     state: v.union(v.literal("forging"), v.literal("ready"), v.literal("refused")),
+    /** Why it was refused, for whoever said it. */
+    answer: v.optional(refusalValidator),
     final: v.boolean(),
     recipe: v.optional(recipeValidator),
     source: v.optional(sourceValidator),
@@ -184,14 +206,16 @@ export default defineSchema({
     takenAt: v.optional(v.number()),
   })
     .index("by_duel", ["duelId"])
+    .index("by_page", ["duelId", "page"])
     .index("by_word", ["duelId", "key"])
     .index("by_speaker", ["duelId", "seat", "state"])
-    .index("by_base", ["duelId", "seat", "state", "recipe.base"])
-    .index("by_boost", ["duelId", "seat", "state", "recipe.boost"])
     .index("by_holder", ["duelId", "holder"]),
 
   /** Who sits where. Once play begins it never changes, so a subscription can check its caller without waking up at every blow. */
   seats: defineTable({ duelId: v.id("duels"), key: v.string(), seat: v.number(), rumble: v.optional(v.boolean()) }).index("by_player", ["duelId", "key"]),
+
+  /** What each seat has said in a match, just enough to judge variety and to remember it afterwards. Saves reading all casts again. See lib/diary.ts. */
+  diaries: defineTable({ duelId: v.id("duels"), seat: v.number(), words: v.array(noteValidator) }).index("by_duel", ["duelId", "seat"]),
 
   /** The last sign of life from each seat of a match. See lib/alive.ts. */
   heartbeats: defineTable({ duelId: v.id("duels"), seat: v.number(), at: v.number() }).index("by_duel", ["duelId", "seat"]),
@@ -203,8 +227,12 @@ export default defineSchema({
     by: v.optional(v.number()),
     appealAt: v.optional(v.number()),
     fists: v.number(),
-    casts: v.array(v.object({ cast: v.id("casts"), seen: v.number() })),
+    /** `felt` and `due` are from the last look at the word, so that nobody has to look again when nothing new is told. */
+    casts: v.array(v.object({ cast: v.id("casts"), seen: v.number(), felt: v.optional(v.number()), due: v.optional(v.number()) })),
   }).index("by_duel", ["duelId", "seat", "by"]),
+
+  /** Matches against bots that have begun. The browser of the player runs them, see practice.ts. */
+  practices: defineTable({ playerKey: v.string() }),
 
   /** Letters between two browsers that want to talk to each other directly. */
   signals: defineTable({ duelId: v.id("duels"), from: v.number(), to: v.optional(v.number()), data: v.string() })
@@ -212,7 +240,7 @@ export default defineSchema({
     .index("by_sender", ["duelId", "from", "to"]),
 
   /** Where a player is, for pairs whose networks forbid a direct line between the browsers. One row per seat, overwritten. */
-  moves: defineTable({ duelId: v.id("duels"), seat: v.number(), data: v.string() }).index("by_duel", ["duelId", "seat"]),
+  moves: defineTable({ duelId: v.id("duels"), seat: v.number(), data: v.string(), /** How many more may come at once, and when that was. */ left: v.optional(v.number()), at: v.optional(v.number()) }).index("by_duel", ["duelId", "seat"]),
 
   /** Words from the news that hit harder. The newest row counts. See hotWords.ts. */
   hotWords: defineTable({ words: v.array(hotWordValidator) }),

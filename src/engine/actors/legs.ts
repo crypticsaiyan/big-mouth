@@ -194,9 +194,8 @@ export class Legs {
     const { root } = this.rig, { spec } = this;
     const scale = root.scale.z, hips = this.rig.get("hips");
     hips.updateMatrix();
-    root.updateMatrixWorld();
-    inv.copy(root.matrixWorld).invert();
     root.getWorldQuaternion(qRoot).invert();
+    inv.copy(root.matrixWorld).invert();
     this.feet.forEach((f, i) => {
       const [thighName, shinName, footName, stepName] = f.names;
       const thigh = this.rig.get(thighName), shin = this.rig.get(shinName), foot = this.rig.get(footName);

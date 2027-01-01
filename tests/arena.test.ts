@@ -1,5 +1,6 @@
-import { Vector3 } from "three";
+import { Frustum, InstancedMesh, Matrix4, PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
+import { baseplate } from "../src/engine/looks/blocks/plate";
 import { blocks, crowded } from "../src/engine/looks/blocks/town";
 import { Cover } from "../src/engine/world/cover";
 import { CROWDED, grown, SIZE } from "../src/engine/world/size";
@@ -8,6 +9,30 @@ const list = blocks(), cover = new Cover(list);
 const spot = (b: (typeof list)[number]) => new Vector3(Math.sin(b.angle) * b.far!, 0, Math.cos(b.angle) * b.far!);
 
 describe("the arena of bricks", () => {
+  it("puts the same studs back after a turn, a wider ring and a flat floor", () => {
+    const floor = baseplate(300), camera = new PerspectiveCamera(50, 2, 0.15, 420), view = new Frustum();
+    const studs = floor.root.children.filter((o) => o instanceof InstancedMesh);
+    const watch = (x: number, level = 1) => {
+      camera.position.set(x, 2.4, 13);
+      camera.lookAt(0, 1.6, 0);
+      camera.updateMatrixWorld();
+      view.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      floor.watch(camera, level, view);
+      return studs.filter((o) => o.visible).map((o) => o.instanceMatrix.array.slice(0, o.count * 16));
+    };
+    const first = watch(-2);
+    expect(first.length).toBeGreaterThan(0);
+    const versions = () => studs.map((o) => o.instanceMatrix.version);
+    const before = versions();
+    watch(-2);
+    expect(versions()).toEqual(before);
+    floor.widen(true);
+    watch(9);
+    expect(watch(9, 4)).toEqual([]);
+    floor.widen(false);
+    expect(watch(-2)).toEqual(first);
+  });
+
   it("looks the same from both corners", () => {
     for (const b of list) {
       const across = spot(b).negate();

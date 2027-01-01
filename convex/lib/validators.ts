@@ -101,6 +101,17 @@ export const struggleValidator = v.object({
   hurts: v.optional(v.number()),
 });
 
+/** One word in a diary: its key, core noun and kind of attack, and whether it was made to hurt. See lib/diary.ts. */
+/** Why a word that the AI had to look at came to nothing. The same shape as `Reply` in src/engine/duel/types.ts. */
+export const refusalValidator = v.union(
+  v.object({ status: v.union(v.literal("refused"), v.literal("nonsense"), v.literal("closed")) }),
+  v.object({ status: v.literal("dry"), name: v.string(), need: v.number() }),
+  v.object({ status: v.literal("locked"), name: v.string(), filled: v.number(), spent: v.boolean() }),
+);
+export const noteValidator = v.object({ key: v.string(), base: v.string(), atk: oneOf(ATTACKS), boost: v.optional(oneOf(BOOSTS)), hurts: v.boolean(), at: v.number() });
+/** One word against a boss. */
+export const blowValidator = v.object({ key: v.string(), base: v.string(), atk: oneOf(ATTACKS), damage: v.number() });
+
 /** Clothes are words from a list and never free text, so nobody can write on their fighter. */
 export const outfitValidator = v.object({
   head: oneOf(SETS),

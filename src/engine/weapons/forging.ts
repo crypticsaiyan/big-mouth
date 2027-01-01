@@ -4,8 +4,7 @@ import { P } from "../gfx/palette";
 import type { Sound } from "../audio/sound";
 import type { Particles } from "../fx/particles";
 import { wordMesh, type WordMesh } from "../fx/popups";
-import { buildWeapon, type BuiltWeapon } from "./builder";
-import { heldSize } from "./attacks";
+import { buildWeapon, heldSize, type BuiltWeapon } from "./builder";
 
 const v = new Vector3();
 const q = new Quaternion();

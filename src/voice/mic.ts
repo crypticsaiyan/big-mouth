@@ -49,6 +49,8 @@ const BACKLOG = RATE * 2;
 const TRIES = 3;
 
 export const LOUD = 0.045;
+/** The service counts every second of an open line, so after this long without a word it is closed. The next sound, even a quiet one, opens it again and nothing of it is lost. */
+const DOZE_MS = 60_000, STIR = LOUD / 2;
 /** Pieces of sound kept from before somebody spoke, so the start of the first word is not lost, and the most that may wait. */
 const BEFORE = 8, KEPT = 60;
 
@@ -68,6 +70,9 @@ export class Mic {
   private loud = 0;
   private calling = false;
   private tries = 0;
+  /** When anybody was heard last, and whether the line was closed because of that. */
+  private voiceAt = 0;
+  private dozing = false;
 
   constructor(private events: MicEvents) {}
 
@@ -107,10 +112,11 @@ export class Mic {
       const ears = new AudioWorkletNode(context, "ears", { numberOfOutputs: 0 });
       ears.port.onmessage = ({ data }: MessageEvent<{ pcm: ArrayBuffer; peak: number }>) => {
         if (turn !== this.turn) return;
-        this.loud = data.peak > LOUD ? this.loud + 1 : 0;
-        if (this.loud) this.lastLoud = performance.now();
+        this.loud = data.peak > (this.dozing ? STIR : LOUD) ? this.loud + 1 : 0;
+        if (this.loud) this.lastLoud = this.voiceAt = performance.now();
+        else if (!patient && this.socket?.readyState === WebSocket.OPEN && performance.now() - this.voiceAt > DOZE_MS) this.doze();
         this.events.onLevel(Math.min(1, data.peak * 3));
-        if (patient) this.wait(data.pcm, terms);
+        if (patient || this.dozing) this.wait(data.pcm, terms);
         else this.send(data.pcm);
       };
       context.createMediaStreamSource(stream).connect(ears);
@@ -161,6 +167,15 @@ export class Mic {
     if (this.stream) this.events.onState("ready");
   }
 
+  private doze(): void {
+    const { socket } = this;
+    this.dozing = true;
+    this.socket = null;
+    this.calling = false;
+    this.kept = [];
+    this.end(socket);
+  }
+
   private send(pcm: ArrayBuffer): void {
     const { socket } = this;
     if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < BACKLOG) socket.send(pcm);
@@ -170,6 +185,7 @@ export class Mic {
   private redial(terms: string[], turn: number, patient: boolean): void {
     this.events.onPartial("");
     if (++this.tries > TRIES) return this.fail("The microphone line dropped. Typing works.");
+    if (this.dozing) return this.doze();
     if (patient) return this.hangUp();
     this.socket = null;
     this.events.onState("starting");
@@ -212,6 +228,7 @@ export class Mic {
 
   stop(): void {
     this.turn++;
+    this.dozing = false;
     this.end(this.socket);
     this.calling = false;
     this.kept = [];
@@ -225,9 +242,14 @@ export class Mic {
   }
 
   private hear(message: Heard): void {
-    if (message.type === "Begin") this.events.onState("on");
+    if (message.type === "Begin") {
+      this.voiceAt = performance.now();
+      this.events.onState("on");
+    }
     if (message.type !== "Turn") return;
     this.tries = 0;
+    // Somebody whispers. That is not loud, but it is a word.
+    if (message.transcript) this.voiceAt = performance.now();
     const text = message.transcript.trim();
     if (!message.end_of_turn) {
       this.events.onPartial(text);

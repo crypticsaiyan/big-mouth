@@ -19,7 +19,7 @@ The first three were measured by scripts, with synthetic speech played into Chro
 
 ## The interesting part: two people shout the same word
 
-Both players share one list of spent words. If both shout "uppercut" in the same instant, exactly one of them may have it. `claim` in [`convex/duelWords.ts`](convex/duelWords.ts) reads the list, checks mana and marks the word as spent in **one Convex transaction**, so there is no lock, no queue and no tie. Both browsers subscribe to the same rows and play the same attack:
+Both players share one list of spent words. If both shout "uppercut" in the same instant, exactly one of them may have it. `take` in [`convex/duelWords.ts`](convex/duelWords.ts) reads the list, checks mana and marks the word as spent in **one Convex transaction**, so there is no lock, no queue and no tie. Both browsers subscribe to the same rows and play the same attack:
 
 ![The same match in two browsers side by side: a tornado and a fireball appear in both at once](docs/two-browsers.webp)
 
@@ -40,7 +40,7 @@ The same idea decides everything two people can reach for at once: the last free
 
 | Partner | What it does here | See it yourself | Code |
 |---|---|---|---|
-| **Convex** | The referee. Pairs players, decides who said a word first, owns health and rounds, hands out weapons on the floor, runs the clocks, and serves the site itself | Press "Fight a player" alone: the bot plays through the same server functions as a person. Or "Fight a friend", and open the link in a private window | [`duelWords.ts`](convex/duelWords.ts), [`duels.ts`](convex/duels.ts), [`duelBlows.ts`](convex/duelBlows.ts), [`schema.ts`](convex/schema.ts) |
+| **Convex** | The referee. Pairs players, decides who said a word first, owns health and rounds, hands out weapons on the floor, runs the clocks, and serves the site itself | Press "Fight a friend", and open the link in a private window | [`duelWords.ts`](convex/duelWords.ts), [`duels.ts`](convex/duels.ts), [`duelBlows.ts`](convex/duelBlows.ts), [`schema.ts`](convex/schema.ts) |
 | **Firecrawl** | The news. Every night it searches the headlines of the day, and five words from them hit harder for everybody until the next night. The server adds that to the damage ([`arm.ts`](convex/lib/arm.ts)), and each pays once per match | The hot words on the title screen. Each links to the article it came from | [`hotWords.ts`](convex/hotWords.ts), [`firecrawl.ts`](convex/lib/firecrawl.ts) |
 | **AssemblyAI** | Two jobs. **The ears:** streaming speech turns a shout into text. **The forge:** a small model behind its LLM gateway designs weapons nobody has said before | Allow the microphone, then say an attack that cannot exist | [`mic.ts`](src/voice/mic.ts), [`voice.ts`](convex/voice.ts), [`design.ts`](convex/lib/design.ts) |
 | **Supermemory** | The memory of the bosses. They look up your earlier fights, name your favorite attack and take 40% less from your top three | "Fight a boss" twice and use the same attack in both. The second time the boss tells you | [`tapes.ts`](convex/tapes.ts), [`supermemory.ts`](convex/lib/supermemory.ts) |
@@ -144,6 +144,7 @@ What each key adds:
 | `FORGE_MODEL` | `npx convex env set` | New weapons come from `qwen3.5-4b-32k-fast`. |
 | `FIRECRAWL_API_KEY` | `npx convex env set` | No hot words. They also need the AssemblyAI key. |
 | `SUPERMEMORY_API_KEY` | `npx convex env set` | Bosses remember nobody. |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | `npx convex env set` | Players whose networks forbid a direct line move through Convex, which costs the most calls. Cloudflare Realtime gives out the keys. |
 | `SENTRY_DSN` | `npx convex env set` | Failures of the backend are only in its own log. |
 | `VITE_SENTRY_DSN` | `.env.local`, build time | Failures in the browser are not reported. |
 

@@ -1,7 +1,9 @@
 import { Box3, BufferAttribute, BufferGeometry, Color, Vector3 } from "three";
 import { Font, type FontData } from "three/examples/jsm/loaders/FontLoader.js";
-import { look } from "../looks/look";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
+import { asset } from "../../assets";
+import { solidShape } from "../gfx/sculpt";
+import { look } from "../looks/look";
 
 let font: Font | null = null;
 const cache = new Map<string, { geometry: BufferGeometry; back: BufferGeometry; width: number }>();
@@ -9,9 +11,10 @@ const cache = new Map<string, { geometry: BufferGeometry; back: BufferGeometry; 
 /** The outlines lie ready as JSON. Reading a font file needs a parser that three.js fetches from somebody else's server, and the title would wait for it. */
 export async function loadLetters(): Promise<void> {
   if (font) return;
-  const answer = await fetch(`/fonts/${look.letters.file}.json`);
-  if (!answer.ok) throw new Error(`The letters did not load (${answer.status})`);
-  font = new Font((await answer.json()) as FontData);
+  const answer = await fetch(asset(`/fonts/${look.letters.file}.json`));
+  if (!answer.ok || !answer.body) throw new Error(`The letters did not load (${answer.status})`);
+  const json = import.meta.env.PROD ? new Response(answer.body.pipeThrough(new DecompressionStream("gzip"))) : answer;
+  font = new Font((await json.json()) as FontData);
 }
 
 function glyph(char: string) {
@@ -33,12 +36,24 @@ function glyph(char: string) {
   return hit;
 }
 
+/** The forge uses smaller, solid letters. Join their corners once, before the first shout. */
+const forged = new Map<string, BufferGeometry>();
+function solid(char: string): BufferGeometry {
+  let hit = forged.get(char);
+  if (!hit) {
+    hit = solidShape(glyph(char).geometry.clone().scale(0.5, 0.5, 0.5));
+    forged.set(char, hit);
+  }
+  return hit;
+}
+
 /** Every letter a word can have. Making one takes a few milliseconds on a slow machine, too much for a whole word in one frame. */
 export const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?&'.-";
 export function prepare(char: string): void {
   if (!font) return;
   glyph(char);
   small(char);
+  if (char === char.toUpperCase()) solid(char);
 }
 
 /** Centered letters for a word. `size` is cap height. */
@@ -56,7 +71,7 @@ export function letterGeometry(word: string, size = 1): { geometry: BufferGeomet
     x += g.width + 0.09;
   }
   const mid = x / 2;
-  return out.map((o) => ({ geometry: size === 1 ? o.geometry : o.geometry.clone().scale(size, size, size), back: o.back, x: (o.x - mid) * size, char: o.char }));
+  return out.map((o) => ({ geometry: size === 1 ? o.geometry : size === 0.5 ? solid(o.char) : o.geometry.clone().scale(size, size, size), back: o.back, x: (o.x - mid) * size, char: o.char }));
 }
 
 const ink = new Color(look.letters.line);

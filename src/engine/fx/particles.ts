@@ -305,6 +305,14 @@ class SpritePool {
   }
 }
 
+/** One tiny puff for the title to draw before the first hit. */
+export function warmPuff(): InstancedMesh {
+  const { mesh } = new SpritePool(1, 6);
+  mesh.geometry.getAttribute("aPos").setW(0, 1e-5);
+  mesh.count = 1;
+  return mesh;
+}
+
 const SOLIDS = 70;
 class SolidPool {
   readonly mesh: InstancedMesh;

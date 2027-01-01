@@ -2,6 +2,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { AFTER, dripping, reasonOf, type After } from "../../shared/reasons";
+import { LAWS } from "../../shared/realm";
 import type { Recipe } from "../../shared/recipe";
 import { ailsOf, boostsOf, floorSpot, gain } from "./match";
 
@@ -61,7 +62,8 @@ export async function aftermath(
 
 /** One clock per match, and only while something burns, poisons or heals. */
 export async function startTicking(ctx: MutationCtx, duel: Doc<"duels">): Promise<Doc<"duels">> {
-  if (duel.ticking) return duel;
+  const busy = duel.players.some((p, seat) => (p.realm && LAWS[p.realm.world]!.heals) || dripping(ailsOf(duel, seat).map((a) => a.kind)));
+  if (duel.ticking || !busy) return duel;
   await ctx.db.patch("duels", duel._id, { ticking: true });
   await ctx.scheduler.runAfter(1000, internal.duelAils.tick, { duelId: duel._id, round: duel.round });
   return { ...duel, ticking: true };

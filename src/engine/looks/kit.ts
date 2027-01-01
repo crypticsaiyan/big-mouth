@@ -22,4 +22,4 @@ const KITS: Record<LookId, () => Promise<{ open(): Promise<Kit> }>> = {
   anime: () => import("./anime/kit"),
   legend: () => import("./legend/kit"),
 };
-export const loadKit = async (): Promise<Kit> => (await KITS[look.id]()).open();
+export const loadKit = async (): Promise<Kit> => (await (import.meta.env.DEV ? KITS[look.id]() : import("./blocks/kit"))).open();

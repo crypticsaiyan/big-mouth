@@ -36,6 +36,8 @@ type Env = {
   readonly SENTRY_DSN: string | undefined;
   readonly SENTRY_ENVIRONMENT: string | undefined;
   readonly SUPERMEMORY_API_KEY: string | undefined;
+  readonly TURN_KEY_API_TOKEN: string | undefined;
+  readonly TURN_KEY_ID: string | undefined;
 };
 
 /**

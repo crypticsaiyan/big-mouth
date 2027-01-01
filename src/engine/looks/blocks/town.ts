@@ -404,8 +404,8 @@ export class BrickTown extends World {
   override prepare(camera: PerspectiveCamera, level: number): void {
     super.prepare(camera, level);
     camera.updateMatrixWorld();
-    this.floor.watch(camera, level);
     this.view.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.floor.watch(camera, level, this.view);
     for (const street of this.streets) {
       const { mesh, at, bounds, grown, shown } = street;
       let count = 0, changed = false;

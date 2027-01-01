@@ -40,7 +40,11 @@ export const showcase = query({
     // Only a name that is an attack without any doubt. The rest stays stored, but nobody has to see it.
     const real = (w: Doc<"weapons">) =>
       w.inventor !== NEWSROOM && senseOf(w.recipe.name) === "valid" && w.recipe.side !== "gift" && w.recipe.side !== "self";
-    const latest = (await ctx.db.query("weapons").order("desc").take(30)).find(real);
+    let latest: Doc<"weapons"> | null = null, looked = 0;
+    for await (const w of ctx.db.query("weapons").order("desc")) {
+      if (real(w)) latest = w;
+      if (latest || ++looked === 30) break;
+    }
     return {
       count: await total(ctx, "weapons"),
       // Until 28 December 2026 boss fights and matches had a total each.

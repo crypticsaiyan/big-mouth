@@ -14,6 +14,9 @@ const app = defineApp({
     FIRECRAWL_API_KEY: v.optional(v.string()),
     /** Bosses remember earlier fights. */
     SUPERMEMORY_API_KEY: v.optional(v.string()),
+    /** Both together: a Cloudflare TURN server for browsers that cannot reach each other directly. */
+    TURN_KEY_ID: v.optional(v.string()),
+    TURN_KEY_API_TOKEN: v.optional(v.string()),
     /** Failures and the daily job are reported here. */
     SENTRY_DSN: v.optional(v.string()),
     SENTRY_ENVIRONMENT: v.optional(v.string()),

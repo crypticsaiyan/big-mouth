@@ -20,6 +20,7 @@ export class Mesh {
   private spoke = 0;
   private readonly alive: ReturnType<typeof setInterval>;
   private score: Score | null = null;
+  private relay = true;
 
   /** `delay` says how far behind the picture has to stay, because the news took the short way or the long one. */
   constructor(private duelId: Id<"duels">, private onSample: (seat: number, foe: number, sample: number[], delay: number) => void) {
@@ -33,7 +34,7 @@ export class Mesh {
     this.score = score;
     score.players.forEach((p, seat) => {
       const there = seat !== score.seat && p.level === null && !p.gone, peer = this.peers.get(seat);
-      if (there && !peer) this.peers.set(seat, new Peer(this.duelId, score.seat, (s) => this.heard(seat, s), seat));
+      if (there && !peer) this.peers.set(seat, new Peer(this.duelId, score.seat, (s) => this.heard(seat, s), seat, true));
       else if (!there && peer) {
         peer.close();
         this.peers.delete(seat);
@@ -48,8 +49,15 @@ export class Mesh {
     this.onSample(seat!, foe!, sample, this.peers.get(from)?.direct ? 110 : 520);
   }
 
-  /** All fighters of one moment travel together. */
-  move(as: number, foe: number, sample: number[]): void {
+  /** Milliseconds since anything came from the browser of this seat. Null for bots and for people who are gone. */
+  silence(seat: number): number | null {
+    const peer = this.peers.get(seat);
+    return peer ? performance.now() - peer.heardAt : null;
+  }
+
+  /** All fighters of one moment travel together. `relay` is false while nothing is worth the long way. */
+  move(as: number, foe: number, sample: number[], relay = true): void {
+    this.relay = relay;
     if (!this.batch.length) queueMicrotask(() => this.flush());
     this.batch.push([as, foe, ...sample]);
   }
@@ -59,9 +67,11 @@ export class Mesh {
     this.spoke = now;
     let everybody = true;
     for (const peer of this.peers.values()) everybody = peer.pass(text) && everybody;
-    if (everybody) return void (this.bundle.length = 0);
+    if (everybody || !this.relay) return void (this.bundle.length = 0);
     this.bundle.push(...batch);
-    if (now - this.posted < RELAY_MS || !this.bundle.length) return;
+    // Slower when nobody who needs it has been heard for a while.
+    const pace = Math.min(...[...this.peers.values()].map((p) => (p.direct ? Infinity : p.pace)));
+    if (now - this.posted < Math.max(RELAY_MS, pace) || !this.bundle.length) return;
     this.posted = now;
     // The newest ones matter most.
     let data = "";

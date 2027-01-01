@@ -3,6 +3,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { REAL_MATCH } from "../../shared/requests";
 import { byBot } from "./contenders";
+import { diaries } from "./diary";
 import { tapeDuel } from "./reel";
 import { bump } from "./totals";
 
@@ -27,22 +28,19 @@ export async function over(
     }
     return;
   }
-  const casts = await ctx.db
-    .query("casts")
-    .withIndex("by_duel", (q) => q.eq("duelId", duel._id))
-    .take(200);
-  await tapeDuel(ctx, duel, winner, casts);
-  await enroll(ctx, duel, casts);
+  const said = await diaries(ctx, duel);
+  await tapeDuel(ctx, duel, winner, said);
+  await enroll(ctx, duel, said);
   const kos = duel.rumble ? players.reduce((n, p) => n + (p.level ? 0 : p.kos), 0) : 1;
   if (kos) await bump(ctx, "knockouts", kos);
 }
 
 /** Whoever took a real part in this match may vote for new moves from now on. */
-async function enroll(ctx: MutationCtx, duel: Doc<"duels">, casts: Doc<"casts">[]): Promise<void> {
-  if (!casts[0] || Date.now() - casts[0]._creationTime < REAL_MATCH.ms) return;
+async function enroll(ctx: MutationCtx, duel: Doc<"duels">, said: Doc<"diaries">["words"][]): Promise<void> {
+  if (Date.now() - Math.min(...said.flatMap((words) => words[0]?.at ?? Infinity)) < REAL_MATCH.ms || said.every((words) => !words.length)) return;
   for (const [seat, { key }] of duel.players.entries()) {
     if (byBot(duel, seat)) continue;
-    if (casts.filter((c) => c.seat === seat && c.state === "ready").length < REAL_MATCH.words) continue;
+    if (said[seat]!.length < REAL_MATCH.words) continue;
     if (
       !(await ctx.db
         .query("regulars")

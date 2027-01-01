@@ -1,8 +1,11 @@
-import { useQuery } from "convex/react";
+import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { HotWord } from "../../shared/hotWords";
+import { card } from "../assets";
 import { LOOK_ORDER } from "../engine/looks/look";
+import { convex } from "../net/backend";
 import { Icon, type IconName } from "./Icon";
+import { MODES, WARMING } from "./modes";
 import { Looks } from "./Looks";
 
 interface Props {
@@ -25,14 +28,32 @@ interface Props {
 function ModeCard({ go, art, name, tells, ready, onClick }: { go: string; art: string; name: string; tells: string; ready: boolean; onClick(): void }) {
   return (
     <button className={`mode mode-${go}`} data-go={go} onClick={onClick} disabled={!ready}>
-      <img src={`/cards/${art}.webp`} alt="" draggable={false} />
+      <img src={card(art)} alt="" draggable={false} />
       <span><b>{name}</b><small>{tells}</small></span>
     </button>
   );
 }
 
+type Showcase = typeof api.armory.showcase._returnType;
+let shown: { at: number; showcase: Showcase } | null = null;
+/** The numbers as they are when the title comes up. A subscription would send them again to everybody here whenever anybody anywhere begins a game. */
+function useShowcase(): Showcase | undefined {
+  const [showcase, setShowcase] = useState(shown?.showcase);
+  useEffect(() => {
+    if (shown && performance.now() - shown.at < 60_000) return;
+    let here = true;
+    convex.query(api.armory.showcase, {}).then((showcase) => {
+      shown = { at: performance.now(), showcase };
+      if (here) setShowcase(showcase);
+    }, () => {});
+    return () => void (here = false);
+  }, []);
+  return showcase;
+}
+
 export function Title({ hot, nickname, ready, failed, onNickname, onBoss, onDuel, onCloset, onAsk, onHowTo, onPractice, onBook }: Props) {
-  const armory = useQuery(api.armory.showcase);
+  const play = { player: () => onDuel("find"), rumble: () => onDuel("rumble"), friend: () => onDuel("host"), boss: onBoss, practice: onPractice };
+  const armory = useShowcase();
   const latest = armory?.latest;
   const tab = (go: string, icon: IconName, name: string, onClick: () => void, off = false) => (
     <button className={`tab ${go === "closet" ? "open-closet" : ""}`} data-go={go} onClick={onClick} disabled={off}><Icon name={icon} /><span>{name}</span></button>
@@ -63,11 +84,9 @@ export function Title({ hot, nickname, ready, failed, onNickname, onBoss, onDuel
         <p className="fail">This browser could not start 3D graphics. Try Chrome, Edge or Safari with hardware acceleration on.</p>
       ) : (
         <div className="modes">
-          <ModeCard go="player" art="player" name={ready ? "Fight a player" : "Warming up"} tells="Online, no login" ready={ready} onClick={() => onDuel("find")} />
-          <ModeCard go="rumble" art="rumble" name="Royal Rumble" tells="Six in one ring, last one stands" ready={ready} onClick={() => onDuel("rumble")} />
-          <ModeCard go="friend" art="friend" name="Fight a friend" tells="Send them a link" ready={ready} onClick={() => onDuel("host")} />
-          <ModeCard go="boss" art="show" name="Fight a boss" tells="Choose one of three" ready={ready} onClick={onBoss} />
-          <ModeCard go="practice" art="practice" name="Practice" tells="Dummy, or a bot" ready={ready} onClick={onPractice} />
+          {MODES.map((mode) => (
+            <ModeCard key={mode.go} {...mode} name={mode.go === "player" && !ready ? WARMING : mode.name} ready={ready} onClick={play[mode.go]} />
+          ))}
         </div>
       )}
       <footer>

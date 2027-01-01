@@ -4,7 +4,7 @@ import { moveRecipe } from "../../shared/moves";
 import { KIT, type Recipe } from "../../shared/recipe";
 import { senseOf } from "../../shared/sense";
 import { asAttack } from "../../shared/temper";
-import type { MutationCtx } from "../_generated/server";
+import type { QueryCtx } from "../_generated/server";
 
 /**
  * What needs no inventing: a real fighting move, a known boost, a weapon somebody has invented before, or one from the
@@ -12,7 +12,7 @@ import type { MutationCtx } from "../_generated/server";
  * `said` is the shout before cleaning, see sense.ts.
  */
 export async function fromShelf(
-  ctx: MutationCtx,
+  ctx: Pick<QueryCtx, "db">,
   key: string,
   shout: string,
   said = shout,

@@ -62,7 +62,7 @@ it("falls back to the relay when a channel fails during send", () => {
   vi.advanceTimersByTime(300);
   watchQuery.mockReturnValue({ onUpdate: () => () => {} });
   mutation.mockResolvedValue(null);
-  const peer = new Peer(duelId, 1, () => {});
+  const peer = new Peer(duelId, 0, () => {});
   try {
     wire.onopen();
     peer.send([300, 1, 2, 3]);
@@ -88,7 +88,7 @@ it("relays again if the other tab reloads while the channel still looks open", (
   vi.useFakeTimers();
   watchQuery.mockReturnValue({ onUpdate: () => () => {} });
   mutation.mockResolvedValue(null);
-  const peer = new Peer(duelId, 1, () => {});
+  const peer = new Peer(duelId, 0, () => {});
   try {
     wire.onopen();
     peer.send([1, 1, 2, 3]);
@@ -105,7 +105,7 @@ it("relays again if the other tab reloads while the channel still looks open", (
 it("waits for the first server clock before starting the round", async () => {
   vi.useFakeTimers();
   vi.stubGlobal("document", { hidden: false });
-  const server = 1234567890000, score = { state: "live", bot: true, since: server + 3400 };
+  const server = 1234567890000, score = { state: "live", code: "TESTS", bot: true, since: server + 3400, players: [{}] };
   vi.setSystemTime(server + 300_000);
   let resolve!: (time: number) => void;
   const first = new Promise<number>((done) => { resolve = done; });
@@ -115,7 +115,7 @@ it("waits for the first server clock before starting the round", async () => {
       if (getFunctionName(fn) === "duels:watch") read = callback;
       return () => {};
     },
-    localQueryResult: () => score,
+    localQueryResult: () => ({ "duels:seat": 0, "duels:watch": score })[getFunctionName(fn)],
   }));
   mutation.mockImplementation(async (fn) => getFunctionName(fn) === "duels:find" ? { duelId, code: "TESTS" } : first);
   const line = (await DuelLine.open("find", "Player", "", null))!;
@@ -124,7 +124,7 @@ it("waits for the first server clock before starting the round", async () => {
     expect(line.score).toBeNull();
     resolve(server);
     await vi.advanceTimersByTimeAsync(1);
-    expect(line.score).toEqual(score);
+    expect(line.score).toMatchObject({ ...score, seat: 0 });
     expect(line.now()).toBeLessThan(score.since);
   } finally {
     line.close();

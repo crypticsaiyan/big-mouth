@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { GONE_MS, LAST_WORD_MS } from "../shared/duel";
+import { ANSWER_MS, GONE_MS, LAST_WORD_MS, QUIET_MS } from "../shared/duel";
 import { FIRST_OUTFIT } from "../shared/outfit";
 import { allowDirect, directAllowed, Peer } from "../src/net/peer";
 
@@ -83,8 +83,10 @@ it("counts early stranger walkovers across keys, leaves private games open and r
       expect(score).not.toHaveProperty("strangerNetworks");
       vi.setSystemTime(Date.now() + 100);
       await friend.mutation(api.duels.beat, { duelId, me: host.me });
-      vi.setSystemTime(Date.now() + GONE_MS);
-      await t.mutation(internal.duels.clock, { duelId });
+      vi.setSystemTime(Date.now() + QUIET_MS);
+      await friend.mutation(api.duels.missing, { duelId, me: host.me, seat: 1 });
+      vi.setSystemTime(Date.now() + ANSWER_MS);
+      await t.mutation(internal.duels.unheard, { duelId, seat: 1, since: Date.now() - ANSWER_MS });
     } else await school.mutation(api.duels.leave, { duelId, me: guest.me });
   }
   const waiting = await friend.mutation(api.duels.find, player(200));
@@ -96,16 +98,14 @@ it("counts early stranger walkovers across keys, leaves private games open and r
   expect(await school.mutation(api.duels.find, player(203))).toEqual(waiting);
 });
 
-it("gives each seat its own letters and slows bursts", async () => {
+it("keeps the newest letter of each seat and slows bursts", async () => {
   const { t, a, b } = await pair();
-  for (let i = 0; i < 12; i++) await t.mutation(api.signals.send, { ...a, data: "offer" });
-  expect(await t.query(api.signals.inbox, b)).toHaveLength(8);
-  for (let i = 0; i < 53; i++) {
-    vi.setSystemTime(Date.now() + 500);
-    await t.mutation(api.signals.send, { ...a, data: "offer" });
-  }
+  for (let i = 0; i < 12; i++) await t.mutation(api.signals.send, { ...a, data: "offer " + i });
+  expect(await t.query(api.signals.inbox, b)).toMatchObject([{ data: "offer 7" }]);
   await t.mutation(api.signals.send, { ...b, data: "answer" });
-  expect(await t.query(api.signals.inbox, b)).toHaveLength(60);
+  vi.setSystemTime(Date.now() + 1000);
+  await t.mutation(api.signals.send, { ...a, data: "offer again" });
+  expect(await t.query(api.signals.inbox, b)).toMatchObject([{ data: "offer again" }]);
   expect(await t.query(api.signals.inbox, a)).toMatchObject([{ data: "answer" }]);
 });
 

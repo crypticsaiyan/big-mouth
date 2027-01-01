@@ -5,7 +5,7 @@ import { Component, type ReactNode } from "react";
  * even downloaded. Never sends what a player said, their nickname or their key, so there is no session replay either.
  */
 const dsn = import.meta.env.VITE_SENTRY_DSN as string | undefined;
-type Sentry = typeof import("@sentry/react");
+type Sentry = typeof import("../sentry");
 
 const SHOUT = "shout to weapon";
 
@@ -13,7 +13,7 @@ let sentry: Promise<Sentry> | null = null;
 /** The first page does not wait for it. Whatever breaks before that is told afterwards. */
 function tell(say: (s: Sentry) => void): void {
   if (!dsn) return;
-  sentry ??= import("@sentry/react").then((s) => {
+  sentry ??= import("../sentry").then((s) => {
     s.init({
       dsn,
       environment: import.meta.env.MODE,

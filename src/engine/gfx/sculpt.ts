@@ -59,6 +59,16 @@ function welded(p: ArrayLike<number>, n: ArrayLike<number>): Lean {
   return { p: P, n: N, uv: null, index };
 }
 
+/** Keep just the corners and triangles that a solid piece needs. */
+export function solidShape(g: BufferGeometry): BufferGeometry {
+  const { p, n, index } = lean(g);
+  const shape = new BufferGeometry();
+  shape.setAttribute("position", new BufferAttribute(new Float32Array(p), 3));
+  shape.setAttribute("normal", new BufferAttribute(new Float32Array(n), 3));
+  if (index) shape.setIndex(new BufferAttribute(new Uint32Array(index), 1));
+  return shape;
+}
+
 function lean(g: BufferGeometry): Lean {
   const old = leans.get(g);
   if (old) return old;
@@ -128,6 +138,12 @@ export class Sculpt {
     this.bits.push({ pos, nor, rgb, fx: [o.metal ?? 0, o.gloss ?? 0, o.glow ?? 0, o.wear ?? 0], sheet: uv, index, solid: solids.has(source) ? { half: solids.get(source)!, back: m.clone().invert().elements } : undefined });
     this.corners += count;
     return this;
+  }
+
+  /** Keep the same painted pieces for the finished weapon and its parts. */
+  append(part: Sculpt): void {
+    this.bits.push(...part.bits);
+    this.corners += part.corners;
   }
 
   get empty() {
